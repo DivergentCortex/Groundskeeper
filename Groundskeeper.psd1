@@ -37,6 +37,7 @@
         'Invoke-KeeperPluginMaintenance',
         'Invoke-KeeperMaintenance'
     )
+    FormatsToProcess = @('Groundskeeper.Format.ps1xml')
     AliasesToExport   = @('*')
     CmdletsToExport   = @()
     VariablesToExport = @()
