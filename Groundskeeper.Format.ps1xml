@@ -2,6 +2,36 @@
 <Configuration>
   <ViewDefinitions>
     <View>
+      <Name>Groundskeeper.HealthReportRow</Name>
+      <ViewSelectedBy><TypeName>Groundskeeper.HealthReportRow</TypeName></ViewSelectedBy>
+      <TableControl>
+        <TableHeaders>
+          <TableColumnHeader><Label>Section</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Provider</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Plugin</Label></TableColumnHeader>
+          <TableColumnHeader><Label>LocalVersion</Label></TableColumnHeader>
+          <TableColumnHeader><Label>AvailableVersion</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Status</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Metric</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Value</Label></TableColumnHeader>
+        </TableHeaders>
+        <TableRowEntries>
+          <TableRowEntry>
+            <TableColumnItems>
+              <TableColumnItem><PropertyName>Section</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Provider</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Plugin</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>LocalVersion</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>AvailableVersion</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Status</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Metric</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Value</PropertyName></TableColumnItem>
+            </TableColumnItems>
+          </TableRowEntry>
+        </TableRowEntries>
+      </TableControl>
+    </View>
+    <View>
       <Name>Groundskeeper.CacheVersionRecord</Name>
       <ViewSelectedBy><TypeName>Groundskeeper.CacheVersionRecord</TypeName></ViewSelectedBy>
       <TableControl>

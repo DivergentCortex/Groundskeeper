@@ -35,7 +35,8 @@
         'Invoke-KeeperCacheRetention',
         'Get-KeeperPluginStatus',
         'Invoke-KeeperPluginMaintenance',
-        'Invoke-KeeperMaintenance'
+        'Invoke-KeeperMaintenance',
+        'Get-KeeperHealthReport'
     )
     FormatsToProcess = @('Groundskeeper.Format.ps1xml')
     AliasesToExport   = @('*')

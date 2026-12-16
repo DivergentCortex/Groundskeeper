@@ -61,5 +61,6 @@ Export-ModuleMember -Function @(
     'Invoke-KeeperCacheRetention',
     'Get-KeeperPluginStatus',
     'Invoke-KeeperPluginMaintenance',
-    'Invoke-KeeperMaintenance'
+    'Invoke-KeeperMaintenance',
+    'Get-KeeperHealthReport'
 )
