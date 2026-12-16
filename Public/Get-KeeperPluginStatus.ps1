@@ -31,6 +31,8 @@ function Get-KeeperPluginStatus {
     foreach ($row in $rows) {
         $row.PSObject.Properties.Add([psnoteproperty]::new('Success',$success))
         $row.PSObject.Properties.Add([psnoteproperty]::new('ExitCode',$(if ($success){0}else{13})))
+        $row.PSObject.Properties.Add([psnoteproperty]::new('PluginKey',([string]$row.Plugin).ToLowerInvariant()))
+        $row.PSObject.Properties.Add([psnoteproperty]::new('MarketplaceKey',([string]$row.Marketplace).ToLowerInvariant()))
         $row.PSObject.TypeNames.Insert(0,'Groundskeeper.PluginStatusRow')
         $row
     }

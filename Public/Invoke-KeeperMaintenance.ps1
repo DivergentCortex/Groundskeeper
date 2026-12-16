@@ -16,6 +16,11 @@ function Invoke-KeeperMaintenance {
         [switch]$Force
     )
 
+    if ($PSBoundParameters.Count -eq 0) {
+        Get-KeeperHealthReport
+        return
+    }
+
     $mode = if ($Preview -or -not $Remove) { 'Preview' } else { 'Update' }
     Write-Log "Starting Invoke-KeeperMaintenance (mode=$mode)" -Severity Info
     $pluginParams=@{ Provider=$Provider; IncludeMarketplace=$IncludeMarketplace; ExcludeMarketplace=$ExcludeMarketplace; Refresh=$true; Confirm=$false }

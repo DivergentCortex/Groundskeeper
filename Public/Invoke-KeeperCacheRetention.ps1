@@ -102,8 +102,15 @@ function Invoke-KeeperCacheRetention {
 
         [datetime]$Now = (Get-Date),
 
-        [switch]$ReturnSummary
+        [switch]$ReturnSummary,
+
+        [switch]$DiskOnly
     )
+
+    if ($PSBoundParameters.Count -eq 0) {
+        Get-KeeperHealthReport
+        return
+    }
 
     $clock = [System.Diagnostics.Stopwatch]::StartNew()
     $mode = if ($Remove) { 'Remove' } else { 'Preview' }
@@ -128,7 +135,31 @@ function Invoke-KeeperCacheRetention {
             if ($breachCode -gt $state.ExitCode) { $state.ExitCode = $breachCode }
         }
         $clock.Stop()
+        $summary = "mode=$mode, rules=$($counts.Rules), folders=$($folders.Count), candidates=$($candidates.Count) ($(Format-KeeperSize -DataValue $candidateBytes)), removed=$($counts.Removed) ($(Format-KeeperSize -DataValue $counts.FreedBytes) freed), skipped=$($counts.Skipped), failures=$($errors.Count), disk_breaches=$breaches, exit=$($state.ExitCode), seconds=$([int]$clock.Elapsed.TotalSeconds)"
+        if ($errors.Count -eq 0 -and $breaches -eq 0) {
+            Write-Log "Invoke-KeeperCacheRetention completed: $summary" -Severity Success -Component 'Invoke-KeeperCacheRetention'
+        }
+        else {
+            Write-Log "Invoke-KeeperCacheRetention finished with failures or a breach: $summary" -Severity Warning -Component 'Invoke-KeeperCacheRetention'
+        }
         if (-not $ReturnSummary) {
+            if ($DiskOnly) {
+                foreach ($check in $diskChecks) {
+                    $flatCheck=[pscustomobject]@{
+                        RecordType='DiskThreshold'
+                        Rule=$check.Rule
+                        Path=$check.Path
+                        FreeBytes=$check.FreeBytes
+                        TotalBytes=$check.TotalBytes
+                        MinFreeBytes=$check.MinFreeBytes
+                        Breached=[bool]$check.Breached
+                        ExitCode=$state.ExitCode
+                    }
+                    $flatCheck.PSObject.TypeNames.Insert(0,'Groundskeeper.DiskThresholdRecord')
+                    $flatCheck
+                }
+                return
+            }
             foreach ($row in $folders) {
                 $provider = if ($row.Rule -match '(?i)^Claude') { 'Claude' } elseif ($row.Rule -match '(?i)^Codex') { 'Codex' } else { $row.Rule }
                 $flat = [pscustomobject]@{
@@ -136,6 +167,7 @@ function Invoke-KeeperCacheRetention {
                     Provider=$provider
                     Marketplace=$row.Marketplace
                     Plugin=$row.Plugin
+                    PluginKey=$row.Plugin.ToLowerInvariant()
                     Version=$row.Version
                     Decision=$row.Decision
                     Reasons=($row.Reasons -join ',')
@@ -149,29 +181,7 @@ function Invoke-KeeperCacheRetention {
                 $flat.PSObject.TypeNames.Insert(0,'Groundskeeper.CacheVersionRecord')
                 $flat
             }
-            foreach ($check in $diskChecks) {
-                $flatCheck=[pscustomobject]@{
-                    RecordType='DiskThreshold'
-                    Rule=$check.Rule
-                    Path=$check.Path
-                    FreeBytes=$check.FreeBytes
-                    TotalBytes=$check.TotalBytes
-                    MinFreeBytes=$check.MinFreeBytes
-                    Breached=[bool]$check.Breached
-                    ExitCode=$state.ExitCode
-                }
-                $flatCheck.PSObject.TypeNames.Insert(0,'Groundskeeper.DiskThresholdRecord')
-                $flatCheck
-            }
             return
-        }
-        $summary = "mode=$mode, rules=$($counts.Rules), folders=$($folders.Count), candidates=$($candidates.Count) ($(Format-KeeperSize -DataValue $candidateBytes)), removed=$($counts.Removed) ($(Format-KeeperSize -DataValue $counts.FreedBytes) freed), skipped=$($counts.Skipped), failures=$($errors.Count), disk_breaches=$breaches, exit=$($state.ExitCode), seconds=$([int]$clock.Elapsed.TotalSeconds)"
-        # the component is named because a scriptblock caller would otherwise log as <ScriptBlock>
-        if ($errors.Count -eq 0 -and $breaches -eq 0) {
-            Write-Log "Invoke-KeeperCacheRetention completed: $summary" -Severity Success -Component 'Invoke-KeeperCacheRetention'
-        }
-        else {
-            Write-Log "Invoke-KeeperCacheRetention finished with failures or a breach: $summary" -Severity Warning -Component 'Invoke-KeeperCacheRetention'
         }
         $result=[pscustomobject]@{
             Mode            = $mode
@@ -295,7 +305,7 @@ function Invoke-KeeperCacheRetention {
         foreach ($group in @($folders | Group-Object -Property Rule, Marketplace, Plugin)) {
             $kept = @($group.Group | Where-Object { $_.Decision -eq 'Keep' } | Sort-Object Version -Descending | ForEach-Object { "$($_.Version) [$($_.Reasons -join ',')]" })
             $dropped = @($group.Group | Where-Object { $_.Decision -eq 'Remove' } | Sort-Object Version -Descending | ForEach-Object { "$($_.Version) ($($_.Size))" })
-            Write-Log "CacheRetention rule '$($group.Group[0].Rule)' plugin '$($group.Group[0].Marketplace)/$($group.Group[0].Plugin)': $($group.Count) version(s), keep $($kept.Count) ($($kept -join '; ')), remove $($dropped.Count) ($($dropped -join ', '))" -Severity Info
+            Write-Log "CacheRetention rule '$($group.Group[0].Rule)' plugin '$($group.Group[0].Marketplace)/$($group.Group[0].Plugin)': $($group.Count) version(s), keep $($kept.Count) ($($kept -join '; ')), remove $($dropped.Count) ($($dropped -join ', '))" -Severity Verbose
         }
 
         if ($Remove -and @($folders | Where-Object { $_.Decision -eq 'Remove' }).Count -gt 0) {
