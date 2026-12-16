@@ -33,6 +33,18 @@ To remove the folders marked Remove, add -Remove. Deletes go through ShouldProce
 
     Invoke-KeeperCacheRetention -Remove
 
+    By default, cache retention emits one flat cache-version row per version. Filter and sort it with normal PowerShell pipeline operations:
+
+        Invoke-KeeperCacheRetention |
+            Where-Object Decision -eq 'Remove' |
+            Sort-Object SizeBytes -Descending
+
+    `Get-KeeperPluginStatus` emits one flat plugin row per installed custom-marketplace plugin:
+
+        Get-KeeperPluginStatus |
+            Where-Object UpdateAvailable |
+            Export-Csv ./PluginStatus.csv -NoTypeInformation
+
 The result carries an ExitCode: 0 when nothing failed, otherwise the mapped Windows error code of the worst failure, or 112 when free space on a watched filesystem is below its minimum. Free space is only reported, never acted on.
 
 ## Rules
