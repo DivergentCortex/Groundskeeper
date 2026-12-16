@@ -22,6 +22,8 @@ function Get-KeeperHealthReport {
     foreach ($plugin in $pluginRows) {
         $status='Current'
         if ($plugin.InventorySuccess -eq $false) { $status='Assessment failed' }
+        elseif ($plugin.Lifecycle -match 'Provider-managed|Synced provider') { $status=$plugin.Lifecycle + ' - follows provider lifecycle' }
+        elseif ($plugin.Lifecycle -eq 'Legacy custom marketplace plugin') { $status='Legacy installation - no longer in marketplace manifest' }
         elseif (-not $plugin.LatestVersionVerified -or [string]::IsNullOrWhiteSpace($plugin.LatestVersion)) { $status='Unknown, latest unavailable' }
         elseif ($plugin.UpdateAvailable) { $status='Update available' }
         elseif ($plugin.InstalledVersion -eq $plugin.LatestVersion) { $status='Verified current' }

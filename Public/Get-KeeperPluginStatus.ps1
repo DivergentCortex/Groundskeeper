@@ -25,7 +25,7 @@ function Get-KeeperPluginStatus {
     $excludes = @($ExcludeMarketplace)
     if ($excludes.Count -eq 0) { $excludes = @($config.Exclude) }
     $providersToScan = if ($Provider -contains 'All') {
-        @($config.Providers.Values | Where-Object Enabled | ForEach-Object Name)
+        @($config.Providers.GetEnumerator() | Where-Object { $_.Value.Enabled } | ForEach-Object { $_.Key })
     } else { $Provider }
     $rows = [System.Collections.Generic.List[object]]::new()
     $success = $true
@@ -48,6 +48,10 @@ function Get-KeeperPluginStatus {
                 UpdateAvailable=$false
                 InventorySuccess=$false
                 InventoryReason=$inventory.Reason
+                Lifecycle='Provider inventory'
+                Managed=$false
+                LatestVersionVerified=$false
+                VersionReason=$inventory.Reason
             })
         }
         foreach ($row in $inventory.Plugins) { $rows.Add($row) }
@@ -60,6 +64,9 @@ function Get-KeeperPluginStatus {
         $row.PSObject.Properties.Add([psnoteproperty]::new('ExitCode',$(if ($success){0}else{13})))
         $row.PSObject.Properties.Add([psnoteproperty]::new('PluginKey',([string]$row.Plugin).ToLowerInvariant()))
         $row.PSObject.Properties.Add([psnoteproperty]::new('MarketplaceKey',([string]$row.Marketplace).ToLowerInvariant()))
+        if ($null -eq $row.PSObject.Properties['InventorySuccess']) {
+            $row.PSObject.Properties.Add([psnoteproperty]::new('InventorySuccess',$true))
+        }
         $row.PSObject.TypeNames.Insert(0,'Groundskeeper.PluginStatusRow')
         $row
     }

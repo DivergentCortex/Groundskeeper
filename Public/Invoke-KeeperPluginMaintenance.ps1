@@ -27,7 +27,7 @@ function Invoke-KeeperPluginMaintenance {
     if (-not $PSBoundParameters.ContainsKey('IncludeMarketplace') -or $null -eq $IncludeMarketplace) { $IncludeMarketplace=@($config.Include) }
     if (-not $PSBoundParameters.ContainsKey('ExcludeMarketplace') -or $null -eq $ExcludeMarketplace) { $ExcludeMarketplace=@($config.Exclude) }
     $providersToScan = if ($Provider -contains 'All') {
-        @($config.Providers.Values | Where-Object Enabled | ForEach-Object Name)
+        @($config.Providers.GetEnumerator() | Where-Object { $_.Value.Enabled } | ForEach-Object { $_.Key })
     } else { $Provider }
     $includes = @($IncludeMarketplace)
     $excludes = @($ExcludeMarketplace)
