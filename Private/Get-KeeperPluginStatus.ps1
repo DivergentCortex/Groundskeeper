@@ -64,6 +64,9 @@ function Get-KeeperProviderPluginStatus {
                                 Provider=$Provider; Marketplace=$plugin.marketplaceName; Plugin=$plugin.name; Id=$plugin.pluginId
                                 Installed=[bool]$plugin.installed; Enabled=[bool]$plugin.enabled; Scope=$null
                                 InstalledVersion=[string]$plugin.version; LatestVersion=[string]$plugin.version
+                                LatestVersionVerified=(
+                                    -not [string]::IsNullOrWhiteSpace([string]$plugin.version)
+                                )
                                 InstallPath=if ($plugin.source.path) {[string]$plugin.source.path} else {$null}
                                 UpdateAvailable=$false
                             })
@@ -119,6 +122,9 @@ function Get-KeeperProviderPluginStatus {
                                     Provider=$Provider; Marketplace=$marketplace; Plugin=$name; Id=$plugin.id
                                     Installed=$true; Enabled=[bool]$plugin.enabled; Scope=$plugin.scope
                                     InstalledVersion=[string]$plugin.version; LatestVersion=$latest
+                                    LatestVersionVerified=(
+                                        $latest -and -not [string]::IsNullOrWhiteSpace([string]$latest)
+                                    )
                                     InstallPath=[string]$plugin.installPath
                                     UpdateAvailable=(-not [string]::IsNullOrWhiteSpace($latest) -and [string]$plugin.version -ne $latest)
                                 })
