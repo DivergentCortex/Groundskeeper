@@ -39,6 +39,10 @@ To remove the folders marked Remove, add -Remove. Deletes go through ShouldProce
             Where-Object Decision -eq 'Remove' |
             Sort-Object SizeBytes -Descending
 
+        Disk threshold checks use a separate record stream:
+
+            Invoke-KeeperCacheRetention -DiskOnly
+
     `Get-KeeperPluginStatus` emits one flat plugin row per installed custom-marketplace plugin:
 
         Get-KeeperPluginStatus |
