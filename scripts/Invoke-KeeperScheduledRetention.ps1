@@ -1,12 +1,13 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    Scheduled entry point for Invoke-KeeperCacheRetention: one run, one log file, one exit code.
+    Scheduled entry point for plugin maintenance and cache retention: one run, one log file, one exit code.
 
 .DESCRIPTION
     Loads Write-Log and the Groundskeeper module, points the log at
-    logs/keeper.cache.retention_YYYYMMDD.log, runs Invoke-KeeperCacheRetention without
-    prompting, and exits with the command's ExitCode (0, the mapped code of the worst failure,
+    logs/keeper.cache.retention_YYYYMMDD.log, refreshes and verifies managed plugins, runs
+    Invoke-KeeperCacheRetention without prompting, and exits with the worst command ExitCode
+    (0, the mapped code of the worst failure,
     or 112 when a free-space threshold is breached). Without -Remove it only reports.
     The systemd units in deploy/systemd run it with -Remove.
 
