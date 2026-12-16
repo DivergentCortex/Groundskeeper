@@ -59,16 +59,22 @@ function Get-KeeperProviderPluginStatus {
                     foreach ($plugin in @($pluginJson.installed)) {
                         $excluded = $ExcludeMarketplace -contains $plugin.marketplaceName -or $plugin.marketplaceName -match '(?i)(official|openai|anthropic)'
                         $included = (@($IncludeMarketplace).Count -eq 0 -or $IncludeMarketplace -contains $plugin.marketplaceName)
-                        if ($included -and -not $excluded) {
+                            $providerManaged=$plugin.marketplaceName -match '(?i)(openai|bundled|curated|primary)'
+                            $custom=$included -and -not $excluded
+                            if ($custom -or $providerManaged) {
+                                $lifecycle=if ($providerManaged){'Provider-managed'}else{'Custom marketplace'}
+                                $latest=$null
+                                $latestVerified=$false
                             $plugins.Add([pscustomobject]@{
                                 Provider=$Provider; Marketplace=$plugin.marketplaceName; Plugin=$plugin.name; Id=$plugin.pluginId
                                 Installed=[bool]$plugin.installed; Enabled=[bool]$plugin.enabled; Scope=$null
-                                InstalledVersion=[string]$plugin.version; LatestVersion=[string]$plugin.version
-                                LatestVersionVerified=(
-                                    -not [string]::IsNullOrWhiteSpace([string]$plugin.version)
-                                )
+                                    InstalledVersion=[string]$plugin.version; LatestVersion=$latest
+                                    LatestVersionVerified=$latestVerified
                                 InstallPath=if ($plugin.source.path) {[string]$plugin.source.path} else {$null}
-                                UpdateAvailable=$false
+                                    UpdateAvailable=$false
+                                    Lifecycle=$lifecycle
+                                    Managed=$custom
+                                    VersionReason='Independent latest marketplace version unavailable'
                             })
                         }
                     }
@@ -116,17 +122,28 @@ function Get-KeeperProviderPluginStatus {
                             $name = $Matches[1]; $marketplace = $Matches[2]
                             $excluded = $ExcludeMarketplace -contains $marketplace -or $marketplace -match '(?i)(official|openai|anthropic)'
                             $included = (@($IncludeMarketplace).Count -eq 0 -or $IncludeMarketplace -contains $marketplace)
-                            if ($included -and -not $excluded -and $plugin.scope -ne 'synced') {
-                                $latest = if ($plugin.folderVersion) {[string]$plugin.folderVersion}else{[string]$plugin.version}
+                            $providerManaged=$plugin.scope -eq 'synced' -or $marketplace -eq 'builtin'
+                            $custom=$included -and -not $excluded -and -not $providerManaged
+                            if ($custom -or $providerManaged) {
+                                $latest=$null
+                                $latestVerified=$false
+                                if ($custom -and $plugin.folderVersion) {
+                                    $latest=[string]$plugin.folderVersion
+                                    $latestVerified=$true
+                                }
+                                $legacy=$custom -and $name -ieq 'fleet-tools' -and -not $latestVerified
+                                $lifecycle=if ($plugin.scope -eq 'synced'){'Synced provider component'}elseif($marketplace -eq 'builtin'){'Provider-managed Claude component'}elseif($legacy){'Legacy custom marketplace plugin'}elseif($custom){'Custom marketplace'}else{'Provider-managed'}
+                                $versionReason=if ($providerManaged){'Provider-managed; follows provider application lifecycle'}elseif($legacy){'No longer present in the registered DivergentCortex marketplace manifest'}elseif(-not $latestVerified){'Latest marketplace version unavailable'}else{if($latest -eq [string]$plugin.version){'Marketplace and installation versions match'}else{'Marketplace version differs from installation'}}
                                 $plugins.Add([pscustomobject]@{
                                     Provider=$Provider; Marketplace=$marketplace; Plugin=$name; Id=$plugin.id
                                     Installed=$true; Enabled=[bool]$plugin.enabled; Scope=$plugin.scope
                                     InstalledVersion=[string]$plugin.version; LatestVersion=$latest
-                                    LatestVersionVerified=(
-                                        $latest -and -not [string]::IsNullOrWhiteSpace([string]$latest)
-                                    )
+                                    LatestVersionVerified=$latestVerified
                                     InstallPath=[string]$plugin.installPath
-                                    UpdateAvailable=(-not [string]::IsNullOrWhiteSpace($latest) -and [string]$plugin.version -ne $latest)
+                                    UpdateAvailable=($latestVerified -and [string]$plugin.version -ne $latest)
+                                    Lifecycle=$lifecycle
+                                    Managed=$custom
+                                    VersionReason=$versionReason
                                 })
                             }
                         }
