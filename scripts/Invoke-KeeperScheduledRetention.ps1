@@ -29,6 +29,7 @@
 [CmdletBinding()]
 param(
     [switch]$Remove,
+    [switch]$NoPluginMaintenance,
 
     [string]$ConfigPath
 )
@@ -56,6 +57,12 @@ catch {
 }
 
 if ($moduleLoaded) {
+    if (-not $NoPluginMaintenance) {
+        $pluginParameters = @{ Provider = 'All'; Refresh = $true; Confirm = $false }
+        if (-not $Remove) { $pluginParameters.Preview = $true }
+        $pluginResult = Invoke-KeeperPluginMaintenance @pluginParameters
+        if ([int]$pluginResult.ExitCode -gt $script:ExitCode) { $script:ExitCode = [int]$pluginResult.ExitCode }
+    }
     $retentionParameters = @{ Confirm = $false }
     if ($Remove) { $retentionParameters.Remove = $true }
     if ($ConfigPath) { $retentionParameters.ConfigPath = $ConfigPath }
