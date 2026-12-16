@@ -28,11 +28,14 @@
     Author            = 'Curtis Leggett'
     CompanyName       = 'Divergent Cortex'
     Copyright         = '(c) 2026 Curt Leggett. Licensed under the MIT License.'
-    Description       = 'Groundskeeper - prunes stale versions from agent plugin caches by rule and reports low free disk space. Preview by default. Linux, Windows and macOS.'
+    Description       = 'Groundskeeper - manages custom-marketplace plugin lifecycles and prunes stale agent plugin caches. Preview by default. Linux, Windows and macOS.'
     PowerShellVersion = '5.1'
     CompatiblePSEditions = @('Desktop', 'Core')
     FunctionsToExport = @(
-        'Invoke-KeeperCacheRetention'
+        'Invoke-KeeperCacheRetention',
+        'Get-KeeperPluginStatus',
+        'Invoke-KeeperPluginMaintenance',
+        'Invoke-KeeperMaintenance'
     )
     AliasesToExport   = @('*')
     CmdletsToExport   = @()

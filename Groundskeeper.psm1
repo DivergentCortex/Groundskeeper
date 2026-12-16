@@ -57,4 +57,9 @@ foreach ($file in @($Private + $Public)) {
 }
 Initialize-Log -LogFilePath $script:KeeperLogPath -ScriptName "Groundskeeper" -Version $script:KeeperVersion
 
-Export-ModuleMember -Function "Invoke-KeeperCacheRetention"
+Export-ModuleMember -Function @(
+    'Invoke-KeeperCacheRetention',
+    'Get-KeeperPluginStatus',
+    'Invoke-KeeperPluginMaintenance',
+    'Invoke-KeeperMaintenance'
+)
