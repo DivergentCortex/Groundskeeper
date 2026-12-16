@@ -27,10 +27,10 @@ function Get-KeeperPluginStatus {
     $summary = "provider_scan(s)=$($providersToScan.Count), managed plugin(s)=$($rows.Count)"
     if ($success) { Write-Log "Get-KeeperPluginStatus completed: $summary" -Severity Success }
     else { Write-Log "Get-KeeperPluginStatus finished with provider inventory failures: $summary" -Severity Warning }
-    [pscustomobject]@{
-        Success=$success
-        ExitCode=if ($success){0}else{13}
-        Providers=$providersToScan
-        Plugins=$rows.ToArray()
+    foreach ($row in $rows) {
+        $row.PSObject.Properties.Add([psnoteproperty]::new('Success',$success))
+        $row.PSObject.Properties.Add([psnoteproperty]::new('ExitCode',$(if ($success){0}else{13})))
+        $row.PSObject.TypeNames.Insert(0,'Groundskeeper.PluginStatusRow')
+        $row
     }
 }

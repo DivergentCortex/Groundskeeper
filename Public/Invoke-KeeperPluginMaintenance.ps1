@@ -95,7 +95,16 @@ function Invoke-KeeperPluginMaintenance {
         $summary="mode=$mode, updates=$($rows.Count), failures=$($errors.Count)"
         if ($errors.Count -eq 0) { Write-Log "Invoke-KeeperPluginMaintenance completed: $summary" -Severity Success }
         else { Write-Log "Invoke-KeeperPluginMaintenance finished with failures: $summary" -Severity Warning }
-        [pscustomobject]@{ Success=($errors.Count -eq 0); ExitCode=$stateExit; Mode=$mode; UpdatedCount=@($rows|Where-Object {$_.Updated}).Count; Rows=$rows.ToArray(); Errors=$errors.ToArray() }
+        $result=[pscustomobject]@{
+            Success=($errors.Count -eq 0)
+            ExitCode=$stateExit
+            Mode=$mode
+            UpdatedCount=@($rows|Where-Object {$_.Updated}).Count
+            ProposedCount=$rows.Count
+            FailureCount=$errors.Count
+        }
+        $result.PSObject.TypeNames.Insert(0,'Groundskeeper.PluginMaintenanceResult')
+        $result
     }
     finally {
         Remove-Item -LiteralPath $lockPath -Force -ErrorAction SilentlyContinue

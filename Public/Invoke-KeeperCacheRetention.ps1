@@ -134,7 +134,7 @@ function Invoke-KeeperCacheRetention {
         else {
             Write-Log "Invoke-KeeperCacheRetention finished with failures or a breach: $summary" -Severity Warning -Component 'Invoke-KeeperCacheRetention'
         }
-        [pscustomobject]@{
+        $result=[pscustomobject]@{
             Mode            = $mode
             ConfigPath      = $ConfigPath
             Success         = ($errors.Count -eq 0)
@@ -155,6 +155,8 @@ function Invoke-KeeperCacheRetention {
             Errors          = $errors.ToArray()
             Seconds         = [Math]::Round($clock.Elapsed.TotalSeconds, 1)
         }
+        $result.PSObject.TypeNames.Insert(0,'Groundskeeper.CacheRetentionResult')
+        $result
     }
     $progress = {
         param($activity, $done, $total, $watch)
