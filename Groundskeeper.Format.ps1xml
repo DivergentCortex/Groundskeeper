@@ -2,6 +2,58 @@
 <Configuration>
   <ViewDefinitions>
     <View>
+      <Name>Groundskeeper.CacheVersionRecord</Name>
+      <ViewSelectedBy><TypeName>Groundskeeper.CacheVersionRecord</TypeName></ViewSelectedBy>
+      <TableControl>
+        <TableHeaders>
+          <TableColumnHeader><Label>Provider</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Marketplace</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Plugin</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Version</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Decision</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Size</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Reasons</Label></TableColumnHeader>
+        </TableHeaders>
+        <TableRowEntries>
+          <TableRowEntry>
+            <TableColumnItems>
+              <TableColumnItem><PropertyName>Provider</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Marketplace</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Plugin</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Version</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Decision</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Size</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Reasons</PropertyName></TableColumnItem>
+            </TableColumnItems>
+          </TableRowEntry>
+        </TableRowEntries>
+      </TableControl>
+    </View>
+    <View>
+      <Name>Groundskeeper.DiskThresholdRecord</Name>
+      <ViewSelectedBy><TypeName>Groundskeeper.DiskThresholdRecord</TypeName></ViewSelectedBy>
+      <TableControl>
+        <TableHeaders>
+          <TableColumnHeader><Label>Rule</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Path</Label></TableColumnHeader>
+          <TableColumnHeader><Label>FreeBytes</Label></TableColumnHeader>
+          <TableColumnHeader><Label>MinFreeBytes</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Breached</Label></TableColumnHeader>
+        </TableHeaders>
+        <TableRowEntries>
+          <TableRowEntry>
+            <TableColumnItems>
+              <TableColumnItem><PropertyName>Rule</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Path</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>FreeBytes</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>MinFreeBytes</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Breached</PropertyName></TableColumnItem>
+            </TableColumnItems>
+          </TableRowEntry>
+        </TableRowEntries>
+      </TableControl>
+    </View>
+    <View>
       <Name>Groundskeeper.CacheRetentionResult</Name>
       <ViewSelectedBy><TypeName>Groundskeeper.CacheRetentionResult</TypeName></ViewSelectedBy>
       <TableControl>
