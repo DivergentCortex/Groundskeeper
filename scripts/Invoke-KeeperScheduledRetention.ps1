@@ -58,16 +58,18 @@ catch {
 }
 
 if ($moduleLoaded) {
-    if (-not $NoPluginMaintenance) {
-        $pluginParameters = @{ Provider = 'All'; Refresh = $true; Confirm = $false }
-        if (-not $Remove) { $pluginParameters.Preview = $true }
-        $pluginResult = Invoke-KeeperPluginMaintenance @pluginParameters
-        if ([int]$pluginResult.ExitCode -gt $script:ExitCode) { $script:ExitCode = [int]$pluginResult.ExitCode }
+    if ($NoPluginMaintenance) {
+        $retentionParameters = @{ Confirm = $false; ReturnSummary = $true }
+        if ($Remove) { $retentionParameters.Remove = $true }
+        if ($ConfigPath) { $retentionParameters.ConfigPath = $ConfigPath }
+        $result = Invoke-KeeperCacheRetention @retentionParameters
     }
-    $retentionParameters = @{ Confirm = $false }
-    if ($Remove) { $retentionParameters.Remove = $true }
-    if ($ConfigPath) { $retentionParameters.ConfigPath = $ConfigPath }
-    $result = Invoke-KeeperCacheRetention @retentionParameters
+    else {
+        $maintenanceParameters = @{ Confirm = $false }
+        if ($Remove) { $maintenanceParameters.Update = $true; $maintenanceParameters.Remove = $true }
+        if ($ConfigPath) { $maintenanceParameters.ConfigPath = $ConfigPath }
+        $result = Invoke-KeeperMaintenance @maintenanceParameters
+    }
     if ([int]$result.ExitCode -gt $script:ExitCode) { $script:ExitCode = [int]$result.ExitCode }
 }
 
