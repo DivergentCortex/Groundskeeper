@@ -1,6 +1,6 @@
 # Groundskeeper
 
-Prunes stale versions from AI agent plugin caches.
+Refreshes custom marketplace plugins and prunes stale versions from AI agent plugin caches.
 
 Claude Code and Codex keep every plugin version they ever installed in a cache folder, and over a few weeks those folders pile up. Groundskeeper removes the old versions by rule and leaves alone anything that is still in use.
 
@@ -37,7 +37,17 @@ The result carries an ExitCode: 0 when nothing failed, otherwise the mapped Wind
 
 ## Rules
 
-Rules live in Config/CacheRetentionRules.psd1. The shipped file lists the plugin names from the author setup, so edit the marketplaces and plugins to match your own cache. Each rule names the cache root to prune, which processes count as agent seats, how many versions to keep and how long a folder must be quiet. The header of the file documents every key.
+Rules live in Config/CacheRetentionRules.psd1. Cache rules use dynamic marketplace and plugin discovery by default. Configure `IncludeMarketplaces` and `ExcludeMarketplaces` for the scope you manage. Official provider marketplaces are excluded by default. A rule also names the cache root, agent seat processes, how many versions to keep and the quiet window.
+
+## Plugin lifecycle
+
+`Get-KeeperPluginStatus` discovers registered custom marketplaces and reports installed, latest and locally cached plugin versions. It excludes official provider marketplaces by default and never lists uninstalled plugins as managed.
+
+`Invoke-KeeperPluginMaintenance` refreshes marketplace metadata and updates only plugins already installed from managed custom marketplaces. Claude scopes and enabled states are preserved; Codex enabled states are preserved. Updates use the provider CLIs and are verified after installation.
+
+`Invoke-KeeperMaintenance` runs plugin maintenance and cache retention in one cycle.
+
+Refresh frequency defaults to 60 minutes and can be set with `-RefreshIntervalMinutes`. Use `-Preview` or `-WhatIf` to describe proposed updates without changing installations or cache folders. Use `-Remove` with the maintenance command to apply cache retention as well.
 
 ## Scheduled runs
 
