@@ -21,6 +21,16 @@
 # A leading ~ in Root, InstalledManifest or Path expands to the current user's home folder.
 #
 @{
+    Marketplace = @{
+        Include = @('divergentcortex')
+        Exclude = @('claude-plugins-official', 'openai-primary-runtime', 'openai-bundled', 'openai-curated', 'openai-curated-remote')
+        RefreshIntervalMinutes = 60
+    }
+    Providers = @{
+        Claude = @{ Enabled = $true; Home = '~/.claude'; CacheRoot = '~/.claude/plugins/cache'; SeatProcessNames = @('claude') }
+        Raven = @{ Enabled = $true; Home = '~/.claude/ravens'; CacheRoot = '~/.claude/ravens/plugins/cache'; SeatProcessNames = @('claude') }
+        Codex = @{ Enabled = $true; Home = '~/.codex'; CacheRoot = '~/.codex/plugins/cache'; SeatProcessNames = @('codex') }
+    }
     Rules = @(
         @{
             Name              = 'ClaudePluginCache'
@@ -28,21 +38,21 @@
             Root              = '~/.claude/plugins/cache'
             RootAliases       = @('~/.claude/ravens/plugins/cache')
             SeatProcessNames  = @('claude')
-            Marketplaces      = @('divergentcortex')
-            Plugins           = @('myelindrite', 'cortex-toolbox', 'career-vulture')
+            DynamicDiscovery  = $true
+            IncludeMarketplaces = @('divergentcortex')
+            ExcludeMarketplaces = @('claude-plugins-official')
             KeepNewest        = 2
             InstalledManifest = '~/.claude/plugins/installed_plugins.json'
             QuietMinutes      = 60
         }
         @{
-            # Codex records only enabled flags per plugin in config.toml, never a version, so there is no
-            # installed manifest and a seat's start time is the only evidence of what it loaded
             Name             = 'CodexPluginCache'
             Type             = 'VersionedCache'
             Root             = '~/.codex/plugins/cache'
             SeatProcessNames = @('codex')
-            Marketplaces     = @('divergentcortex')
-            Plugins          = @('myelindrite', 'cortex-toolbox', 'career-vulture')
+            DynamicDiscovery = $true
+            IncludeMarketplaces = @('divergentcortex')
+            ExcludeMarketplaces = @('openai-primary-runtime', 'openai-bundled', 'openai-curated', 'openai-curated-remote')
             KeepNewest       = 2
             QuietMinutes     = 60
         }
