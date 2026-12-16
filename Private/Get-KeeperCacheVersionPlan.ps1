@@ -103,7 +103,15 @@ function Get-KeeperCacheVersionPlan {
             $marketplacePlugins = @()
             $marketplacePath = Join-Path $Rule.Root $marketplace
             if (Test-Path -LiteralPath $marketplacePath -PathType Container) {
-                $marketplacePlugins = @(Get-ChildItem -LiteralPath $marketplacePath -Directory -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
+                $marketplacePlugins = @(
+                    Get-ChildItem -LiteralPath $marketplacePath -Directory -ErrorAction SilentlyContinue |
+                        Where-Object {
+                            $_.Name -notmatch '(?i)^plugin-install-' -and
+                            $_.Name -notmatch '(?i)^temp-' -and
+                            $_.Name -ne '.trash'
+                        } |
+                        ForEach-Object { $_.Name }
+                )
             }
         }
         foreach ($plugin in $marketplacePlugins) {
@@ -182,7 +190,10 @@ function Get-KeeperCacheVersionPlan {
                     $row.Reasons.Add('ProcessScanFailed')
                 }
                 if (-not $InstalledKnown) { $row.Reasons.Add('InstalledManifestUnreadable') }
-                if ($row.Reasons.Count -eq 0) { $row.Decision = 'Remove' }
+                if ($row.Reasons.Count -eq 0) {
+                    $row.Reasons.Add('StaleVersion')
+                    $row.Decision = 'Remove'
+                }
                 $rows.Add($row)
             }
         }
