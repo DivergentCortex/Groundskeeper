@@ -13,7 +13,8 @@ function Invoke-KeeperMaintenance {
         [string]$ConfigPath=(Join-Path (Join-Path $script:KeeperRoot 'Config') 'CacheRetentionRules.psd1'),
         [switch]$Remove,
         [switch]$Preview,
-        [switch]$Force
+        [switch]$Force,
+        [switch]$Update
     )
 
     if ($PSBoundParameters.Count -eq 0) {
@@ -21,19 +22,36 @@ function Invoke-KeeperMaintenance {
         return
     }
 
-    $mode = if ($Preview -or -not $Remove) { 'Preview' } else { 'Update' }
+    $mode = if (($Update -or $Remove) -and -not $Preview) { 'Update' } else { 'Preview' }
     Write-Log "Starting Invoke-KeeperMaintenance (mode=$mode)" -Severity Info
-    $pluginParams=@{ Provider=$Provider; IncludeMarketplace=$IncludeMarketplace; ExcludeMarketplace=$ExcludeMarketplace; Refresh=$true; Confirm=$false }
-    if ($Preview -or -not $Remove) { $pluginParams.Preview=$true }
+    $pluginParams=@{ Provider=$Provider; ConfigPath=$ConfigPath; Confirm=$false }
+    if ($IncludeMarketplace) { $pluginParams.IncludeMarketplace=$IncludeMarketplace }
+    if ($ExcludeMarketplace) { $pluginParams.ExcludeMarketplace=$ExcludeMarketplace }
+    $pluginParams.Refresh=$Update
+    if ($Update -and -not $Preview) { $pluginParams.Update=$true } else { $pluginParams.Preview=$true }
     if ($Force) { $pluginParams.Force=$true }
     $pluginResult=Invoke-KeeperPluginMaintenance @pluginParams
 
-    $retentionParams=@{ ConfigPath=$ConfigPath; Confirm=$false }
-    if ($Remove -and -not $Preview) { $retentionParams.Remove=$true }
+    $retentionParams=@{ ConfigPath=$ConfigPath; Confirm=$false; ReturnSummary=$true }
+    if ($Remove -and -not $Preview) { $retentionParams.Remove=$true } else { $retentionParams.Remove=$false }
     $retentionResult=Invoke-KeeperCacheRetention @retentionParams
     $exit=if ([int]$pluginResult.ExitCode -gt [int]$retentionResult.ExitCode){[int]$pluginResult.ExitCode}else{[int]$retentionResult.ExitCode}
     $success=$pluginResult.Success -and $retentionResult.Success
     if ($success) { Write-Log "Invoke-KeeperMaintenance completed: mode=$mode, plugin_updates=$($pluginResult.UpdatedCount), cache_candidates=$($retentionResult.CandidateCount), exit=$exit" -Severity Success }
     else { Write-Log "Invoke-KeeperMaintenance finished with failures: mode=$mode, plugin_updates=$($pluginResult.UpdatedCount), exit=$exit" -Severity Warning }
-    [pscustomobject]@{ Success=$success; ExitCode=$exit; Mode=$mode; PluginMaintenance=$pluginResult; CacheRetention=$retentionResult }
+    $result=[pscustomobject]@{
+        RecordType='MaintenanceSummary'
+        Success=$success
+        ExitCode=$exit
+        Mode=$mode
+        PluginUpdatedCount=$pluginResult.UpdatedCount
+        PluginRefreshedCount=$pluginResult.RefreshedCount
+        PluginFailureCount=$pluginResult.FailureCount
+        CacheFolderCount=$retentionResult.FolderCount
+        CacheCandidateCount=$retentionResult.CandidateCount
+        CacheRemovedCount=$retentionResult.RemovedCount
+        CacheFreedBytes=$retentionResult.FreedBytes
+    }
+    $result.PSObject.TypeNames.Insert(0,'Groundskeeper.MaintenanceSummary')
+    $result
 }

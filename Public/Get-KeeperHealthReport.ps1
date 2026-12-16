@@ -15,14 +15,16 @@ function Get-KeeperHealthReport {
 
     Write-Log "Starting Get-KeeperHealthReport (providers=$($Provider -join ','))" -Severity Info
     $rows=[System.Collections.Generic.List[object]]::new()
-    $statusParams=@{ Provider=$Provider }
+    $statusParams=@{ Provider=$Provider; ConfigPath=$ConfigPath }
     if ($IncludeMarketplace) { $statusParams.IncludeMarketplace=$IncludeMarketplace }
     if ($ExcludeMarketplace) { $statusParams.ExcludeMarketplace=$ExcludeMarketplace }
     $pluginRows=@(Get-KeeperPluginStatus @statusParams)
     foreach ($plugin in $pluginRows) {
         $status='Current'
-        if ($plugin.UpdateAvailable) { $status='Update available' }
-        elseif ([string]::IsNullOrWhiteSpace($plugin.LatestVersion) -or $plugin.LatestVersion -eq $plugin.InstalledVersion) { $status='Verified current' }
+        if ($plugin.InventorySuccess -eq $false) { $status='Assessment failed' }
+        elseif (-not $plugin.LatestVersionVerified -or [string]::IsNullOrWhiteSpace($plugin.LatestVersion)) { $status='Unknown, latest unavailable' }
+        elseif ($plugin.UpdateAvailable) { $status='Update available' }
+        elseif ($plugin.InstalledVersion -eq $plugin.LatestVersion) { $status='Verified current' }
         $rows.Add([pscustomobject]@{
             Section='Plugin health'; Provider=$plugin.Provider; Marketplace=$plugin.Marketplace
             Plugin=$plugin.Plugin; LocalVersion=$plugin.InstalledVersion
@@ -45,7 +47,7 @@ function Get-KeeperHealthReport {
         })
     }
     foreach ($disk in @($cache.DiskChecks)) {
-        $status=if ($disk.Breached){'Attention required'}else{'Healthy'}
+        $status=if (-not $disk.Success){'Assessment failed'}elseif($disk.Breached){'Attention required'}else{'Healthy'}
         $rows.Add([pscustomobject]@{
             Section='Storage health'; Provider=$null; Marketplace=$null; Plugin=$null
             LocalVersion=$null; AvailableVersion=$null; Status=$status
@@ -57,5 +59,14 @@ function Get-KeeperHealthReport {
         $row.PSObject.TypeNames.Insert(0,'Groundskeeper.HealthReportRow')
         $row
     }
-    Write-Log "Get-KeeperHealthReport completed: plugin(s)=$($pluginRows.Count), cached_versions=$($cache.FolderCount), removal_candidates=$($cache.CandidateCount), reclaimable_bytes=$($cache.CandidateBytes)" -Severity Success
+    $failedPluginAssessments=@($pluginRows | Where-Object { $_.Success -eq $false -or $_.InventorySuccess -eq $false }).Count
+    $failedDiskAssessments=@($cache.DiskChecks | Where-Object { $_.Success -eq $false }).Count
+    $assessmentSucceeded=$cache.Success -and $failedPluginAssessments -eq 0 -and $failedDiskAssessments -eq 0
+    $summary="plugin(s)=$($pluginRows.Count), failed_plugin_assessments=$failedPluginAssessments, cached_versions=$($cache.FolderCount), removal_candidates=$($cache.CandidateCount), reclaimable_bytes=$($cache.CandidateBytes), failed_disk_assessments=$failedDiskAssessments"
+    if ($assessmentSucceeded) {
+        Write-Log "Get-KeeperHealthReport completed: $summary" -Severity Success
+    }
+    else {
+        Write-Log "Get-KeeperHealthReport completed with failed assessments: $summary" -Severity Warning
+    }
 }

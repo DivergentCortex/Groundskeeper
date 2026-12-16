@@ -9,20 +9,47 @@ function Get-KeeperPluginStatus {
         [ValidateSet('Claude','Raven','Codex','All')]
         [string[]]$Provider = @('All'),
         [string[]]$IncludeMarketplace,
-        [string[]]$ExcludeMarketplace
+        [string[]]$ExcludeMarketplace,
+        [string]$ConfigPath=(Join-Path (Join-Path $script:KeeperRoot 'Config') 'CacheRetentionRules.psd1')
     )
 
     Write-Log "Starting Get-KeeperPluginStatus (providers=$($Provider -join ','))" -Severity Info
+    $config=Get-KeeperLifecycleConfig -ConfigPath $ConfigPath
+    if (-not $config.Success) {
+        Write-Log "Get-KeeperPluginStatus could not load lifecycle config '$ConfigPath'" -Severity Error
+        return
+    }
     $includes = [System.Collections.Generic.List[string]]::new()
     foreach ($marketplace in @($IncludeMarketplace)) { if ($marketplace) { $includes.Add([string]$marketplace) } }
+    if ($includes.Count -eq 0) { foreach ($marketplace in @($config.Include)) { $includes.Add([string]$marketplace) } }
     $excludes = @($ExcludeMarketplace)
-    if ($excludes.Count -eq 0) { $excludes = @('claude-plugins-official','openai-primary-runtime','openai-bundled','openai-curated','openai-curated-remote') }
-    $providersToScan = if ($Provider -contains 'All') { @('Claude','Raven','Codex') } else { $Provider }
+    if ($excludes.Count -eq 0) { $excludes = @($config.Exclude) }
+    $providersToScan = if ($Provider -contains 'All') {
+        @($config.Providers.Values | Where-Object Enabled | ForEach-Object Name)
+    } else { $Provider }
     $rows = [System.Collections.Generic.List[object]]::new()
     $success = $true
     foreach ($name in $providersToScan) {
         $inventory = Get-KeeperProviderPluginStatus -Provider $name -IncludeMarketplace $includes.ToArray() -ExcludeMarketplace $excludes
-        if (-not $inventory.Success) { $success = $false }
+        if (-not $inventory.Success) {
+            $success = $false
+            $rows.Add([pscustomobject]@{
+                Provider=$name
+                Marketplace=$null
+                Plugin='*'
+                Id='*'
+                Installed=$false
+                Enabled=$false
+                Scope=$null
+                InstalledVersion=$null
+                LatestVersion=$null
+                LatestVersionVerified=$false
+                InstallPath=$null
+                UpdateAvailable=$false
+                InventorySuccess=$false
+                InventoryReason=$inventory.Reason
+            })
+        }
         foreach ($row in $inventory.Plugins) { $rows.Add($row) }
     }
     $summary = "provider_scan(s)=$($providersToScan.Count), managed plugin(s)=$($rows.Count)"
