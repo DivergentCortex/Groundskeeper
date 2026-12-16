@@ -25,6 +25,13 @@ If the installed manifest or the process scan cannot be read, nothing is removed
 
 ## Use
 
+Running the primary commands without parameters produces a read-only administrative health report:
+
+    Invoke-KeeperCacheRetention
+    Invoke-KeeperMaintenance
+
+The report lists custom-marketplace plugin health, cache health, storage health, and actionable recommendations. It performs no updates or removals.
+
 Preview is the default. Nothing is touched, and the output lists every folder, the decision, its size and the total a removal would free.
 
     Invoke-KeeperCacheRetention
