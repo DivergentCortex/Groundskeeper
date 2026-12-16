@@ -102,8 +102,8 @@ function Get-KeeperRetentionRule {
             $keep = if ($entry.ContainsKey('KeepNewest')) { $entry.KeepNewest } else { 2 }
             $quiet = if ($entry.ContainsKey('QuietMinutes')) { $entry.QuietMinutes } else { 60 }
             if ([string]::IsNullOrWhiteSpace([string]$entry.Root)) { $problem = 'Root is missing' }
-            elseif (@($entry.Marketplaces).Count -eq 0 -or @($entry.Plugins).Count -eq 0) { $problem = 'Marketplaces and Plugins need at least one name each' }
-            elseif (@(@($entry.Marketplaces) + @($entry.Plugins) | Where-Object { -not (& $isFolderName $_) }).Count -gt 0) { $problem = 'a Marketplaces or Plugins name is not a single folder name' }
+            elseif (-not $entry.DynamicDiscovery -and (@($entry.Marketplaces).Count -eq 0 -or @($entry.Plugins).Count -eq 0)) { $problem = 'Marketplaces and Plugins need at least one name each, or DynamicDiscovery must be true' }
+            elseif (@(@($entry.Marketplaces) + @($entry.Plugins) + @($entry.IncludeMarketplaces) + @($entry.ExcludeMarketplaces) | Where-Object { $_ -and -not (& $isFolderName $_) }).Count -gt 0) { $problem = 'a marketplace or plugin name is not a single folder name' }
             elseif ($keep -isnot [int] -or $keep -lt 1 -or $keep -gt 100) { $problem = 'KeepNewest must be a whole number from 1 to 100' }
             elseif ($quiet -isnot [int] -or $quiet -lt 0 -or $quiet -gt 10080) { $problem = 'QuietMinutes must be a whole number from 0 to 10080' }
             elseif (@($entry.SeatProcessNames | Where-Object { $null -ne $_ -and -not (& $isFolderName $_) }).Count -gt 0) { $problem = 'a SeatProcessNames entry is not a single program name' }
@@ -116,6 +116,9 @@ function Get-KeeperRetentionRule {
                         Root              = [System.IO.Path]::GetFullPath((& $expand ([string]$entry.Root)))
                         RootAliases       = $aliases
                         SeatProcessNames  = @($entry.SeatProcessNames | Where-Object { $_ })
+                        DynamicDiscovery  = [bool]$entry.DynamicDiscovery
+                        IncludeMarketplaces = @($entry.IncludeMarketplaces)
+                        ExcludeMarketplaces = @($entry.ExcludeMarketplaces)
                         Marketplaces      = @($entry.Marketplaces)
                         Plugins           = @($entry.Plugins)
                         KeepNewest        = $keep
@@ -142,6 +145,7 @@ function Get-KeeperRetentionRule {
                         SeatProcessNames  = @()
                         Marketplaces      = @()
                         Plugins           = @()
+                        DynamicDiscovery  = $false
                         KeepNewest        = $null
                         InstalledManifest = $null
                         QuietMinutes      = $null

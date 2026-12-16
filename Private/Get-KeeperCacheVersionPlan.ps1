@@ -84,8 +84,29 @@ function Get-KeeperCacheVersionPlan {
     $firstFailure = $null
     $birthFailure = $null
 
-    foreach ($marketplace in $Rule.Marketplaces) {
-        foreach ($plugin in $Rule.Plugins) {
+    $marketplaces = @($Rule.Marketplaces)
+    $plugins = @($Rule.Plugins)
+    if ($Rule.DynamicDiscovery) {
+        $marketplaces = [System.Collections.Generic.List[string]]::new()
+        if (Test-Path -LiteralPath $Rule.Root -PathType Container) {
+            foreach ($dir in @(Get-ChildItem -LiteralPath $Rule.Root -Directory -ErrorAction SilentlyContinue)) {
+                $include = (@($Rule.IncludeMarketplaces).Count -eq 0 -or $Rule.IncludeMarketplaces -contains $dir.Name)
+                $exclude = $Rule.ExcludeMarketplaces -contains $dir.Name -or $dir.Name -match '(?i)(official|openai|anthropic)'
+                if ($include -and -not $exclude) { $marketplaces.Add($dir.Name) }
+            }
+        }
+    }
+
+    foreach ($marketplace in $marketplaces) {
+        $marketplacePlugins = $plugins
+        if ($Rule.DynamicDiscovery) {
+            $marketplacePlugins = @()
+            $marketplacePath = Join-Path $Rule.Root $marketplace
+            if (Test-Path -LiteralPath $marketplacePath -PathType Container) {
+                $marketplacePlugins = @(Get-ChildItem -LiteralPath $marketplacePath -Directory -ErrorAction SilentlyContinue | ForEach-Object { $_.Name })
+            }
+        }
+        foreach ($plugin in $marketplacePlugins) {
             $pluginPath = Join-Path (Join-Path $Rule.Root $marketplace) $plugin
             if (-not (Test-Path -LiteralPath $pluginPath -PathType Container)) {
                 Write-Log "CacheVersionPlan found no folder '$pluginPath' for rule '$($Rule.Name)'" -Severity Verbose
