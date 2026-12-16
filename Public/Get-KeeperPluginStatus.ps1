@@ -13,14 +13,15 @@ function Get-KeeperPluginStatus {
     )
 
     Write-Log "Starting Get-KeeperPluginStatus (providers=$($Provider -join ','))" -Severity Info
-    $includes = @($IncludeMarketplace)
+    $includes = [System.Collections.Generic.List[string]]::new()
+    foreach ($marketplace in @($IncludeMarketplace)) { if ($marketplace) { $includes.Add([string]$marketplace) } }
     $excludes = @($ExcludeMarketplace)
     if ($excludes.Count -eq 0) { $excludes = @('claude-plugins-official','openai-primary-runtime','openai-bundled','openai-curated','openai-curated-remote') }
     $providersToScan = if ($Provider -contains 'All') { @('Claude','Raven','Codex') } else { $Provider }
     $rows = [System.Collections.Generic.List[object]]::new()
     $success = $true
     foreach ($name in $providersToScan) {
-        $inventory = Get-KeeperProviderPluginStatus -Provider $name -IncludeMarketplace $includes -ExcludeMarketplace $excludes
+        $inventory = Get-KeeperProviderPluginStatus -Provider $name -IncludeMarketplace $includes.ToArray() -ExcludeMarketplace $excludes
         if (-not $inventory.Success) { $success = $false }
         foreach ($row in $inventory.Plugins) { $rows.Add($row) }
     }

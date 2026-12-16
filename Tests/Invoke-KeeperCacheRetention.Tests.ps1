@@ -113,7 +113,7 @@ AfterAll {
 Describe 'Invoke-KeeperCacheRetention preview' -Skip:(-not ($IsWindows -eq $false -and $IsMacOS -ne $true)) {
     BeforeAll {
         $script:Fx = & $script:NewFixture 'preview'
-        $script:Run = Invoke-KeeperCacheRetention -ConfigPath $script:Fx.Config
+        $script:Run = Invoke-KeeperCacheRetention -ConfigPath $script:Fx.Config -ReturnSummary
         $script:ByVersion = @{}
         foreach ($row in $script:Run.Folders) { $script:ByVersion[$row.Version] = $row }
     }
@@ -156,7 +156,7 @@ Describe 'Invoke-KeeperCacheRetention preview' -Skip:(-not ($IsWindows -eq $fals
 Describe 'Invoke-KeeperCacheRetention -Remove' -Skip:(-not ($IsWindows -eq $false -and $IsMacOS -ne $true)) {
     It 'with -WhatIf removes nothing and counts each folder as skipped' {
         $fx = & $script:NewFixture 'whatif'
-        $run = Invoke-KeeperCacheRetention -ConfigPath $fx.Config -Remove -WhatIf
+        $run = Invoke-KeeperCacheRetention -ConfigPath $fx.Config -Remove -WhatIf -ReturnSummary
         $run.RemovedCount | Should -Be 0
         $run.SkippedCount | Should -Be 2
         Test-Path -LiteralPath (Join-Path $fx.Plugin '1.0.1') | Should -BeTrue
@@ -164,7 +164,7 @@ Describe 'Invoke-KeeperCacheRetention -Remove' -Skip:(-not ($IsWindows -eq $fals
 
     It 'removes only the stale versions and never follows a link' {
         $fx = & $script:NewFixture 'remove'
-        $run = Invoke-KeeperCacheRetention -ConfigPath $fx.Config -Remove -Confirm:$false
+        $run = Invoke-KeeperCacheRetention -ConfigPath $fx.Config -Remove -Confirm:$false -ReturnSummary
         $run.RemovedCount | Should -Be 2
         $run.FreedBytes | Should -Be 3020
         $run.ExitCode | Should -Be 0
@@ -179,7 +179,7 @@ Describe 'Invoke-KeeperCacheRetention -Remove' -Skip:(-not ($IsWindows -eq $fals
     It 'removes nothing and reports a failure when the installed manifest cannot be read' {
         $fx = & $script:NewFixture 'nomanifest'
         Remove-Item -LiteralPath $fx.Manifest -Force
-        $run = Invoke-KeeperCacheRetention -ConfigPath $fx.Config -Remove -Confirm:$false
+        $run = Invoke-KeeperCacheRetention -ConfigPath $fx.Config -Remove -Confirm:$false -ReturnSummary
         $run.RemovedCount | Should -Be 0
         $run.Success | Should -BeFalse
         $run.ExitCode | Should -BeGreaterThan 0
@@ -191,7 +191,7 @@ Describe 'Invoke-KeeperCacheRetention disk threshold and input handling' {
     It 'reports a breach with exit code 112 when free space is below the minimum' {
         $config = Join-Path $script:Work 'disk-breach.psd1'
         [System.IO.File]::WriteAllText($config, "@{ Rules = @(@{ Name = 'Disk'; Type = 'DiskThreshold'; Path = '$($script:Work)'; MinFree = '9PB' }) }")
-        $run = Invoke-KeeperCacheRetention -ConfigPath $config
+        $run = Invoke-KeeperCacheRetention -ConfigPath $config -ReturnSummary
         $run.DiskBreachCount | Should -Be 1
         $run.DiskChecks[0].Breached | Should -BeTrue
         $run.ExitCode | Should -Be 112
@@ -200,21 +200,21 @@ Describe 'Invoke-KeeperCacheRetention disk threshold and input handling' {
     It 'reports no breach and exit code 0 when free space is above the minimum' {
         $config = Join-Path $script:Work 'disk-ok.psd1'
         [System.IO.File]::WriteAllText($config, "@{ Rules = @(@{ Name = 'Disk'; Type = 'DiskThreshold'; Path = '$($script:Work)'; MinFree = '1' }) }")
-        $run = Invoke-KeeperCacheRetention -ConfigPath $config
+        $run = Invoke-KeeperCacheRetention -ConfigPath $config -ReturnSummary
         $run.DiskBreachCount | Should -Be 0
         $run.DiskChecks[0].FreeBytes | Should -BeGreaterThan 0
         $run.ExitCode | Should -Be 0
     }
 
     It 'returns a failed result and a nonzero exit code for a missing rule file, without throwing' {
-        { $script:Missing = Invoke-KeeperCacheRetention -ConfigPath (Join-Path $script:Work 'no-such.psd1') } | Should -Not -Throw
+        { $script:Missing = Invoke-KeeperCacheRetention -ConfigPath (Join-Path $script:Work 'no-such.psd1') -ReturnSummary } | Should -Not -Throw
         $script:Missing.Success | Should -BeFalse
         $script:Missing.ExitCode | Should -BeGreaterThan 0
     }
 
     It 'reports an unknown -RuleName as a failure' {
         $config = Join-Path $script:Work 'disk-ok.psd1'
-        $run = Invoke-KeeperCacheRetention -ConfigPath $config -RuleName 'NoSuchRule'
+        $run = Invoke-KeeperCacheRetention -ConfigPath $config -RuleName 'NoSuchRule' -ReturnSummary
         $run.Success | Should -BeFalse
         $run.ExitCode | Should -Be 13
     }
@@ -350,7 +350,7 @@ Describe 'Seat version attribution' {
 Describe 'Invoke-KeeperCacheRetention running seats' -Skip:(-not ($IsWindows -eq $false -and $IsMacOS -ne $true)) {
     It 'keeps the version a seat started on and the one before it, although both are older than the newest two' {
         $fx = & $script:NewSeatFixture 'seat' $true
-        $run = Invoke-KeeperCacheRetention -ConfigPath $fx.Config
+        $run = Invoke-KeeperCacheRetention -ConfigPath $fx.Config -ReturnSummary
         $byVersion = @{}
         foreach ($row in $run.Folders) { $byVersion[$row.Version] = $row }
         @($run.Folders | Where-Object { $_.Decision -eq 'Remove' } | ForEach-Object { $_.Version } | Sort-Object) | Should -Be @('1.0.1', '1.0.4')
@@ -361,13 +361,13 @@ Describe 'Invoke-KeeperCacheRetention running seats' -Skip:(-not ($IsWindows -eq
 
     It 'marks the seat versions for removal when the rule names no seat' {
         $fx = & $script:NewSeatFixture 'noseat' $false
-        $run = Invoke-KeeperCacheRetention -ConfigPath $fx.Config
+        $run = Invoke-KeeperCacheRetention -ConfigPath $fx.Config -ReturnSummary
         @($run.Folders | Where-Object { $_.Decision -eq 'Remove' } | ForEach-Object { $_.Version } | Sort-Object) | Should -Be @('1.0.1', '1.0.2', '1.0.3', '1.0.4')
     }
 
     It 'deletes only the versions no seat started on in a real removal' {
         $fx = & $script:NewSeatFixture 'seatremove' $true
-        $run = Invoke-KeeperCacheRetention -ConfigPath $fx.Config -Remove -Confirm:$false
+        $run = Invoke-KeeperCacheRetention -ConfigPath $fx.Config -Remove -Confirm:$false -ReturnSummary
         $run.RemovedCount | Should -Be 2
         foreach ($gone in '1.0.1', '1.0.4') { Test-Path -LiteralPath (Join-Path $fx.Plugin $gone) | Should -BeFalse }
         foreach ($kept in '1.0.2', '1.0.3', '1.0.5', '1.0.6') { Test-Path -LiteralPath (Join-Path $fx.Plugin $kept) | Should -BeTrue -Because "$kept must survive" }
@@ -387,7 +387,7 @@ Describe 'Invoke-KeeperCacheRetention running seats' -Skip:(-not ($IsWindows -eq
             [pscustomobject]@{ Success = $false; Births = @{}; Reason = 'BirthTimeMissing'; ExceptionType = $null; Message = 'BirthTimeMissing'; ExitCode = 13 }
         }
         $fx = & $script:NewSeatFixture 'nobirth' $true
-        $run = Invoke-KeeperCacheRetention -ConfigPath $fx.Config -Remove -Confirm:$false
+        $run = Invoke-KeeperCacheRetention -ConfigPath $fx.Config -Remove -Confirm:$false -ReturnSummary
         $run.Success | Should -BeFalse
         $run.ExitCode | Should -Be 13
         @($run.Errors | Where-Object { $_.Operation -eq 'FolderBirthRead' }).Count | Should -Be 1
@@ -407,8 +407,8 @@ Describe 'Invoke-KeeperCacheRetention running seats' -Skip:(-not ($IsWindows -eq
         $script:Holders.Add([System.Diagnostics.Process]::Start($start))
         $withAlias = Join-Path $fx.Base 'alias-rules.psd1'
         [System.IO.File]::WriteAllText($withAlias, "@{ Rules = @(@{ Name = 'Alias'; Type = 'VersionedCache'; Root = '$($fx.Root)'; RootAliases = @('$alias'); Marketplaces = @('mk'); Plugins = @('plugA'); KeepNewest = 2; InstalledManifest = '$($fx.Manifest)'; QuietMinutes = 60 }) }")
-        $matched = Invoke-KeeperCacheRetention -ConfigPath $withAlias
-        $without = Invoke-KeeperCacheRetention -ConfigPath $fx.Config
+        $matched = Invoke-KeeperCacheRetention -ConfigPath $withAlias -ReturnSummary
+        $without = Invoke-KeeperCacheRetention -ConfigPath $fx.Config -ReturnSummary
         ($matched.Folders | Where-Object { $_.Version -eq '1.0.1' }).Reasons | Should -Contain 'InUse'
         ($without.Folders | Where-Object { $_.Version -eq '1.0.1' }).Decision | Should -Be 'Remove'
     }
@@ -444,7 +444,7 @@ Describe 'Invoke-KeeperCacheRetention symlinked parent folders' -Skip:(-not ($Is
     }
 
     It 'keeps every version under a symlinked marketplace folder and removes nothing' {
-        $run = Invoke-KeeperCacheRetention -ConfigPath $script:LinkedConfig -Remove -Confirm:$false
+        $run = Invoke-KeeperCacheRetention -ConfigPath $script:LinkedConfig -Remove -Confirm:$false -ReturnSummary
         $run.CandidateCount | Should -Be 0
         $run.RemovedCount | Should -Be 0
         foreach ($row in $run.Folders) { $row.Reasons | Should -Contain 'ParentSymlink' }

@@ -100,7 +100,9 @@ function Invoke-KeeperCacheRetention {
 
         [switch]$Remove,
 
-        [datetime]$Now = (Get-Date)
+        [datetime]$Now = (Get-Date),
+
+        [switch]$ReturnSummary
     )
 
     $clock = [System.Diagnostics.Stopwatch]::StartNew()
@@ -126,6 +128,43 @@ function Invoke-KeeperCacheRetention {
             if ($breachCode -gt $state.ExitCode) { $state.ExitCode = $breachCode }
         }
         $clock.Stop()
+        if (-not $ReturnSummary) {
+            foreach ($row in $folders) {
+                $provider = if ($row.Rule -match '(?i)^Claude') { 'Claude' } elseif ($row.Rule -match '(?i)^Codex') { 'Codex' } else { $row.Rule }
+                $flat = [pscustomobject]@{
+                    RecordType='CacheVersion'
+                    Provider=$provider
+                    Marketplace=$row.Marketplace
+                    Plugin=$row.Plugin
+                    Version=$row.Version
+                    Decision=$row.Decision
+                    Reasons=($row.Reasons -join ',')
+                    SizeBytes=$row.SizeBytes
+                    Size=$row.Size
+                    FileCount=$row.FileCount
+                    Path=$row.Path
+                    Removed=[bool]$row.Removed
+                    ExitCode=$state.ExitCode
+                }
+                $flat.PSObject.TypeNames.Insert(0,'Groundskeeper.CacheVersionRecord')
+                $flat
+            }
+            foreach ($check in $diskChecks) {
+                $flatCheck=[pscustomobject]@{
+                    RecordType='DiskThreshold'
+                    Rule=$check.Rule
+                    Path=$check.Path
+                    FreeBytes=$check.FreeBytes
+                    TotalBytes=$check.TotalBytes
+                    MinFreeBytes=$check.MinFreeBytes
+                    Breached=[bool]$check.Breached
+                    ExitCode=$state.ExitCode
+                }
+                $flatCheck.PSObject.TypeNames.Insert(0,'Groundskeeper.DiskThresholdRecord')
+                $flatCheck
+            }
+            return
+        }
         $summary = "mode=$mode, rules=$($counts.Rules), folders=$($folders.Count), candidates=$($candidates.Count) ($(Format-KeeperSize -DataValue $candidateBytes)), removed=$($counts.Removed) ($(Format-KeeperSize -DataValue $counts.FreedBytes) freed), skipped=$($counts.Skipped), failures=$($errors.Count), disk_breaches=$breaches, exit=$($state.ExitCode), seconds=$([int]$clock.Elapsed.TotalSeconds)"
         # the component is named because a scriptblock caller would otherwise log as <ScriptBlock>
         if ($errors.Count -eq 0 -and $breaches -eq 0) {
