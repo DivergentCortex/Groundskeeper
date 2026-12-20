@@ -20,17 +20,28 @@ function Get-KeeperHealthReport {
     if ($ExcludeMarketplace) { $statusParams.ExcludeMarketplace=$ExcludeMarketplace }
     $pluginRows=@(Get-KeeperPluginStatus @statusParams)
     foreach ($plugin in $pluginRows) {
+        if ($plugin.Lifecycle -eq 'Unloaded copy') {
+            $rows.Add((New-KeeperHealthRow -Section 'Clutter health' -Provider $plugin.Provider -Plugin $plugin.Plugin `
+                -Status 'Report only' -Metric 'Unloaded copy' -Path $plugin.InstallPath -Reason $plugin.VersionReason))
+            continue
+        }
         $status='Version differs'
+        $reason=if ($plugin.InventorySuccess -eq $false) { $plugin.InventoryReason } else { $plugin.VersionReason }
         if ($plugin.InventorySuccess -eq $false) { $status='Assessment failed' }
         elseif ($plugin.Lifecycle -eq 'Legacy custom marketplace plugin') { $status='Not in catalog' }
+        elseif ($plugin.Lifecycle -eq 'Built in') { $status='Built in' }
+        elseif ($plugin.VersionReason -eq 'UnversionedCopy') { $status='Stale (unversioned copy)' }
         elseif ($plugin.Lifecycle -in 'Provider-local copy','Duplicate copy','Provider-managed') { $status='Inventory only' }
+        elseif ($plugin.StagedCopyStale) {
+            $status='Stale staged copy'
+            $reason="a fresh install delivers $($plugin.LatestVersion) from the staged copy; its source is at $($plugin.SourceVersion), run the stage step to publish it"
+        }
         elseif (-not $plugin.LatestVersionVerified -or [string]::IsNullOrWhiteSpace($plugin.LatestVersion)) { $status='Version unavailable' }
         elseif ($plugin.UpdateAvailable) { $status='Update available' }
         elseif ($plugin.InstalledVersion -eq $plugin.LatestVersion) { $status='Verified current' }
         $rows.Add((New-KeeperHealthRow -Section 'Plugin health' -Provider $plugin.Provider -Marketplace $plugin.Marketplace `
             -Plugin $plugin.Plugin -LocalVersion $plugin.InstalledVersion -AvailableVersion $plugin.LatestVersion -Status $status `
-            -Path $plugin.InstallPath `
-            -Reason $(if ($plugin.InventorySuccess -eq $false) { $plugin.InventoryReason } else { $plugin.VersionReason })))
+            -Path $plugin.InstallPath -Reason $reason))
     }
 
     $cache=Invoke-KeeperCacheRetention -ConfigPath $ConfigPath -ReturnSummary

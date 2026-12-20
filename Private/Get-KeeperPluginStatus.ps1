@@ -14,12 +14,15 @@ function Get-KeeperProviderPluginStatus {
         [string[]]$IncludeMarketplace = @(),
         [string[]]$ExcludeMarketplace = @(),
 
-        [hashtable]$Catalogs = @{}
+        [hashtable]$Catalogs = @{},
+
+        [object[]]$RegisteredMarketplace = @()
     )
 
     if ($Provider -eq 'Gemini') {
-        $geminiRoot = if ($PluginRoot) { $PluginRoot } else { Join-Path (Join-Path (Join-Path $HOME '.gemini') 'config') 'plugins' }
-        return (Get-KeeperGeminiPluginInventory -PluginRoot $geminiRoot)
+        $geminiHome = if ($ProviderHome) { $ProviderHome } else { Join-Path $HOME '.gemini' }
+        $geminiRoot = if ($PluginRoot) { $PluginRoot } else { Join-Path (Join-Path $geminiHome 'config') 'plugins' }
+        return (Get-KeeperGeminiPluginInventory -PluginRoot $geminiRoot -ProviderHome $geminiHome -RegisteredMarketplace $RegisteredMarketplace -Catalogs $Catalogs)
     }
     if ($Provider -eq 'Grok') {
         return (Get-KeeperGrokPluginInventory -ProviderHome $ProviderHome -IncludeMarketplace $IncludeMarketplace -ExcludeMarketplace $ExcludeMarketplace)
@@ -168,6 +171,7 @@ function Get-KeeperProviderPluginStatus {
             Installed = $true; Enabled = [bool]$plugin.enabled; Scope = $scope
             InstalledVersion = $installedVersion; LatestVersion = $available.Version
             LatestVersionVerified = [bool]$available.Version; InstallPath = $installPath
+            SourceVersion = $available.SourceVersion; StagedCopyStale = $available.StagedCopyStale
             UpdateAvailable = $comparable -and $availableNumber -gt $installedNumber
             Lifecycle = if ($available.Listed -eq $false) { 'Legacy custom marketplace plugin' } else { 'Custom marketplace' }
             Managed = $available.Listed -ne $false

@@ -1,94 +1,146 @@
-
 function Get-KeeperGeminiPluginInventory {
     <#
     .SYNOPSIS
-        Lists the plugin copies under the Gemini plugin root.
+        Lists the plugins Antigravity (Gemini) has installed, enabled or built in.
     .DESCRIPTION
-        Gemini keeps each plugin as a plain directory copy and records neither a catalog nor an
-        installed version, so this reader lists the directories that hold a plugin manifest and
-        reads the version from that manifest when it carries one. Nothing here can establish a
-        newer version, so no row ever reports an update. A folder whose manifest names a
-        different plugin than the folder does is labelled a duplicate copy. A manifest that
-        cannot be parsed keeps its row, with the reason.
-    .PARAMETER PluginRoot
-        Folder holding one subfolder per plugin copy.
-    .EXAMPLE
-        Get-KeeperGeminiPluginInventory -PluginRoot ~/.gemini/config/plugins
+        The Gemini provider is the Antigravity CLI. Its own `agy plugin list --json` names the
+        installed plugins, whether each is enabled and where it lives (the plugin root,
+        ~/.gemini/config/plugins). Built-in plugins such as swarm ship inside Antigravity under
+        <home>/antigravity-cli/builtin/plugins and are listed as built in, with no version.
 
-        Returns one row per plugin copy with its manifest version when recorded.
+        The installed version is the version field of the plugin's own manifest. It is compared
+        with the registered marketplace source manifest the same way Claude and Codex are, so a
+        copy older than its source reports an update, and a copy whose manifest has no version
+        while its source has one is reported stale as an unversioned copy.
+
+        A folder under the plugin root that the CLI does not list is not loaded. It is returned
+        in UnloadedCopies with the reason, never as a plugin. The plugin_data folders hold
+        per-plugin data and are not read. When the CLI cannot be run the result fails with its
+        reason, because the loaded set cannot be known.
+    .PARAMETER PluginRoot
+        The folder holding one subfolder per installed plugin.
+    .PARAMETER ProviderHome
+        The Gemini home, used to find Antigravity's built-in plugins.
+    .PARAMETER RegisteredMarketplace
+        Registered marketplaces (Name, Root) whose catalogs name the available versions.
+    .PARAMETER Catalogs
+        Catalog cache shared across providers.
+    .EXAMPLE
+        Get-KeeperGeminiPluginInventory -PluginRoot ~/.gemini/config/plugins -ProviderHome ~/.gemini
+
+        Returns one row per installed or built-in plugin and the unloaded folders.
     .OUTPUTS
-        PSCustomObject with Success, Provider, Plugins, Marketplaces, Reason, ExitCode.
+        PSCustomObject with Success, Provider, Plugins, Marketplaces, UnloadedCopies, Reason, ExitCode.
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param(
         [Parameter(Mandatory = $true)]
         [ValidateNotNullOrEmpty()]
-        [string]$PluginRoot
+        [string]$PluginRoot,
+
+        [AllowEmptyString()]
+        [string]$ProviderHome = '',
+
+        [object[]]$RegisteredMarketplace = @(),
+
+        [hashtable]$Catalogs = @{}
     )
 
-    $result = [pscustomobject]@{ Success = $false; Provider = 'Gemini'; Plugins = @(); Marketplaces = @(); Reason = 'GeminiInventoryUnavailable'; ExitCode = 13 }
-    if (-not (Test-Path -LiteralPath $PluginRoot -PathType Container)) {
-        Write-Log "Gemini plugin inventory found no plugin root at '$PluginRoot', no plugin copies to list" -Severity Verbose
+    $result = [pscustomobject]@{ Success = $false; Provider = 'Gemini'; Plugins = @(); Marketplaces = @(); UnloadedCopies = @(); Reason = 'GeminiInventoryUnavailable'; ExitCode = 13 }
+    $builtinRoot = if ($ProviderHome) { Join-Path (Join-Path (Join-Path $ProviderHome 'antigravity-cli') 'builtin') 'plugins' } else { $null }
+    $hasRoot = Test-Path -LiteralPath $PluginRoot -PathType Container
+    $hasBuiltin = $builtinRoot -and (Test-Path -LiteralPath $builtinRoot -PathType Container)
+    if (-not $hasRoot -and -not $hasBuiltin) {
+        Write-Log "Gemini plugin inventory found no plugin root at '$PluginRoot' and no built-in plugins, no plugins to list" -Severity Verbose
         $result.Success = $true
         $result.Reason = $null
         $result.ExitCode = 0
         return $result
     }
 
-    $folders = @()
-    try {
-        Write-Log "Attempting Gemini plugin enumeration on '$PluginRoot'" -Severity Verbose
-        $folders = @(Get-ChildItem -LiteralPath $PluginRoot -Directory -Force -ErrorAction Stop | Sort-Object Name)
-    }
-    catch {
-        Write-Log "Gemini plugin enumeration failed on '$PluginRoot': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
-        $result.ExitCode = Get-WindowsErrorCode -Exception $_
+    $listing = Get-KeeperAntigravityPluginList
+    if (-not $listing.Success) {
+        $result.Reason = $listing.Reason
+        $result.ExitCode = $listing.ExitCode
         return $result
     }
 
     $plugins = [System.Collections.Generic.List[object]]::new()
-    foreach ($folder in $folders) {
-        $manifestPath = @('.claude-plugin/plugin.json', 'plugin.json') |
-            ForEach-Object { Join-Path $folder.FullName $_ } |
-            Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } |
-            Select-Object -First 1
-        if (-not $manifestPath) { continue }
+    foreach ($installed in $listing.Plugins) {
+        $name = [string]$installed.name
+        $path = [string]$installed.path
+        $installedManifest = Get-KeeperManifestVersion -Directory $path -ManifestPath 'plugin.json', '.claude-plugin/plugin.json'
+        $version = $installedManifest.Version
+        $reason = if ($installedManifest.Reason) { 'ManifestInvalid' } else { $null }
 
-        $manifest = $null
-        $reason = 'ProviderHasNoCatalog'
-        try {
-            Write-Log "Attempting Gemini manifest read on '$manifestPath'" -Severity Verbose
-            $manifest = Get-Content -LiteralPath $manifestPath -Raw -ErrorAction Stop | ConvertFrom-Json -ErrorAction Stop
+        $available = $null
+        $marketName = $null
+        foreach ($market in $RegisteredMarketplace) {
+            $candidate = Get-KeeperRegisteredPluginVersion -Marketplace $market -Plugin $name -Provider Claude -Catalogs $Catalogs
+            if ($candidate.Listed) { $available = $candidate; $marketName = [string]$market.Name; break }
+            if ($null -eq $available) { $available = $candidate }
         }
-        catch {
-            Write-Log "Gemini manifest read failed on '$manifestPath': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
-            $reason = 'ManifestInvalid'
-        }
+        $latest = if ($available) { $available.Version } else { $null }
+        $installedNumber = $null
+        $latestNumber = $null
+        $comparable = $version -and $latest -and [version]::TryParse($version, [ref]$installedNumber) -and [version]::TryParse([string]$latest, [ref]$latestNumber)
+        $stale = [bool]($comparable -and $latestNumber -gt $installedNumber) -or [bool]($latest -and -not $version)
+        if ($null -ne $reason) { }
+        elseif ($latest -and -not $version) { $reason = 'UnversionedCopy' }
+        elseif ($stale) { $reason = 'InstalledOlderThanSource' }
+        elseif ($available) { $reason = $available.Reason }
+        else { $reason = 'NoRegisteredMarketplace' }
 
-        $version = if ($manifest -and $manifest.PSObject.Properties['version']) { [string]$manifest.version } else { $null }
-        $manifestName = if ($manifest -and $manifest.PSObject.Properties['name']) { [string]$manifest.name } else { $null }
-        if ($reason -ne 'ManifestInvalid' -and [string]::IsNullOrWhiteSpace($version)) {
-            $version = $null
-            $reason = 'ManifestHasNoVersion'
-        }
-        $duplicate = $manifestName -and $manifestName -ne $folder.Name
         $plugins.Add([pscustomobject]@{
-            Provider = 'Gemini'; Marketplace = $null; Plugin = $folder.Name; Id = $folder.Name
-            Installed = $true; Enabled = $null; Scope = $null
-            InstalledVersion = $version; LatestVersion = $null
-            LatestVersionVerified = $false; InstallPath = $folder.FullName
-            UpdateAvailable = $false
-            Lifecycle = if ($duplicate) { 'Duplicate copy' } else { 'Provider-local copy' }
+            Provider = 'Gemini'; Marketplace = $marketName; Plugin = $name; Id = $name
+            Installed = $true; Enabled = [bool]$installed.enabled; Scope = [string]$installed.source
+            InstalledVersion = $version; LatestVersion = $latest
+            LatestVersionVerified = [bool]$latest; InstallPath = $path
+            SourceVersion = if ($available) { $available.SourceVersion } else { $null }
+            StagedCopyStale = [bool]($available -and $available.StagedCopyStale)
+            UpdateAvailable = $stale
+            Lifecycle = if ($available -and $available.Listed) { 'Custom marketplace' } else { 'Provider-local copy' }
             Managed = $false
             VersionReason = $reason
         })
+    }
+
+    if ($hasBuiltin) {
+        foreach ($folder in @(Get-ChildItem -LiteralPath $builtinRoot -Directory -Force -ErrorAction SilentlyContinue | Sort-Object Name)) {
+            $plugins.Add([pscustomobject]@{
+                Provider = 'Gemini'; Marketplace = $null; Plugin = $folder.Name; Id = $folder.Name
+                Installed = $true; Enabled = $true; Scope = 'built-in'
+                InstalledVersion = $null; LatestVersion = $null
+                LatestVersionVerified = $false; InstallPath = $folder.FullName
+                SourceVersion = $null; StagedCopyStale = $false
+                UpdateAvailable = $false
+                Lifecycle = 'Built in'
+                Managed = $false
+                VersionReason = 'ShipsWithAntigravity'
+            })
+        }
+    }
+
+    $unloaded = [System.Collections.Generic.List[object]]::new()
+    if ($hasRoot) {
+        $loadedNames = @($listing.Plugins | ForEach-Object { [string]$_.name })
+        foreach ($folder in @(Get-ChildItem -LiteralPath $PluginRoot -Directory -Force -ErrorAction SilentlyContinue | Sort-Object Name)) {
+            if ($loadedNames -contains $folder.Name -or $folder.Name -like '*.stale-snapshot') { continue }
+            $hasManifest = Test-Path -LiteralPath (Join-Path $folder.FullName 'plugin.json') -PathType Leaf
+            $unloaded.Add([pscustomobject]@{
+                Name = $folder.Name
+                Path = $folder.FullName
+                Reason = if ($hasManifest) { 'NotListedByAntigravity' } else { 'NoRootPluginJson' }
+            })
+        }
     }
 
     $result.Success = $true
     $result.ExitCode = 0
     $result.Reason = $null
     $result.Plugins = $plugins.ToArray()
-    Write-Log "Gemini plugin inventory on '$PluginRoot': $($plugins.Count) plugin copies" -Severity Verbose
+    $result.UnloadedCopies = $unloaded.ToArray()
+    Write-Log "Gemini plugin inventory on '$PluginRoot': $($plugins.Count) plugin(s), $($unloaded.Count) unloaded folder(s)" -Severity Verbose
     return $result
 }

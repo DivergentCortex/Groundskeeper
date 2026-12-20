@@ -17,7 +17,7 @@ function Get-KeeperRegisteredPluginVersion {
         [hashtable]$Catalogs
     )
 
-    $result = [pscustomobject]@{ Version = $null; Listed = $null; Reason = 'MarketplaceRootUnavailable' }
+    $result = [pscustomobject]@{ Version = $null; Listed = $null; Reason = 'MarketplaceRootUnavailable'; SourceVersion = $null; StagedCopyStale = $false }
     if ([string]::IsNullOrWhiteSpace($Marketplace.Root)) { return $result }
 
     $catalogChoices = if ($Provider -eq 'Codex') {
@@ -105,34 +105,28 @@ function Get-KeeperRegisteredPluginVersion {
     } else {
         '.claude-plugin/plugin.json'
     }
-    foreach ($relativePath in $manifestChoices) {
-        $manifestPath = Join-Path $sourceRoot $relativePath
-        if (-not (Test-Path -LiteralPath $manifestPath -PathType Leaf)) { continue }
-        try {
-            Write-Log "Attempting PluginManifestRead on '$manifestPath'" -Severity Verbose
-            $manifestText = Get-Content -LiteralPath $manifestPath -Raw -ErrorAction Stop
-            Write-Log "PluginManifestRead succeeded on '$manifestPath'" -Severity Verbose
+    $served = Get-KeeperManifestVersion -Directory $sourceRoot -ManifestPath $manifestChoices
+    if ($served.Reason) {
+        $result.Reason = $served.Reason
+        return $result
+    }
+    if ($served.Version) {
+        $result.Version = $served.Version
+        $result.Reason = 'RegisteredSourceManifest'
+        if ($source -match '^\./staged/') {
+            # stage-plugins.sh copies plugins/<name> into staged/<name>; a fresh install delivers the staged copy
+            $origin = Get-KeeperManifestVersion -Directory (Join-Path (Join-Path $root 'plugins') $Plugin) -ManifestPath $manifestChoices
+            $result.SourceVersion = $origin.Version
+            $originNumber = $null
+            $servedNumber = $null
+            if ($origin.Version -and [version]::TryParse($origin.Version, [ref]$originNumber) -and
+                [version]::TryParse($served.Version, [ref]$servedNumber) -and $originNumber -gt $servedNumber) {
+                $result.StagedCopyStale = $true
+                $result.Reason = 'StagedCopyBehindSource'
+                Write-Log "Staged copy of '$Plugin' in '$($Marketplace.Name)' delivers $($served.Version) but its source is at $($origin.Version)" -Severity Warning
+            }
         }
-        catch {
-            Write-Log "PluginManifestRead failed on '$manifestPath': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
-            $result.Reason = 'SourceManifestUnreadable'
-            return $result
-        }
-        try {
-            Write-Log "Attempting PluginManifestParse on '$manifestPath'" -Severity Verbose
-            $manifest = ConvertFrom-Json -InputObject $manifestText -ErrorAction Stop
-            Write-Log "PluginManifestParse succeeded on '$manifestPath'" -Severity Verbose
-        }
-        catch {
-            Write-Log "PluginManifestParse failed on '$manifestPath': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
-            $result.Reason = 'SourceManifestInvalid'
-            return $result
-        }
-        if (-not [string]::IsNullOrWhiteSpace($manifest.version)) {
-            $result.Version = [string]$manifest.version
-            $result.Reason = 'RegisteredSourceManifest'
-            return $result
-        }
+        return $result
     }
 
     if ($Provider -ne 'Codex' -and (Test-Path -LiteralPath $sourceRoot -PathType Container) -and

@@ -2,7 +2,8 @@
 param()
 
 $script:KeeperRoot = $PSScriptRoot
-Import-Module (Join-Path $script:KeeperRoot '_modules/ps/DivergentCortex.Witness/DivergentCortex.Witness.psd1') -DisableNameChecking -ErrorAction Stop
+# global so the pool module's functions resolve the same Write-Log
+Import-Module (Join-Path $script:KeeperRoot '_modules/ps/DivergentCortex.Witness/DivergentCortex.Witness.psd1') -DisableNameChecking -Global -ErrorAction Stop
 . (Join-Path $script:KeeperRoot 'Private/Get-WindowsErrorCode.ps1')
 
 if ($PSVersionTable.PSVersion.Major -lt 6) {
@@ -28,9 +29,6 @@ catch {
     return
 }
 Initialize-Log -LogFilePath $script:KeeperLogPath -ScriptName 'Groundskeeper' -Version $manifest.ModuleVersion 6>$null
-$script:PSDefaultParameterValues = @{
-    'Write-Log:WriteBackToHost' = { $VerbosePreference -ne 'SilentlyContinue' -or $DebugPreference -ne 'SilentlyContinue' }
-}
 
 $Private = @(Get-ChildItem -LiteralPath (Join-Path $script:KeeperRoot 'Private') -Filter '*.ps1' -File |
     Where-Object Name -NE 'Get-WindowsErrorCode.ps1')

@@ -1,5 +1,10 @@
 # Changelog
 
+## [2026.12.20.021] - Gemini reader follows the Antigravity loader, and Available reports what a fresh install delivers
+Gemini reader follows the Antigravity loader, and Available reports what a fresh install delivers
+
+Groundskeeper.psm1 no longer sets a Write-Log default that turned console output off, and imports Witness globally so shared module functions resolve the same Write-Log. Get-KeeperAntigravityPluginList runs `agy plugin list --json` and Get-KeeperGeminiPluginInventory reports that list: manifest version against the registered marketplace source manifest, a copy with no version whose source has one as Stale (unversioned copy), built-in plugins such as swarm as Built in, and folders the loader does not list as Unloaded copy clutter rows. Get-KeeperManifestVersion is the one manifest reader. Get-KeeperRegisteredPluginVersion now notices a marketplace entry served from ./staged/<name>, compares it with plugins/<name>, and reports SourceVersion and StagedCopyStale; the health report shows Status Stale staged copy with the source version in Reason. Pester suite 87 of 87.
+
 ## [2026.12.20.020] - Review rework: retire the shared health view, ignore the root changelog link, document the rule provider
 Review rework: retire the shared health view, ignore the root changelog link, document the rule provider
 

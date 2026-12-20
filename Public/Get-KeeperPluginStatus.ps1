@@ -29,6 +29,7 @@ function Get-KeeperPluginStatus {
     } else { $Provider }
     $rows = [System.Collections.Generic.List[object]]::new()
     $catalogs = @{}
+    $registeredMarketplaces = [System.Collections.Generic.List[object]]::new()
     $stores = @{}
     $scanCount = 0
     $success = $true
@@ -45,8 +46,14 @@ function Get-KeeperPluginStatus {
                 continue
             }
             $scanCount++
-            $inventory = Get-KeeperProviderPluginStatus -Provider $name -ProviderHome $providerConfig.Home -PluginRoot $providerConfig.PluginRoot -IncludeMarketplace $includes.ToArray() -ExcludeMarketplace $excludes -Catalogs $catalogs
+            if ($name -eq 'Gemini' -and $registeredMarketplaces.Count -eq 0 -and $config.ProviderNames -contains 'Claude') {
+                $sourceConfig = $config.Providers['Claude']
+                $sourceRegistry = Get-KeeperProviderPluginStatus -Provider Claude -ProviderHome $sourceConfig.Home -PluginRoot $sourceConfig.PluginRoot -IncludeMarketplace $includes.ToArray() -ExcludeMarketplace $excludes -Catalogs $catalogs
+                foreach ($market in $sourceRegistry.Marketplaces) { $registeredMarketplaces.Add($market) }
+            }
+            $inventory = Get-KeeperProviderPluginStatus -Provider $name -ProviderHome $providerConfig.Home -PluginRoot $providerConfig.PluginRoot -IncludeMarketplace $includes.ToArray() -ExcludeMarketplace $excludes -Catalogs $catalogs -RegisteredMarketplace $registeredMarketplaces.ToArray()
             if ($store -and $inventory.Success) { $stores[$store] = $name }
+            foreach ($market in $inventory.Marketplaces) { $registeredMarketplaces.Add($market) }
         }
         if (-not $inventory.Success) {
             $success = $false
@@ -62,6 +69,8 @@ function Get-KeeperPluginStatus {
                 LatestVersion=$null
                 LatestVersionVerified=$false
                 InstallPath=$null
+                SourceVersion=$null
+                StagedCopyStale=$false
                 UpdateAvailable=$false
                 InventorySuccess=$false
                 InventoryReason=$inventory.Reason
@@ -71,6 +80,19 @@ function Get-KeeperPluginStatus {
             })
         }
         foreach ($row in $inventory.Plugins) { $rows.Add($row) }
+        foreach ($copy in $inventory.UnloadedCopies) {
+            $rows.Add([pscustomobject]@{
+                Provider = $name; Marketplace = $null; Plugin = $copy.Name; Id = $copy.Name
+                Installed = $false; Enabled = $false; Scope = $null
+                InstalledVersion = $null; LatestVersion = $null
+                LatestVersionVerified = $false; InstallPath = $copy.Path
+                SourceVersion = $null; StagedCopyStale = $false
+                UpdateAvailable = $false
+                Lifecycle = 'Unloaded copy'
+                Managed = $false
+                VersionReason = $copy.Reason
+            })
+        }
     }
     $managedCount = @($rows | Where-Object Managed).Count
     $summary = "inventories scanned=$scanCount, managed installations=$managedCount"
