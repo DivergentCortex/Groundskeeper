@@ -3,3 +3,4 @@ logs/
 *.code-workspace
 /_modules
 /.archive/
+/.reviews/
