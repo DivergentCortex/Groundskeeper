@@ -1,5 +1,12 @@
 # Changelog
 
+## [2026.12.20.031] - Retired plugin list confirmed against the marketplace ruling
+Corrects [2026.12.20.030].
+
+Retired plugin list confirmed against the marketplace ruling
+
+Slot 2026.12.20.030 said the retired list was pending confirmation. It is now confirmed. The operator ruling relayed by Marauder (inbox 180861) says the marketplace ships cortex-toolbox, myelindrite, liber-aerie and caledon only, so cortex-valhalla, warden, cortex-codex and career-vulture are retired. The operator review (inbox 181094 item 8) also names the stray 5.5 GiB 'MyelinDrite local' folder, which is why the RetiredPlugins list carries the capital-M name 'MyelinDrite'. The shipped lowercase myelindrite plugin is not retired: the match is case-exact, and a Codex plugin that 'codex plugin list' reports installed keeps its version, so career-vulture 2026.11.29.841 stays Current and kept while Codex reports it installed. No change to Config/CacheRetentionRules.psd1 was needed. Nothing is removed without -Remove.
+
 ## [2026.12.20.030] - Docs describe the case-exact retired match and the Codex installed inventory
 Docs describe the case-exact retired match and the Codex installed inventory
 The architecture and index docs and the Invoke-KeeperCacheRetention help state that retired plugin names match exactly, that an installed version is always kept (Claude from installed_plugins.json, Codex from codex plugin list), and that an unreadable inventory keeps every version. The retired list in the Codex rule (cortex-valhalla, warden, cortex-codex, career-vulture, MyelinDrite) comes from the operator review and is pending confirmation against the marketplace ruling; career-vulture stays kept while Codex reports it installed. Module version 2026.12.20.030.
