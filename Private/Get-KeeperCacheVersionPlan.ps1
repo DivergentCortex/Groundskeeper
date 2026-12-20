@@ -1,3 +1,4 @@
+
 function Get-KeeperCacheVersionPlan {
     <#
     .SYNOPSIS
@@ -15,14 +16,22 @@ function Get-KeeperCacheVersionPlan {
         Walks <Root>/<marketplace>/<plugin>/<version> for the rule and gives each version folder
         a row. A row is kept, with the reasons listed, when it is a symlink (never followed or
         removed), the installPath of an installed plugin, held by a running process (InUse),
-        the version a running seat started on (InUseByStart, from Get-KeeperSeatVersionHold),
-        one of the newest KeepNewest versions by dotted number, or a version with no numeric
-        order such as a commit hash. When the installed manifest or the process scan could not
-        be read, every row is kept for that reason, because nothing can be proved unused. A
-        marketplace or plugin folder that is itself a link keeps all its versions (ParentSymlink),
-        because a delete there would reach outside the cache. A row with no keep reason has
-        Decision Remove. Only folder names, link attributes and creation times are read here;
-        sizes are measured later, for removal candidates only.
+        possibly loaded by a running seat (InUseByStart, from Get-KeeperSeatVersionHold, which
+        only infers from start times and never observes a load), one of the newest KeepNewest
+        versions by dotted number, or a version with no numeric order such as a commit hash.
+        When the installed manifest or the process scan could not be read, every row is kept for
+        that reason, because nothing can be proved unused. A marketplace or plugin folder that is
+        itself a link keeps all its versions (ParentSymlink), because a delete there would reach
+        outside the cache. A row with no keep reason has Decision Remove. Only folder names, link
+        attributes and creation times are read here; sizes are measured later.
+
+        A folder that holds only Claude's .orphaned_at marker (OrphanOnly) is not an install: it
+        takes no Newest slot, is never inferred as loaded by a seat, and has no order protection.
+        A plugin the rule lists in RetiredPlugins (Retired) is no longer published: its versions
+        get no Newest or order protection, and no start-time inference (InUseByStart), so they
+        become removal candidates once nothing holds them. Symlink, installed, observed in-use
+        and unreadable-state protections still apply to a retired plugin; an orphan-only folder
+        keeps the symlink and unreadable-state protections.
 
         A held string names a version when it contains <marketplace>/<plugin>/<version>/, so a
         process that reached the cache through a link to its root is still matched.
@@ -42,6 +51,7 @@ function Get-KeeperCacheVersionPlan {
     .PARAMETER Holder
         Process holders from Get-KeeperActiveProcessPath (ProcessId, ProgramName, AgentId, Path), used
         to name who holds a version. Each row lists them in Holders, for example "seat <agent id> pid 123".
+        A holder with no seat id in its environment is named by program and pid.
     .EXAMPLE
         Get-KeeperCacheVersionPlan -Rule $rule -InstalledPath $paths -InstalledKnown $true -ProcessPath $held -ProcessKnown $true -Seat $seats
 
@@ -74,7 +84,7 @@ function Get-KeeperCacheVersionPlan {
     $describeHolder = {
         param($agentId, $programName, $processId)
         if ($agentId) { return "seat $agentId pid $processId" }
-        return "$programName pid $processId"
+        return "$programName pid $processId (no seat id in its environment)"
     }
     $testLink = {
         param([System.IO.FileSystemInfo]$info)
@@ -152,6 +162,7 @@ function Get-KeeperCacheVersionPlan {
                 if (-not $birthRead.Success -and $null -eq $birthFailure) { $birthFailure = $birthRead }
             }
 
+            $isRetired = @($Rule.RetiredPlugins) -contains $plugin
             $pluginRows = foreach ($folder in $versionFolders) {
                 $isLink = [bool]($folder.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -or ($null -ne $folder.LinkTarget)
                 [pscustomobject]@{
@@ -161,6 +172,8 @@ function Get-KeeperCacheVersionPlan {
                     Version        = $folder.Name
                     Path           = $folder.FullName
                     IsSymlink      = $isLink
+                    OrphanOnly     = (-not $isLink) -and (Test-KeeperOrphanOnlyFolder -Path $folder.FullName)
+                    Retired        = $isRetired
                     LastWriteTime  = $folder.LastWriteTime
                     BirthUtc       = $births[$folder.FullName]
                     VersionKey     = Get-KeeperVersionKey -Version $folder.Name
@@ -176,14 +189,17 @@ function Get-KeeperCacheVersionPlan {
                 }
             }
 
-            $rankable = @($pluginRows | Where-Object { -not $_.IsSymlink -and $null -ne $_.VersionKey } | Sort-Object VersionKey -Descending)
+            $installs = @($pluginRows | Where-Object { -not $_.IsSymlink -and -not $_.OrphanOnly })
+            $rankable = @($installs | Where-Object { $null -ne $_.VersionKey } | Sort-Object VersionKey -Descending)
             $newest = @($rankable | Select-Object -First $Rule.KeepNewest)
-            $seatHold = Get-KeeperSeatVersionHold -Version @($pluginRows | Where-Object { -not $_.IsSymlink }) -Seat $ruleSeats
+            $seatHold = Get-KeeperSeatVersionHold -Version $installs -Seat $ruleSeats
 
             foreach ($row in $pluginRows) {
                 if ($row.IsSymlink) { $row.Reasons.Add('Symlink') }
-                elseif ($null -eq $row.VersionKey) { $row.Reasons.Add('UnrankableVersion') }
-                elseif ($newest -contains $row) { $row.Reasons.Add('Newest') }
+                elseif (-not $row.OrphanOnly -and -not $row.Retired) {
+                    if ($null -eq $row.VersionKey) { $row.Reasons.Add('UnrankableVersion') }
+                    elseif ($newest -contains $row) { $row.Reasons.Add('Newest') }
+                }
                 if ($parentIsLink) { $row.Reasons.Add('ParentSymlink') }
                 if ($installed.Contains($row.Path.TrimEnd('/', '\'))) { $row.Reasons.Add('Installed') }
                 if ($ProcessKnown) {
@@ -201,7 +217,7 @@ function Get-KeeperCacheVersionPlan {
                         }
                     }
                     if ($seatHold.AllHeld) { $row.Reasons.Add($seatHold.Reason) }
-                    elseif ($seatHold.HeldVersions -contains $row.Version) {
+                    elseif ($seatHold.HeldVersions -contains $row.Version -and -not $row.OrphanOnly -and -not $row.Retired) {
                         $row.Reasons.Add('InUseByStart')
                         foreach ($seatHolder in @($seatHold.HeldBy | Where-Object { $_.Version -eq $row.Version })) {
                             $label = & $describeHolder $seatHolder.AgentId $seatHolder.Name $seatHolder.ProcessId

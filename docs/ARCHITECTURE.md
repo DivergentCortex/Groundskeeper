@@ -30,9 +30,22 @@ Claude and Codex register the same marketplace folder, so a mismatch comes from 
 
 ## Process scan and the shared pool
 
-Cache retention proves a version unused by reading every `/proc/<pid>` folder (working directory, executable, descriptors, mapped files, command line and environment). That per-process work runs on the shared `psrunspaces` pool: `Register-KeeperProcessWorker` registers the reader functions at module load, and `Get-KeeperActiveProcessPath` passes the process folders to `Invoke-RunspacePool` with the module's own `$SyncHash`. Workers never call `Write-Log`; they return one record per process (program name, seat agent id from `SYNAPSE_AGENT_ID`, held paths, unreadable reads, seat start time) and the main thread logs. The main thread reads `InvokeRunspacePool_Errors` and the processed count, and an incomplete scan fails closed with the reason `ProcessScanIncomplete`, which keeps every version. The pool shows `Write-Progress` with a percentage and an estimated time left. Windows and macOS keep the serial `Get-Process` reduced check.
+Cache retention proves a version unused by reading every `/proc/<pid>` folder (working directory, executable, descriptors, mapped files, command line and environment). That per-process work runs on the shared `psrunspaces` pool: `Register-KeeperPoolWorker` registers the pool worker functions at module load (a refused or failed registration fails the import), and `Get-KeeperActiveProcessPath` passes the process folders to `Invoke-RunspacePool` with the module's own `$SyncHash`. Workers never call `Write-Log`; they return one record per process (program name, seat agent id from `SYNAPSE_AGENT_ID`, held paths, unreadable reads, seat start time) and the main thread logs. The main thread reads `InvokeRunspacePool_Errors` and the processed count, and an incomplete scan fails closed with the reason `ProcessScanIncomplete`, which keeps every version; the scan also requires every chunk in `InvokeRunspacePool_WorkerStatus` to be `Complete`. The pool shows `Write-Progress` with a percentage and an estimated time left. Windows and macOS keep the serial `Get-Process` reduced check.
 
 `$SyncHash` is exported as a module variable, so `$SyncHash['InvokeRunspacePool_Results']`, `_Errors`, `_Input`, `_Steps`, `_Progress` and `_WorkerStatus` stay readable from the console after a scan, and the pool closes when the module is removed.
+
+## Cache version records
+
+`Invoke-KeeperCacheRetention` measures every version folder on the same pool (`Measure-KeeperCacheWorker`); a folder that cannot be sized is kept as Unmeasured with reason `MeasureIncomplete`. Plugin status reads stay serial: they are a handful of provider inventories and external CLI calls (about 2 seconds in total), a bounded provider count rather than an estate-sized collection, so they do not need the pool.
+
+`Get-KeeperCacheVersionPlan` and `Get-KeeperCacheVersionStatus` turn each folder into one record with Status `Current`, `Protected` or `Removal candidate`:
+
+- A folder that holds only Claude's `.orphaned_at` marker (written when a version is uninstalled) is not an install. It takes no newest-version slot, is never inferred as loaded, and shows as a removal candidate.
+- A plugin a rule lists in `RetiredPlugins` is no longer published. Its versions get no newest-version or seat-start protection, so they show as removal candidates once no process holds them. Nothing is removed without `-Remove`.
+- Seat start times only infer which versions a seat could have loaded, so a reason reads "may be in use" and names each holder as `seat <agent id> pid N`, or `<program> pid N (no seat id in its environment)` for a process whose environment carries no `SYNAPSE_AGENT_ID` (headless runs scrub it).
+- `Get-KeeperReasonText` turns reason codes into sentences for the health report; text it does not know passes through unchanged.
+
+`Groundskeeper.Format.ps1xml` sizes the one `HealthReportRow` table to its content (`AutoSize`), grouped by `Section`; the Size column carries sizes only and counts go in the Reason.
 
 ## Logging
 

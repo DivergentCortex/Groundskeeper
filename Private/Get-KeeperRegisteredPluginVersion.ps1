@@ -123,7 +123,12 @@ function Get-KeeperRegisteredPluginVersion {
                 [version]::TryParse($served.Version, [ref]$servedNumber) -and $originNumber -gt $servedNumber) {
                 $result.StagedCopyStale = $true
                 $result.Reason = 'StagedCopyBehindSource'
-                Write-Log "Staged copy of '$Plugin' in '$($Marketplace.Name)' delivers $($served.Version) but its source is at $($origin.Version)" -Severity Warning
+                # providers share one catalog cache, so one staged copy is reported once per run
+                $warnKey = "StagedCopyWarned|$root|$Plugin"
+                if (-not $Catalogs.ContainsKey($warnKey)) {
+                    $Catalogs[$warnKey] = $true
+                    Write-Log "Staged copy of '$Plugin' in '$($Marketplace.Name)' delivers $($served.Version) but its source is at $($origin.Version)" -Severity Warning
+                }
             }
         }
         return $result

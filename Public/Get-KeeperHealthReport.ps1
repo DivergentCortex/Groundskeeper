@@ -1,3 +1,4 @@
+
 function Get-KeeperHealthReport {
     <#
     .SYNOPSIS
@@ -22,7 +23,7 @@ function Get-KeeperHealthReport {
     foreach ($plugin in $pluginRows) {
         if ($plugin.Lifecycle -eq 'Unloaded copy') {
             $rows.Add((New-KeeperHealthRow -Section 'Clutter health' -Provider $plugin.Provider -Plugin $plugin.Plugin `
-                -Status 'Report only' -Metric 'Unloaded copy' -Path $plugin.InstallPath -Reason $plugin.VersionReason))
+                -Status 'Report only' -Metric 'Unloaded copy' -Path $plugin.InstallPath -Reason (Get-KeeperReasonText -Code $plugin.VersionReason)))
             continue
         }
         $status='Version differs'
@@ -30,7 +31,7 @@ function Get-KeeperHealthReport {
         if ($plugin.InventorySuccess -eq $false) { $status='Assessment failed' }
         elseif ($plugin.Lifecycle -eq 'Legacy custom marketplace plugin') { $status='Not in catalog' }
         elseif ($plugin.Lifecycle -eq 'Built in') { $status='Built in' }
-        elseif ($plugin.VersionReason -eq 'UnversionedCopy') { $status='Stale (unversioned copy)' }
+        elseif ($plugin.VersionReason -eq 'UnversionedCopy') { $status='Stale copy' }
         elseif ($plugin.Lifecycle -in 'Provider-local copy','Duplicate copy','Provider-managed') { $status='Inventory only' }
         elseif ($plugin.StagedCopyStale) {
             $status='Stale staged copy'
@@ -41,7 +42,7 @@ function Get-KeeperHealthReport {
         elseif ($plugin.InstalledVersion -eq $plugin.LatestVersion) { $status='Verified current' }
         $rows.Add((New-KeeperHealthRow -Section 'Plugin health' -Provider $plugin.Provider -Marketplace $plugin.Marketplace `
             -Plugin $plugin.Plugin -LocalVersion $plugin.InstalledVersion -AvailableVersion $plugin.LatestVersion -Status $status `
-            -Path $plugin.InstallPath -Reason $reason))
+            -Path $plugin.InstallPath -Reason (Get-KeeperReasonText -Code $reason)))
     }
 
     $cache=Invoke-KeeperCacheRetention -ConfigPath $ConfigPath -ReturnSummary
@@ -75,11 +76,11 @@ function Get-KeeperHealthReport {
         $diskReason = if ($disk.Reason) { $disk.Reason } elseif ($disk.Breached) { 'free space is below the minimum; the removal candidates and clutter rows show what can be reclaimed' } else { 'free space is above the minimum' }
         $rows.Add((New-KeeperHealthRow -Section 'Storage health' -Status $status -Metric 'Free space' `
             -Value $(if ($disk.Success) { [long]$disk.FreeBytes } else { $null }) -Unit 'bytes' `
-            -Rule $disk.Rule -Path $disk.Path -Mount $disk.Mount -MinimumFreeBytes ([long]$disk.MinFreeBytes) -Reason $diskReason))
+            -Rule $disk.Rule -Path $disk.Path -Mount $disk.Mount -MinimumFreeBytes ([long]$disk.MinFreeBytes) -Reason (Get-KeeperReasonText -Code $diskReason)))
     }
     foreach ($clutter in @($cache.ClutterChecks)) {
         $clutterStatus = if ($clutter.Success) { 'Report only' } else { 'Assessment failed' }
-        $clutterReason = if ($clutter.Reason) { $clutter.Reason } else { 'stale entries under this folder; reported only, nothing is removed automatically' }
+        $clutterReason = if ($clutter.Reason) { Get-KeeperReasonText -Code $clutter.Reason } else { "$($clutter.StaleEntries) stale entries under this folder; reported only, nothing is removed automatically" }
         $rows.Add((New-KeeperHealthRow -Section 'Clutter health' -Provider (& $providerOf $clutter.Rule) -Status $clutterStatus `
             -Metric 'Stale entries' -Value $clutter.StaleEntries -Unit 'entries' -Rule $clutter.Rule -Path $clutter.Path `
             -SizeBytes $clutter.StaleBytes -Reason $clutterReason))

@@ -21,8 +21,10 @@ function Get-KeeperRetentionRule {
 
         A VersionedCache rule may also name RootAliases, other spellings of the root that a
         process can use (a link that resolves into it), and SeatProcessNames, the program names
-        of the seats whose start time decides which versions are still in use. Each defaults to
-        none.
+        of the seats whose start time decides which versions are still in use, and RetiredPlugins,
+        plugin folder names that are no longer published. Each defaults to none. A retired
+        plugin's versions get no newest-version or seat-start protection, so they show as
+        removal candidates once nothing holds them.
 
         Every rule carries a Provider: the rule's own Provider entry when it has one, otherwise
         the provider its name starts with (Claude, Raven, Codex, Gemini or Grok), otherwise
@@ -113,7 +115,7 @@ function Get-KeeperRetentionRule {
             $quiet = if ($entry.ContainsKey('QuietMinutes')) { $entry.QuietMinutes } else { 60 }
             if ([string]::IsNullOrWhiteSpace([string]$entry.Root)) { $problem = 'Root is missing' }
             elseif (-not $entry.DynamicDiscovery -and (@($entry.Marketplaces).Count -eq 0 -or @($entry.Plugins).Count -eq 0)) { $problem = 'Marketplaces and Plugins need at least one name each, or DynamicDiscovery must be true' }
-            elseif (@(@($entry.Marketplaces) + @($entry.Plugins) + @($entry.IncludeMarketplaces) + @($entry.ExcludeMarketplaces) | Where-Object { $_ -and -not (& $isFolderName $_) }).Count -gt 0) { $problem = 'a marketplace or plugin name is not a single folder name' }
+            elseif (@(@($entry.Marketplaces) + @($entry.Plugins) + @($entry.IncludeMarketplaces) + @($entry.ExcludeMarketplaces) + @($entry.RetiredPlugins) | Where-Object { $_ -and -not (& $isFolderName $_) }).Count -gt 0) { $problem = 'a marketplace or plugin name is not a single folder name' }
             elseif ($keep -isnot [int] -or $keep -lt 1 -or $keep -gt 100) { $problem = 'KeepNewest must be a whole number from 1 to 100' }
             elseif ($quiet -isnot [int] -or $quiet -lt 0 -or $quiet -gt 10080) { $problem = 'QuietMinutes must be a whole number from 0 to 10080' }
             elseif (@($entry.SeatProcessNames | Where-Object { $null -ne $_ -and -not (& $isFolderName $_) }).Count -gt 0) { $problem = 'a SeatProcessNames entry is not a single program name' }
@@ -132,6 +134,7 @@ function Get-KeeperRetentionRule {
                         ExcludeMarketplaces = @($entry.ExcludeMarketplaces)
                         Marketplaces      = @($entry.Marketplaces)
                         Plugins           = @($entry.Plugins)
+                        RetiredPlugins    = @($entry.RetiredPlugins | Where-Object { $_ })
                         KeepNewest        = $keep
                         InstalledManifest = $manifest
                         QuietMinutes      = $quiet
@@ -161,6 +164,7 @@ function Get-KeeperRetentionRule {
                         SeatProcessNames  = @()
                         Marketplaces      = @()
                         Plugins           = @()
+                        RetiredPlugins    = @()
                         DynamicDiscovery  = $false
                         KeepNewest        = $null
                         InstalledManifest = $null
@@ -191,6 +195,7 @@ function Get-KeeperRetentionRule {
                         SeatProcessNames  = @()
                         Marketplaces      = @()
                         Plugins           = @()
+                        RetiredPlugins    = @()
                         DynamicDiscovery  = $false
                         KeepNewest        = $null
                         InstalledManifest = $null

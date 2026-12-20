@@ -172,13 +172,14 @@
       <ViewSelectedBy><TypeName>Groundskeeper.HealthReportRow</TypeName></ViewSelectedBy>
       <GroupBy><PropertyName>Section</PropertyName></GroupBy>
       <TableControl>
+        <AutoSize/>
         <TableHeaders>
-          <TableColumnHeader><Label>Provider</Label><Width>8</Width></TableColumnHeader>
-          <TableColumnHeader><Label>Item</Label><Width>17</Width></TableColumnHeader>
-          <TableColumnHeader><Label>Version</Label><Width>16</Width></TableColumnHeader>
-          <TableColumnHeader><Label>Available</Label><Width>16</Width></TableColumnHeader>
-          <TableColumnHeader><Label>Status</Label><Width>17</Width></TableColumnHeader>
-          <TableColumnHeader><Label>Size</Label><Width>16</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Provider</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Item</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Version</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Available</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Status</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Size</Label></TableColumnHeader>
           <TableColumnHeader><Label>Reason</Label></TableColumnHeader>
         </TableHeaders>
         <TableRowEntries>
@@ -190,7 +191,7 @@
               <TableColumnItem><ScriptBlock>if ($_.Section -eq 'Plugin health' -and [string]::IsNullOrEmpty($_.LocalVersion)) { 'unrecorded' } else { $_.LocalVersion }</ScriptBlock></TableColumnItem>
               <TableColumnItem><ScriptBlock>if ($_.Section -eq 'Storage health') { if ($null -ne $_.MinimumFreeBytes) { $v = [double]$_.MinimumFreeBytes; if ($v -ge 1GB) { 'min {0:N1} GiB' -f ($v / 1GB) } elseif ($v -ge 1MB) { 'min {0:N1} MiB' -f ($v / 1MB) } else { 'min {0:N0} bytes' -f $v } } } elseif ($_.Section -eq 'Plugin health') { if ([string]::IsNullOrEmpty($_.AvailableVersion)) { '-' } else { $_.AvailableVersion } }</ScriptBlock></TableColumnItem>
               <TableColumnItem><PropertyName>Status</PropertyName></TableColumnItem>
-              <TableColumnItem><ScriptBlock>$text = ''; if ($_.Section -eq 'Storage health') { if ($null -ne $_.Value) { $v = [double]$_.Value; if ($v -ge 1GB) { $text = 'free {0:N1} GiB' -f ($v / 1GB) } elseif ($v -ge 1MB) { $text = 'free {0:N1} MiB' -f ($v / 1MB) } else { $text = 'free {0:N0} bytes' -f $v } } } else { if ($null -ne $_.Value -and $_.Unit -ne 'bytes') { $text = '{0:N0} {1}' -f [double]$_.Value, $_.Unit }; if ($null -ne $_.SizeBytes) { $v = [double]$_.SizeBytes; if ($v -ge 1GB) { $size = '{0:N1} GiB' -f ($v / 1GB) } elseif ($v -ge 1MB) { $size = '{0:N1} MiB' -f ($v / 1MB) } elseif ($v -ge 1KB) { $size = '{0:N1} KiB' -f ($v / 1KB) } else { $size = '{0:N0} bytes' -f $v }; if ($text) { $text = $text + ', ' + $size } else { $text = $size } } }; $text</ScriptBlock></TableColumnItem>
+              <TableColumnItem><ScriptBlock>$text = ''; if ($_.Section -eq 'Storage health') { if ($null -ne $_.Value) { $v = [double]$_.Value; if ($v -ge 1GB) { $text = 'free {0:N1} GiB' -f ($v / 1GB) } elseif ($v -ge 1MB) { $text = 'free {0:N1} MiB' -f ($v / 1MB) } else { $text = 'free {0:N0} bytes' -f $v } } } elseif ($null -ne $_.SizeBytes) { $v = [double]$_.SizeBytes; if ($v -ge 1GB) { $text = '{0:N1} GiB' -f ($v / 1GB) } elseif ($v -ge 1MB) { $text = '{0:N1} MiB' -f ($v / 1MB) } elseif ($v -ge 1KB) { $text = '{0:N1} KiB' -f ($v / 1KB) } else { $text = '{0:N0} bytes' -f $v } }; $text</ScriptBlock></TableColumnItem>
               <TableColumnItem><PropertyName>Reason</PropertyName></TableColumnItem>
             </TableColumnItems>
           </TableRowEntry>

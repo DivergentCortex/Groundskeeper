@@ -14,6 +14,9 @@
 #                     cache held then, and the next older one, are kept. A seat whose start time
 #                     cannot be read keeps every version.
 #   RootAliases       other spellings of Root that a process may use (a link into it)
+#   RetiredPlugins    plugin folder names that are no longer published. Their versions get no
+#                     newest-version protection, so they are listed as removal candidates once no
+#                     process holds them. Nothing is removed unless a removal run is requested.
 #
 # DiskThreshold rules report when free space on the filesystem holding Path drops below MinFree.
 #   MinFree           size string such as 20GB
@@ -65,6 +68,7 @@
             DynamicDiscovery = $true
             IncludeMarketplaces = @('divergentcortex')
             ExcludeMarketplaces = @('openai-primary-runtime', 'openai-bundled', 'openai-curated', 'openai-curated-remote')
+            RetiredPlugins   = @('cortex-valhalla', 'warden', 'cortex-codex', 'career-vulture', 'MyelinDrite')
             KeepNewest       = 2
             QuietMinutes     = 60
         }

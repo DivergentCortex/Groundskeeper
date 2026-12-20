@@ -1,5 +1,25 @@
 # Changelog
 
+## [2026.12.20.028] - Cache record and retention documentation matches the code
+Cache record and retention documentation matches the code
+The architecture and index docs now describe Register-KeeperPoolWorker, the WorkerStatus Complete requirement in the process scan, pooled version sizing, why plugin status reads stay serial, orphan-only and retired-plugin handling, the "may be in use" holder wording, plain-word reasons and the content-sized table view. The Get-KeeperCacheVersionPlan and Get-KeeperRetentionRule help now state that a retired plugin gets no seat-start inference and that RetiredPlugins is a rule entry.
+
+## [2026.12.20.027] - Health report reasons are plain words, the table sizes to its content and one-off warnings print once
+Health report reasons are plain words, the table sizes to its content and one-off warnings print once
+- Get-KeeperReasonText turns every internal reason code (RegisteredSourceManifest, UnversionedCopy, NoRootPluginJson, ShipsWithAntigravity and the rest) into a sentence; Get-KeeperHealthReport applies it to plugin, unloaded copy, storage and clutter reasons, and the status "Stale (unversioned copy)" is now "Stale copy".
+- The health table view uses AutoSize with no fixed widths, so the Item and Status columns fit their content, and the Size column shows only sizes. Counts moved into the reason text, for example "4334 stale entries under this folder".
+- The retention warning says which problem it found: "finished with 1 failure(s)" or "finished with 1 disk threshold breach(es)", or both.
+- A staged copy that lags its source is warned about once per run, not once per provider, using a marker in the shared catalog cache.
+- The CodexPluginCache rule lists RetiredPlugins (cortex-valhalla, warden, cortex-codex, career-vulture, MyelinDrite). A retired plugin is protected only by an observed process hold or an unreadable state, never by a seat start-time inference, so its versions show as removal candidates. Nothing is removed without -Remove.
+
+## [2026.12.20.026] - Cache version reasons say only what was observed; orphan marker folders and retired plugins are labeled
+Cache version reasons say only what was observed; orphan marker folders and retired plugins are labeled
+- A seat inferred from its start time is now reported as "may be in use: seat X started while this version was the newest or the one before it, so it could have loaded it"; the old text claimed a load that was never observed.
+- A holder with no seat id in its environment (for example a headless codex run whose identity is scrubbed by design) is named "codex pid N (no seat id in its environment)".
+- A version folder that holds only Claude's .orphaned_at marker is flagged OrphanOnly: it takes no Newest slot, is never inferred as loaded, and is reported as an orphaned marker folder that is not a real install.
+- A VersionedCache rule can list RetiredPlugins. Their versions get no Newest or order protection, so they show as removal candidates once no process holds them, and a held one says it is kept only for its protector. Nothing is removed without -Remove.
+- Get-KeeperRetentionRule carries RetiredPlugins on every rule shape and rejects a name that is not a single folder name. Tests/Get-KeeperCacheVersionStatus.Tests.ps1 grows to 12 tests that build an orphan folder and a retired plugin.
+
 ## [2026.12.20.025] - Per-version cache sizing runs on the shared pool and the process scan checks chunk completion
 Per-version cache sizing runs on the shared pool and the process scan checks chunk completion
 - Invoke-KeeperCacheRetention sizes every version folder through Invoke-RunspacePool (worker Measure-KeeperCacheWorker, activity Measuring cache versions), reads the sizes back by path, and keeps a folder as Unmeasured when the pool returned no size for it.

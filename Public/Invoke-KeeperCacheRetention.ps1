@@ -150,7 +150,10 @@ function Invoke-KeeperCacheRetention {
             Write-Log "Invoke-KeeperCacheRetention completed: $summary" -Severity Success -Component 'Invoke-KeeperCacheRetention'
         }
         else {
-            Write-Log "Invoke-KeeperCacheRetention finished with failures or a breach: $summary" -Severity Warning -Component 'Invoke-KeeperCacheRetention'
+            $problems = @()
+            if ($errors.Count -gt 0) { $problems += "$($errors.Count) failure(s)" }
+            if ($breaches -gt 0) { $problems += "$breaches disk threshold breach(es)" }
+            Write-Log "Invoke-KeeperCacheRetention finished with $($problems -join ' and '): $summary" -Severity Warning -Component 'Invoke-KeeperCacheRetention'
         }
         if (-not $ReturnSummary) {
             if ($DiskOnly) {

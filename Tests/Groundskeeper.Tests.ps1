@@ -96,7 +96,7 @@ Describe 'Groundskeeper plugin apply protection' {
     It 'cannot select a provider not enabled in configuration' {
         $assessment = @(Get-Groundskeeper -Plugins -Provider Claude -ConfigPath $configPath)
         $assessment.Count | Should -Be 1
-        $assessment[0].Reason | Should -Be 'ProviderNotEnabled'
+        $assessment[0].Reason | Should -Be 'the provider is not enabled in the configuration'
         $result = Invoke-Groundskeeper -Provider Claude -ConfigPath $configPath -Apply -Confirm:$false
         $result.ExitCode | Should -Be 87
         Should -Invoke Enter-KeeperMaintenanceLock -ModuleName Groundskeeper -Times 0 -Exactly
