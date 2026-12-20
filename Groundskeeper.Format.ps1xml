@@ -30,31 +30,6 @@
       </TableControl>
     </View>
     <View>
-      <Name>Groundskeeper.HealthReportRow</Name>
-      <ViewSelectedBy><TypeName>Groundskeeper.HealthReportRow</TypeName></ViewSelectedBy>
-      <GroupBy><PropertyName>Section</PropertyName></GroupBy>
-      <TableControl>
-        <AutoSize/>
-        <TableHeaders>
-          <TableColumnHeader><Label>Target</Label></TableColumnHeader>
-          <TableColumnHeader><Label>Installed / Metric</Label></TableColumnHeader>
-          <TableColumnHeader><Label>Available / Value</Label></TableColumnHeader>
-          <TableColumnHeader><Label>Status</Label></TableColumnHeader>
-        </TableHeaders>
-        <TableRowEntries>
-          <TableRowEntry>
-            <Wrap/>
-            <TableColumnItems>
-              <TableColumnItem><ScriptBlock>if ($_.Plugin) { "$($_.Provider): $($_.Plugin)" } elseif ($_.Rule) { "$($_.Rule) ($($_.Path))" } else { $_.Path }</ScriptBlock></TableColumnItem>
-              <TableColumnItem><ScriptBlock>if ($_.Plugin) { $_.LocalVersion } else { $_.Metric }</ScriptBlock></TableColumnItem>
-              <TableColumnItem><ScriptBlock>if ($_.Plugin) { $_.AvailableVersion } elseif ($null -ne $_.Value) { '{0:N0} {1}' -f $_.Value, $_.Unit }</ScriptBlock></TableColumnItem>
-              <TableColumnItem><PropertyName>Status</PropertyName></TableColumnItem>
-            </TableColumnItems>
-          </TableRowEntry>
-        </TableRowEntries>
-      </TableControl>
-    </View>
-    <View>
       <Name>Groundskeeper.CacheVersionRecord</Name>
       <ViewSelectedBy><TypeName>Groundskeeper.CacheVersionRecord</TypeName></ViewSelectedBy>
       <TableControl>

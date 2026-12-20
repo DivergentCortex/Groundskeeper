@@ -23,6 +23,10 @@ function Get-KeeperRetentionRule {
         process can use (a link that resolves into it), and SeatProcessNames, the program names
         of the seats whose start time decides which versions are still in use. Each defaults to
         none.
+
+        Every rule carries a Provider: the rule's own Provider entry when it has one, otherwise
+        the provider its name starts with (Claude, Raven, Codex, Gemini or Grok), otherwise
+        Custom.
     .PARAMETER ConfigPath
         Path to the rule file.
     .EXAMPLE
@@ -58,6 +62,12 @@ function Get-KeeperRetentionRule {
             return (Join-Path $HOME $text.Substring(1).TrimStart('/', '\'))
         }
         return $text
+    }
+    $providerFor = {
+        param($entry, $ruleName)
+        if ($entry.ContainsKey('Provider') -and -not [string]::IsNullOrWhiteSpace([string]$entry.Provider)) { return [string]$entry.Provider }
+        if ($ruleName -match '^(Claude|Raven|Codex|Gemini|Grok)') { return $Matches[1] }
+        return 'Custom'
     }
     $isFolderName = {
         param($name)
@@ -113,6 +123,7 @@ function Get-KeeperRetentionRule {
                 $rules.Add([pscustomobject]@{
                         Name              = $name
                         Type              = 'VersionedCache'
+                        Provider          = & $providerFor $entry $name
                         Root              = [System.IO.Path]::GetFullPath((& $expand ([string]$entry.Root)))
                         RootAliases       = $aliases
                         SeatProcessNames  = @($entry.SeatProcessNames | Where-Object { $_ })
@@ -144,6 +155,7 @@ function Get-KeeperRetentionRule {
                 $rules.Add([pscustomobject]@{
                         Name              = $name
                         Type              = 'DiskThreshold'
+                        Provider          = & $providerFor $entry $name
                         Root              = $null
                         RootAliases       = @()
                         SeatProcessNames  = @()
@@ -173,6 +185,7 @@ function Get-KeeperRetentionRule {
                 $rules.Add([pscustomobject]@{
                         Name              = $name
                         Type              = 'Clutter'
+                        Provider          = & $providerFor $entry $name
                         Root              = $null
                         RootAliases       = @()
                         SeatProcessNames  = @()

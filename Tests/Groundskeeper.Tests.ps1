@@ -228,11 +228,26 @@ Describe 'Groundskeeper health sections' {
     }
 
     It 'leaves the records the same with and without a view' {
-        $before = @($script:SectionRows | ForEach-Object { $_.PSObject.Properties.Name -join ',' } | Sort-Object -Unique)
+        $describe = { param($rows) @($rows | ForEach-Object { ($_.PSObject.TypeNames -join '>') + '|' + ($_.PSObject.Properties.Name -join ',') }) }
+        $countBefore = @($script:SectionRows).Count
+        $before = & $describe $script:SectionRows
         $null = $script:SectionRows | Format-Table | Out-String
-        $after = @($script:SectionRows | ForEach-Object { $_.PSObject.Properties.Name -join ',' } | Sort-Object -Unique)
+        $after = & $describe $script:SectionRows
+        @($script:SectionRows).Count | Should -Be $countBefore
         $after | Should -Be $before
-        $before.Count | Should -Be 1
+        @($before | ForEach-Object { ($_ -split '\|')[1] } | Sort-Object -Unique).Count | Should -Be 1
+    }
+
+    It 'gives a cache row a provider even when the rule name names none' {
+        $cache = @($script:SectionRows | Where-Object Section -eq 'Cache health')
+        @($cache | Where-Object { $_.Provider -ne 'Custom' }).Count | Should -Be 0
+    }
+
+    It 'reports a rule file that cannot be read on every rule-driven section' {
+        $missing = Join-Path $TestDrive 'no-such-rules.psd1'
+        $rows = @(Get-Groundskeeper -ConfigPath $missing)
+        $failed = @($rows | Where-Object { $_.Status -eq 'Assessment failed' -and $_.Section -in 'Cache health', 'Clutter health', 'Storage health' })
+        @($failed.Section | Sort-Object -Unique) | Should -Be @('Cache health', 'Clutter health', 'Storage health')
     }
 }
 

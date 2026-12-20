@@ -101,18 +101,28 @@ function Invoke-KeeperPluginMaintenance {
                 $refreshDue=$true
                 if (-not $Force -and (Test-Path -LiteralPath $refreshStatePath)) {
                     try {
+                        Write-Log "Attempting RefreshStateRead on '$refreshStatePath'" -Severity Verbose
                         $lastRefresh=[datetime]::Parse(([System.IO.File]::ReadAllText($refreshStatePath)).Trim(), [System.Globalization.CultureInfo]::InvariantCulture)
                         $refreshDue=((Get-Date).ToUniversalTime()-$lastRefresh.ToUniversalTime()).TotalMinutes -ge $RefreshIntervalMinutes
                     }
-                    catch { $refreshDue=$true }
+                    catch {
+                        Write-Log "RefreshStateRead failed on '$refreshStatePath': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message). The marketplace refresh runs as if it were due" -Severity Warning
+                        $refreshDue=$true
+                    }
                 }
                 if ($refreshDue) {
                 $providerCommand = if ($name -eq 'Codex') { 'codex' } else { 'claude' }
                 $providerExecutable = Get-Command $providerCommand -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-                if ($providerExecutable) {
+                if (-not $providerExecutable) {
+                    Write-Log "MarketplaceRefresh cannot run for marketplace '$marketplace' on provider '$name': '$providerCommand' is not on the path" -Severity Warning
+                    $missingCode = Get-WindowsErrorCode -HResult 0x80070002
+                    $errors.Add([pscustomobject]@{Provider=$name;Marketplace=$marketplace;Reason='ProviderExecutableMissing';ExitCode=$missingCode})
+                    if ($missingCode -gt $stateExit) { $stateExit=$missingCode }
+                }
+                else {
                     $oldConfig = $env:CLAUDE_CONFIG_DIR
                     if ($name -eq 'Raven') { $env:CLAUDE_CONFIG_DIR = Join-Path $HOME '.claude/ravens' }
-                    elseif ($name -eq 'Claude') { Remove-Item Env:CLAUDE_CONFIG_DIR -ErrorAction SilentlyContinue }
+                    elseif ($name -eq 'Claude') { $env:CLAUDE_CONFIG_DIR = $null }
                     try {
                         Write-Log "Attempting MarketplaceRefresh for provider '$name'" -Severity Info
                         if ($name -eq 'Codex') {
@@ -133,9 +143,13 @@ function Invoke-KeeperPluginMaintenance {
                             if ($refreshExit -gt $stateExit) { $stateExit=$refreshExit }
                         }
                     }
+                    catch {
+                        Write-Log "MarketplaceRefresh failed for marketplace '$marketplace' on provider '$name': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
+                        $errors.Add([pscustomobject]@{Provider=$name;Marketplace=$marketplace;Reason='MarketplaceRefreshFailed';ExitCode=(Get-WindowsErrorCode -Exception $_)})
+                        $stateExit=[Math]::Max($stateExit,(Get-WindowsErrorCode -Exception $_))
+                    }
                     finally {
-                        if ($null -eq $oldConfig) { Remove-Item Env:CLAUDE_CONFIG_DIR -ErrorAction SilentlyContinue }
-                        else { $env:CLAUDE_CONFIG_DIR = $oldConfig }
+                        $env:CLAUDE_CONFIG_DIR = $oldConfig
                     }
                 }
                 }

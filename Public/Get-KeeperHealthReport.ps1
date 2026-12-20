@@ -34,7 +34,7 @@ function Get-KeeperHealthReport {
     }
 
     $cache=Invoke-KeeperCacheRetention -ConfigPath $ConfigPath -ReturnSummary
-    $providerOf = { param($ruleName) if ($ruleName -match '^(Claude|Raven|Codex|Gemini|Grok)') { $Matches[1] } else { $null } }
+    $providerOf = { param($ruleName) $cache.RuleProvider[$ruleName] }
     $cacheStatus = if ($cache.Success) { 'Report' } else { 'Assessment incomplete' }
     foreach ($ruleName in @($cache.CacheRuleNames)) {
         $ruleFolders = @($cache.Folders | Where-Object { $_.Rule -eq $ruleName })
@@ -53,8 +53,10 @@ function Get-KeeperHealthReport {
     }
     foreach ($failure in $cache.Errors) {
         if ($failure.Operation -eq 'DiskThreshold') { continue }
-        $section = if ($failure.Operation -eq 'RuleLoad') { 'Storage health' } elseif ($failure.Operation -eq 'ClutterReport') { 'Clutter health' } else { 'Cache health' }
-        $rows.Add((New-KeeperHealthRow -Section $section -Status 'Assessment failed' -Path $failure.Target -Reason $failure.Message))
+        $sections = if ($failure.Operation -eq 'RuleLoad') { @('Cache health', 'Clutter health', 'Storage health') } elseif ($failure.Operation -eq 'ClutterReport') { @('Clutter health') } else { @('Cache health') }
+        foreach ($section in $sections) {
+            $rows.Add((New-KeeperHealthRow -Section $section -Status 'Assessment failed' -Path $failure.Target -Reason $failure.Message))
+        }
     }
     foreach ($disk in @($cache.DiskChecks)) {
         $status=if (-not $disk.Success){'Assessment failed'}elseif($disk.Breached){'Attention required'}else{'Healthy'}

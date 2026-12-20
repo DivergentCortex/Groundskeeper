@@ -54,15 +54,31 @@ function Get-KeeperClutterReport {
         return (& $outcome $true 0 0 0 0 $null $null 0)
     }
 
+    $maxLinkHops = 16
     $protectedTargets = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
     foreach ($linkPath in @($Rule.KeepTargetOf)) {
         try {
             Write-Log "Attempting ClutterProtectResolve on '$linkPath' for rule '$($Rule.Name)'" -Severity Verbose
-            $item = Get-Item -LiteralPath $linkPath -Force -ErrorAction SilentlyContinue
-            if ($item) {
-                $final = if ($item.LinkTarget) { $item.ResolveLinkTarget($true) } else { $null }
-                $null = $protectedTargets.Add($(if ($final) { $final.FullName } else { $item.FullName }))
+            $item = Get-Item -LiteralPath $linkPath -Force -ErrorAction Stop
+            $finalPath = $item.FullName
+            $hops = 0
+            while ($item.Target -and $hops -lt $maxLinkHops) {
+                $next = [string]@($item.Target)[0]
+                if (-not [System.IO.Path]::IsPathRooted($next)) { $next = Join-Path (Split-Path -Parent $item.FullName) $next }
+                $finalPath = [System.IO.Path]::GetFullPath($next)
+                $hops++
+                $item = Get-Item -LiteralPath $finalPath -Force -ErrorAction Stop
+                $finalPath = $item.FullName
             }
+            if ($item.Target -and $hops -ge $maxLinkHops) {
+                Write-Log "ClutterProtectResolve gave up on '$linkPath' for rule '$($Rule.Name)' after $maxLinkHops link hops. No entry is reported stale for this rule" -Severity Error
+                return (& $outcome $false 0 0 0 0 'ProtectTargetUnresolved' $null (Get-WindowsErrorCode -HResult 0x8007000D))
+            }
+            $null = $protectedTargets.Add($finalPath)
+            Write-Log "ClutterProtectResolve succeeded on '$linkPath' for rule '$($Rule.Name)': protects '$finalPath'" -Severity Verbose
+        }
+        catch [System.Management.Automation.ItemNotFoundException] {
+            Write-Log "ClutterProtectResolve found no link at '$linkPath' for rule '$($Rule.Name)', nothing to protect" -Severity Verbose
         }
         catch {
             Write-Log "ClutterProtectResolve failed on '$linkPath' for rule '$($Rule.Name)': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message). No entry is reported stale for this rule" -Severity Error
@@ -73,10 +89,9 @@ function Get-KeeperClutterReport {
     $entries = @()
     try {
         Write-Log "Attempting ClutterEnumerate on '$($Rule.Path)' for pattern '$($Rule.Pattern)'" -Severity Verbose
-        $entryOptions = [System.IO.EnumerationOptions]::new()
-        $entryOptions.AttributesToSkip = [System.IO.FileAttributes]::ReparsePoint
         $kind = if ($Rule.EntryKind -eq 'File') { [System.IO.FileInfo] } else { [System.IO.DirectoryInfo] }
-        $entries = @([System.IO.DirectoryInfo]::new($Rule.Path).EnumerateFileSystemInfos($Rule.Pattern, $entryOptions) | Where-Object { $_ -is $kind })
+        $entries = @([System.IO.DirectoryInfo]::new($Rule.Path).EnumerateFileSystemInfos($Rule.Pattern) |
+            Where-Object { $_ -is $kind -and -not ($_.Attributes -band [System.IO.FileAttributes]::ReparsePoint) })
     }
     catch {
         Write-Log "ClutterEnumerate failed on '$($Rule.Path)' for rule '$($Rule.Name)': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Error
@@ -89,9 +104,6 @@ function Get-KeeperClutterReport {
     try {
         Write-Log "Attempting ClutterMeasure on $($entries.Count) entries under '$($Rule.Path)'" -Severity Verbose
         $cutoff = (Get-Date).AddDays(-$Rule.MinAgeDays)
-        $fileOptions = [System.IO.EnumerationOptions]::new()
-        $fileOptions.RecurseSubdirectories = $true
-        $fileOptions.AttributesToSkip = [System.IO.FileAttributes]::ReparsePoint
         foreach ($entry in $entries) {
             if ($protectedTargets.Contains($entry.FullName)) {
                 $protectedCount++
@@ -104,9 +116,15 @@ function Get-KeeperClutterReport {
             else {
                 $size = [long]0
                 $newest = [datetime]::MinValue
-                foreach ($file in $entry.EnumerateFiles('*', $fileOptions)) {
-                    $size += $file.Length
-                    if ($file.LastWriteTime -gt $newest) { $newest = $file.LastWriteTime }
+                $pending = [System.Collections.Generic.Stack[System.IO.DirectoryInfo]]::new()
+                $pending.Push($entry)
+                while ($pending.Count -gt 0) {
+                    foreach ($child in $pending.Pop().EnumerateFileSystemInfos()) {
+                        if ($child.Attributes -band [System.IO.FileAttributes]::ReparsePoint) { continue }
+                        if ($child -is [System.IO.DirectoryInfo]) { $pending.Push($child); continue }
+                        $size += $child.Length
+                        if ($child.LastWriteTime -gt $newest) { $newest = $child.LastWriteTime }
+                    }
                 }
                 if ($newest -eq [datetime]::MinValue) { $newest = $entry.LastWriteTime }
             }

@@ -128,6 +128,35 @@ Describe 'Get-KeeperClutterReport' {
         Test-Path -LiteralPath (Join-Path $root 'tool-2') | Should -BeTrue
     }
 
+    It 'follows a chain of links to the entry it protects' -Skip:($IsWindows -eq $true -or $IsMacOS -eq $true) {
+        $root = Join-Path $TestDrive 'chain-downloads'
+        & $script:NewFile (Join-Path $root 'tool-1') 100 90
+        & $script:NewFile (Join-Path $root 'tool-2') 100 90
+        $bin = Join-Path $TestDrive 'chain-bin'
+        $null = New-Item -ItemType Directory -Path $bin -Force
+        $inner = Join-Path $bin 'inner'
+        $outer = Join-Path $bin 'outer'
+        $null = New-Item -ItemType SymbolicLink -Path $inner -Target (Join-Path $root 'tool-1')
+        $null = New-Item -ItemType SymbolicLink -Path $outer -Target 'inner'
+        $rule = (& $script:LoadRule "@{ Rules = @(@{ Name = 'Chain'; Type = 'Clutter'; Path = '$root'; Pattern = 'tool-*'; EntryKind = 'File'; MinAgeDays = 30; KeepTargetOf = @('$outer') }) }").Rules[0]
+
+        $report = & $script:Report $rule
+        $report.Success | Should -BeTrue
+        $report.ProtectedEntries | Should -Be 1
+        $report.StaleEntries | Should -Be 1
+    }
+
+    It 'treats a protecting link that does not exist as nothing to protect' {
+        $root = Join-Path $TestDrive 'nolink'
+        & $script:NewFile (Join-Path $root 'tool-1') 100 90
+        $rule = (& $script:LoadRule "@{ Rules = @(@{ Name = 'NoLink'; Type = 'Clutter'; Path = '$root'; Pattern = 'tool-*'; EntryKind = 'File'; MinAgeDays = 30; KeepTargetOf = @('$(Join-Path $TestDrive 'absent-link')') }) }").Rules[0]
+
+        $report = & $script:Report $rule
+        $report.Success | Should -BeTrue
+        $report.ProtectedEntries | Should -Be 0
+        $report.StaleEntries | Should -Be 1
+    }
+
     It 'fails closed when a protecting link cannot be resolved' -Skip:($IsWindows -eq $true -or $IsMacOS -eq $true) {
         $root = Join-Path $TestDrive 'looped'
         & $script:NewFile (Join-Path $root 'tool-1') 100 90

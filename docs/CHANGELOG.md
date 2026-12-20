@@ -1,5 +1,23 @@
 # Changelog
 
+## [2026.12.20.020] - Review rework: retire the shared health view, ignore the root changelog link, document the rule provider
+Review rework: retire the shared health view, ignore the root changelog link, document the rule provider
+
+The generic health table view is removed: every row carries a section type that selects its own view first, so the shared view could never be chosen. The rule provider is documented in the README, the clutter reader resolves link chains with Get-Item alone so a loop or an unreadable link fails the rule closed, the root CHANGELOG.md link is ignored so it cannot be added back, and ModuleVersion is set to 2026.12.20.020 to match this slot.
+
+## [2026.12.20.019] - Review rework: provider on every rule, 5.1-safe clutter reader, fail-closed Grok inventory, logged refresh failures
+Review rework: provider on every rule, 5.1-safe clutter reader, fail-closed Grok inventory, logged refresh failures
+
+Every retention rule now carries a Provider (its own entry, else the provider its name starts with, else Custom), and the health report and the flat cache records read it from the rule instead of each guessing from the rule name. A rule file that cannot be loaded now reports an assessment failure on the cache, clutter and storage sections instead of storage alone.
+
+The clutter reader no longer uses EnumerationOptions or ResolveLinkTarget: entries are enumerated and measured with calls that exist on Windows PowerShell 5.1 and links are followed one hop at a time. A protecting link that cannot be read now fails the rule closed instead of being treated as absent; a link that does not exist protects nothing.
+
+The Grok reader treats a machine with no grok program as an empty inventory, and fails closed when the listing is not a JSON list or an entry has no plugin name.
+
+Plugin maintenance now logs a failed refresh-state read, a missing provider program and a thrown refresh at Warning, records them as failures, and restores the config directory variable without suppressing errors.
+
+Tests assert record count and type names across a view, the provider on custom rules, the rule-load failure on all three sections, Grok list shape and absent program, and link chains.
+
 ## [2026.12.20.018] - Groundskeeper: document providers, clutter and the version-authority cause, and set the module version
 Groundskeeper: document providers, clutter and the version-authority cause, and set the module version
 

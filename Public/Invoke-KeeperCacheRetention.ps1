@@ -93,7 +93,8 @@ function Invoke-KeeperCacheRetention {
     .OUTPUTS
         PSCustomObject with Mode, ConfigPath, Success, ExitCode, RulesEvaluated, FolderCount,
         CandidateCount, CandidateBytes, CandidateSize, RemovedCount, FreedBytes, FreedSize,
-        SkippedCount, FailedCount, Folders, CacheRuleNames, DiskChecks, DiskBreachCount,
+        SkippedCount, FailedCount, Folders, CacheRuleNames, RuleProvider (rule name to provider),
+        DiskChecks, DiskBreachCount,
         ClutterChecks, Errors, Seconds.
     #>
     [CmdletBinding(SupportsShouldProcess = $true, ConfirmImpact = 'High')]
@@ -141,6 +142,8 @@ function Invoke-KeeperCacheRetention {
             $breachCode = Get-WindowsErrorCode -HResult 0x80070070
             if ($breachCode -gt $state.ExitCode) { $state.ExitCode = $breachCode }
         }
+        $ruleProvider = @{}
+        foreach ($rule in $rules) { $ruleProvider[$rule.Name] = $rule.Provider }
         $clock.Stop()
         $summary = "mode=$mode, rules=$($counts.Rules), folders=$($folders.Count), candidates=$($candidates.Count) ($(Format-KeeperSize -DataValue $candidateBytes)), removed=$($counts.Removed) ($(Format-KeeperSize -DataValue $counts.FreedBytes) freed), skipped=$($counts.Skipped), failures=$($errors.Count), disk_breaches=$breaches, exit=$($state.ExitCode), seconds=$([int]$clock.Elapsed.TotalSeconds)"
         if ($errors.Count -eq 0 -and $breaches -eq 0) {
@@ -168,10 +171,9 @@ function Invoke-KeeperCacheRetention {
                 return
             }
             foreach ($row in $folders) {
-                $provider = if ($row.Rule -match '(?i)^Claude') { 'Claude' } elseif ($row.Rule -match '(?i)^Codex') { 'Codex' } else { $row.Rule }
                 $flat = [pscustomobject]@{
                     RecordType='CacheVersion'
-                    Provider=$provider
+                    Provider=$rulesByName[$row.Rule].Provider
                     Marketplace=$row.Marketplace
                     Plugin=$row.Plugin
                     PluginKey=$row.Plugin.ToLowerInvariant()
@@ -207,6 +209,7 @@ function Invoke-KeeperCacheRetention {
             FailedCount     = $errors.Count
             Folders         = $folders.ToArray()
             CacheRuleNames  = @($versioned | Where-Object { $_ } | ForEach-Object { $_.Name })
+            RuleProvider    = $ruleProvider
             DiskChecks      = $diskChecks.ToArray()
             DiskBreachCount = $breaches
             ClutterChecks   = $clutterChecks.ToArray()

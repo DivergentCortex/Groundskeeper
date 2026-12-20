@@ -7,9 +7,10 @@ function Get-KeeperGrokPluginInventory {
         Runs Grok's own installed-plugin listing (grok plugin list --json) and maps each entry to a
         plugin row. The program is taken from <ProviderHome>/bin/grok when present, otherwise
         from the path. Grok exposes no catalog this reader trusts to compare against, so no row
-        reports a latest version or an update. An empty list is a successful inventory. A
-        listing that exits non-zero or does not return JSON fails with its reason and the
-        native exit code, so a broken reader is never mistaken for an empty install.
+        reports a latest version or an update. An empty list, or a machine with no grok program,
+        is a successful empty inventory. A listing that exits non-zero, is not a JSON list or
+        holds entries with no plugin name fails with its reason and the native exit code, so
+        a broken reader is never mistaken for an empty install.
     .PARAMETER ProviderHome
         Grok home folder, used to find bin/grok.
     .PARAMETER IncludeMarketplace
@@ -42,7 +43,10 @@ function Get-KeeperGrokPluginInventory {
         $program = if ($found) { $found.Source } else { $null }
     }
     if (-not $program) {
-        Write-Log "Grok plugin inventory cannot find 'grok' under '$ProviderHome' or on the path" -Severity Warning
+        Write-Log "Grok plugin inventory found no 'grok' under '$ProviderHome' or on the path, so no Grok plugins are installed" -Severity Verbose
+        $result.Success = $true
+        $result.Reason = $null
+        $result.ExitCode = 0
         return $result
     }
 
@@ -72,7 +76,16 @@ function Get-KeeperGrokPluginInventory {
             Write-Log "Grok installed inventory returned no JSON from '$program'" -Severity Warning
             return $result
         }
+        if (-not $json.TrimStart().StartsWith('[')) {
+            Write-Log "Grok installed inventory from '$program' is not a JSON list, so it cannot be read as plugin entries" -Severity Warning
+            return $result
+        }
         $installed = @(ConvertFrom-Json -InputObject $json -ErrorAction Stop | Where-Object { $null -ne $_ })
+        $unnamed = @($installed | Where-Object { -not ($_.PSObject.Properties.Name -contains 'name') -or [string]::IsNullOrWhiteSpace([string]$_.name) }).Count
+        if ($unnamed -gt 0) {
+            Write-Log "Grok installed inventory from '$program' holds $unnamed entr$(if ($unnamed -eq 1) { 'y' } else { 'ies' }) with no plugin name, so its shape is not trusted" -Severity Warning
+            return $result
+        }
     }
     catch {
         Write-Log "Grok installed inventory parse failed: $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning

@@ -74,4 +74,30 @@ Describe 'Get-KeeperGrokPluginInventory' -Skip:($IsWindows -eq $true) {
         $result.Success | Should -BeFalse
         $result.Reason | Should -Be 'InstalledInventoryUnavailable'
     }
+
+    It 'fails when the listing is an object instead of a list' {
+        $result = & $script:Read '{"plugins":[{"name":"tools","marketplace":"divergentcortex"}]}' 0
+        $result.Success | Should -BeFalse
+        $result.Reason | Should -Be 'InstalledInventoryUnavailable'
+        @($result.Plugins).Count | Should -Be 0
+    }
+
+    It 'fails when a listed entry has no plugin name' {
+        $result = & $script:Read '[{"id":"tools","marketplace":"divergentcortex"}]' 0
+        $result.Success | Should -BeFalse
+        $result.Reason | Should -Be 'InstalledInventoryUnavailable'
+    }
+
+    It 'treats a machine with no grok program as an empty inventory' {
+        $emptyHome = Join-Path $TestDrive 'no-grok-home'
+        $null = New-Item -ItemType Directory -Path $emptyHome -Force
+        $result = InModuleScope Groundskeeper -Parameters @{ EmptyHome = $emptyHome } -ScriptBlock {
+            param($EmptyHome)
+            Mock Get-Command {} -ParameterFilter { $Name -eq 'grok' }
+            Get-KeeperGrokPluginInventory -ProviderHome $EmptyHome
+        }
+        $result.Success | Should -BeTrue
+        $result.ExitCode | Should -Be 0
+        @($result.Plugins).Count | Should -Be 0
+    }
 }
