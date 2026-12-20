@@ -25,12 +25,29 @@ function Get-KeeperPluginStatus {
     $excludes = @($ExcludeMarketplace)
     if ($excludes.Count -eq 0) { $excludes = @($config.Exclude) }
     $providersToScan = if ($Provider -contains 'All') {
-        @($config.Providers.GetEnumerator() | Where-Object { $_.Value.Enabled } | ForEach-Object { $_.Key })
+        @($config.ProviderNames)
     } else { $Provider }
     $rows = [System.Collections.Generic.List[object]]::new()
+    $catalogs = @{}
+    $stores = @{}
+    $scanCount = 0
     $success = $true
-    foreach ($name in $providersToScan) {
-        $inventory = Get-KeeperProviderPluginStatus -Provider $name -IncludeMarketplace $includes.ToArray() -ExcludeMarketplace $excludes
+    foreach ($name in ($providersToScan | Sort-Object -Unique)) {
+        if ($config.ProviderNames -notcontains $name) {
+            Write-Log "Plugin assessment cannot scan provider '$name': it is not enabled in '$ConfigPath'" -Severity Warning
+            $inventory = [pscustomobject]@{ Success = $false; Reason = 'ProviderNotEnabled'; Plugins = @() }
+        }
+        else {
+            $providerConfig = $config.Providers[$name]
+            $store = $providerConfig.InstallStore
+            if ($store -and $stores.ContainsKey($store)) {
+                Write-Log "Provider '$name' shares the installation store assessed as '$($stores[$store])'" -Severity Verbose
+                continue
+            }
+            $scanCount++
+            $inventory = Get-KeeperProviderPluginStatus -Provider $name -ProviderHome $providerConfig.Home -IncludeMarketplace $includes.ToArray() -ExcludeMarketplace $excludes -Catalogs $catalogs
+            if ($store -and $inventory.Success) { $stores[$store] = $name }
+        }
         if (-not $inventory.Success) {
             $success = $false
             $rows.Add([pscustomobject]@{
@@ -50,13 +67,13 @@ function Get-KeeperPluginStatus {
                 InventoryReason=$inventory.Reason
                 Lifecycle='Provider inventory'
                 Managed=$false
-                LatestVersionVerified=$false
                 VersionReason=$inventory.Reason
             })
         }
         foreach ($row in $inventory.Plugins) { $rows.Add($row) }
     }
-    $summary = "provider_scan(s)=$($providersToScan.Count), managed plugin(s)=$($rows.Count)"
+    $managedCount = @($rows | Where-Object Managed).Count
+    $summary = "inventories scanned=$scanCount, managed installations=$managedCount"
     if ($success) { Write-Log "Get-KeeperPluginStatus completed: $summary" -Severity Success }
     else { Write-Log "Get-KeeperPluginStatus finished with provider inventory failures: $summary" -Severity Warning }
     foreach ($row in $rows) {

@@ -20,11 +20,10 @@ function Get-KeeperHealthReport {
     if ($ExcludeMarketplace) { $statusParams.ExcludeMarketplace=$ExcludeMarketplace }
     $pluginRows=@(Get-KeeperPluginStatus @statusParams)
     foreach ($plugin in $pluginRows) {
-        $status='Current'
+        $status='Version differs'
         if ($plugin.InventorySuccess -eq $false) { $status='Assessment failed' }
-        elseif ($plugin.Lifecycle -match 'Provider-managed|Synced provider') { $status=$plugin.Lifecycle + ' - follows provider lifecycle' }
-        elseif ($plugin.Lifecycle -eq 'Legacy custom marketplace plugin') { $status='Legacy installation - no longer in marketplace manifest' }
-        elseif (-not $plugin.LatestVersionVerified -or [string]::IsNullOrWhiteSpace($plugin.LatestVersion)) { $status='Unknown, latest unavailable' }
+        elseif ($plugin.Lifecycle -eq 'Legacy custom marketplace plugin') { $status='Not in catalog' }
+        elseif (-not $plugin.LatestVersionVerified -or [string]::IsNullOrWhiteSpace($plugin.LatestVersion)) { $status='Version unavailable' }
         elseif ($plugin.UpdateAvailable) { $status='Update available' }
         elseif ($plugin.InstalledVersion -eq $plugin.LatestVersion) { $status='Verified current' }
         $rows.Add([pscustomobject]@{
@@ -32,6 +31,8 @@ function Get-KeeperHealthReport {
             Plugin=$plugin.Plugin; LocalVersion=$plugin.InstalledVersion
             AvailableVersion=$plugin.LatestVersion; Status=$status
             Metric=$null; Value=$null; Unit=$null
+            Rule=$null; Path=$plugin.InstallPath; Mount=$null; MinimumFreeBytes=$null
+            Reason=if ($plugin.InventorySuccess -eq $false) { $plugin.InventoryReason } else { $plugin.VersionReason }
         })
     }
 
@@ -44,8 +45,19 @@ function Get-KeeperHealthReport {
     )) {
         $rows.Add([pscustomobject]@{
             Section='Cache health'; Provider=$null; Marketplace=$null; Plugin=$null
-            LocalVersion=$null; AvailableVersion=$null; Status='Report'
+            LocalVersion=$null; AvailableVersion=$null
+            Status=if ($cache.Success) { 'Report' } else { 'Assessment incomplete' }
             Metric=$metric.Metric; Value=$metric.Value; Unit=$metric.Unit
+            Rule=$null; Path=$null; Mount=$null; MinimumFreeBytes=$null; Reason=$null
+        })
+    }
+    foreach ($failure in $cache.Errors) {
+        $section = if ($failure.Operation -eq 'RuleLoad') { 'Storage health' } elseif ($failure.Operation -eq 'DiskThreshold') { continue } else { 'Cache health' }
+        $rows.Add([pscustomobject]@{
+            Section=$section; Provider=$null; Marketplace=$null; Plugin=$null
+            LocalVersion=$null; AvailableVersion=$null; Status='Assessment failed'
+            Metric=$null; Value=$null; Unit=$null
+            Rule=$null; Path=$failure.Target; Mount=$null; MinimumFreeBytes=$null; Reason=$failure.Message
         })
     }
     foreach ($disk in @($cache.DiskChecks)) {
@@ -53,7 +65,9 @@ function Get-KeeperHealthReport {
         $rows.Add([pscustomobject]@{
             Section='Storage health'; Provider=$null; Marketplace=$null; Plugin=$null
             LocalVersion=$null; AvailableVersion=$null; Status=$status
-            Metric='Free space'; Value=$disk.FreeBytes; Unit='bytes'
+            Metric='Free space'; Value=if ($disk.Success) { [long]$disk.FreeBytes } else { $null }; Unit='bytes'
+            Rule=$disk.Rule; Path=$disk.Path; Mount=$disk.Mount
+            MinimumFreeBytes=[long]$disk.MinFreeBytes; Reason=$disk.Reason
         })
     }
 

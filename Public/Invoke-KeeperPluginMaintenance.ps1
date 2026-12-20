@@ -27,7 +27,7 @@ function Invoke-KeeperPluginMaintenance {
     if (-not $PSBoundParameters.ContainsKey('IncludeMarketplace') -or $null -eq $IncludeMarketplace) { $IncludeMarketplace=@($config.Include) }
     if (-not $PSBoundParameters.ContainsKey('ExcludeMarketplace') -or $null -eq $ExcludeMarketplace) { $ExcludeMarketplace=@($config.Exclude) }
     $providersToScan = if ($Provider -contains 'All') {
-        @($config.Providers.GetEnumerator() | Where-Object { $_.Value.Enabled } | ForEach-Object { $_.Key })
+        @($config.ProviderNames)
     } else { $Provider }
     $includes = @($IncludeMarketplace)
     $excludes = @($ExcludeMarketplace)
@@ -35,22 +35,64 @@ function Invoke-KeeperPluginMaintenance {
     if ($PSBoundParameters.Count -eq 0) { $mode='Preview' }
 
     Write-Log "Starting Invoke-KeeperPluginMaintenance (mode=$mode, providers=$($providersToScan -join ','))" -Severity Info
+    $unconfigured = @($providersToScan | Where-Object { $config.ProviderNames -notcontains $_ })
+    if ($unconfigured.Count -gt 0) {
+        Write-Log "Plugin maintenance rejected providers not enabled in '$ConfigPath': $($unconfigured -join ', ')" -Severity Error
+        return [pscustomobject]@{ Success=$false; ExitCode=87; Mode=$mode; UpdatedCount=0; ProposedCount=0; RefreshedCount=0; FailureCount=$unconfigured.Count }
+    }
     $lockRoot = Join-Path ([System.IO.Path]::GetTempPath()) 'Groundskeeper'
-    if (-not (Test-Path -LiteralPath $lockRoot)) { $null = New-Item -ItemType Directory -Path $lockRoot -Force }
     $lockPath = Join-Path $lockRoot 'plugin-maintenance.lock'
-    $lock=Enter-KeeperMaintenanceLock -LockPath $lockPath
-    if (-not $lock.Success) {
-        return [pscustomobject]@{ Success=$false; ExitCode=$lock.ExitCode; Mode=$mode; UpdatedCount=0; ProposedCount=0; RefreshedCount=0; FailureCount=1 }
+    $lock = $null
+    if ($mode -eq 'Update' -and -not $WhatIfPreference) {
+        try {
+            Write-Log "Attempting LockDirectoryPrepare on '$lockRoot'" -Severity Verbose
+            $null = [System.IO.Directory]::CreateDirectory($lockRoot)
+            Write-Log "LockDirectoryPrepare succeeded on '$lockRoot'" -Severity Verbose
+        }
+        catch {
+            Write-Log "LockDirectoryPrepare failed on '$lockRoot': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Error
+            return [pscustomobject]@{ Success=$false; ExitCode=5; Mode=$mode; UpdatedCount=0; ProposedCount=0; RefreshedCount=0; FailureCount=1 }
+        }
+
+        $lock = Enter-KeeperMaintenanceLock -LockPath $lockPath
+        if (-not $lock.Success) {
+            return [pscustomobject]@{ Success=$false; ExitCode=$lock.ExitCode; Mode=$mode; UpdatedCount=0; ProposedCount=0; RefreshedCount=0; FailureCount=1 }
+        }
     }
 
     $rows=[System.Collections.Generic.List[object]]::new()
     $errors=[System.Collections.Generic.List[object]]::new()
     $stateExit=0
     $refreshedCount=0
+    $stores = @{}
+    $catalogs = @{}
     try {
-        foreach ($name in $providersToScan) {
+        foreach ($name in ($providersToScan | Sort-Object -Unique)) {
+            $providerConfig = $config.Providers[$name]
+            $store = $providerConfig.InstallStore
+            if ($store -and $stores.ContainsKey($store)) { continue }
+            if ($store) { $stores[$store] = $name }
+            $applyProvider = $mode -eq 'Update' -and -not $WhatIfPreference
+            if ($applyProvider) {
+                $seatNames = @($providerConfig.SeatProcessNames | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
+                if ([string]::IsNullOrWhiteSpace($providerConfig.CacheRoot) -or $seatNames.Count -eq 0) {
+                    Write-Log "Plugin maintenance cannot protect provider '$name': configure CacheRoot and SeatProcessNames in '$ConfigPath'" -Severity Error
+                    $errors.Add([pscustomobject]@{ Provider = $name; Reason = 'ProtectionConfigMissing'; ExitCode = 87 })
+                    $stateExit = [Math]::Max($stateExit, 87)
+                    continue
+                }
+                $active = Get-KeeperActiveProcessPath -RootPrefix $providerConfig.CacheRoot -SeatName $seatNames
+                if (-not $active.Success -or $active.Seats.Count -gt 0 -or $active.Paths.Count -gt 0) {
+                    $reason = if ($active.Success) { 'ActiveProviderEnvironment' } else { $active.Reason }
+                    $code = if ($active.Success) { 170 } else { [Math]::Max(1, [int]$active.ExitCode) }
+                    Write-Log "Plugin maintenance skipped provider '$name': $reason" -Severity Warning
+                    $errors.Add([pscustomobject]@{ Provider = $name; Reason = $reason; ExitCode = $code })
+                    $stateExit = [Math]::Max($stateExit, $code)
+                    continue
+                }
+            }
             foreach ($marketplace in $includes) {
-                if ($marketplace -and $excludes -notcontains $marketplace -and $Refresh -and $mode -eq 'Update') {
+                if ($marketplace -and $excludes -notcontains $marketplace -and $Refresh -and $applyProvider) {
                 $refreshStatePath=Join-Path $lockRoot ("refresh-" + $name.ToLowerInvariant() + "-" + $marketplace.ToLowerInvariant() + ".utc")
                 $refreshDue=$true
                 if (-not $Force -and (Test-Path -LiteralPath $refreshStatePath)) {
@@ -95,14 +137,14 @@ function Invoke-KeeperPluginMaintenance {
                 }
                 }
             }
-            $before = Get-KeeperProviderPluginStatus -Provider $name -IncludeMarketplace $includes -ExcludeMarketplace $excludes
+            $before = Get-KeeperProviderPluginStatus -Provider $name -ProviderHome $providerConfig.Home -IncludeMarketplace $includes -ExcludeMarketplace $excludes -Catalogs $catalogs
             if (-not $before.Success) {
                 $errors.Add([pscustomobject]@{Provider=$name;Reason=$before.Reason})
                 if ($before.ExitCode -gt $stateExit) { $stateExit=$before.ExitCode }
                 continue
             }
             foreach ($plugin in @($before.Plugins | Where-Object { $_.UpdateAvailable })) {
-                $result = Invoke-KeeperProviderPluginUpdate -Plugin $plugin -Refresh:$false -Preview:(($mode -eq 'Preview') -or $WhatIfPreference)
+                $result = Invoke-KeeperProviderPluginUpdate -Plugin $plugin -ProviderHome $providerConfig.Home -Preview:(-not $applyProvider)
                 $rows.Add($result)
                 if (-not $result.Success) {
                     $errors.Add([pscustomobject]@{Provider=$name;Plugin=$result.Plugin;Reason=$result.Reason})
@@ -126,6 +168,8 @@ function Invoke-KeeperPluginMaintenance {
         $result
     }
     finally {
-        Exit-KeeperMaintenanceLock -Stream $lock.Stream -LockPath $lockPath
+        if ($null -ne $lock) {
+            Exit-KeeperMaintenanceLock -Stream $lock.Stream -LockPath $lockPath
+        }
     }
 }
