@@ -1,5 +1,13 @@
 # Changelog
 
+## [2026.12.20.030] - Docs describe the case-exact retired match and the Codex installed inventory
+Docs describe the case-exact retired match and the Codex installed inventory
+The architecture and index docs and the Invoke-KeeperCacheRetention help state that retired plugin names match exactly, that an installed version is always kept (Claude from installed_plugins.json, Codex from codex plugin list), and that an unreadable inventory keeps every version. The retired list in the Codex rule (cortex-valhalla, warden, cortex-codex, career-vulture, MyelinDrite) comes from the operator review and is pending confirmation against the marketplace ruling; career-vulture stays kept while Codex reports it installed. Module version 2026.12.20.030.
+
+## [2026.12.20.029] - Retired plugin matching is case-exact and Codex installed versions are protected
+Retired plugin matching is case-exact and Codex installed versions are protected
+A plugin the rule lists in RetiredPlugins now matches the folder name exactly, so the retired MyelinDrite plugin no longer marks the live lowercase myelindrite install as retired. Codex has no installed_plugins.json, so Get-KeeperCodexInstalledCachePath reads codex plugin list and the cache folder of every installed plugin is kept (Installed), including an installed plugin that is also listed as retired such as career-vulture; when the inventory cannot be read every Codex version is kept and the failure is counted. The Invoke-KeeperCacheRetention help now says every non-link version is sized on the pool. Pester covers the side-by-side MyelinDrite and myelindrite folders, an installed retired plugin, and the Codex inventory success, failure and empty cases.
+
 ## [2026.12.20.028] - Cache record and retention documentation matches the code
 Cache record and retention documentation matches the code
 The architecture and index docs now describe Register-KeeperPoolWorker, the WorkerStatus Complete requirement in the process scan, pooled version sizing, why plugin status reads stay serial, orphan-only and retired-plugin handling, the "may be in use" holder wording, plain-word reasons and the content-sized table view. The Get-KeeperCacheVersionPlan and Get-KeeperRetentionRule help now state that a retired plugin gets no seat-start inference and that RetiredPlugins is a rule entry.

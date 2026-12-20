@@ -22,7 +22,8 @@ function Invoke-KeeperCacheRetention {
         Reads the rule file (Config/CacheRetentionRules.psd1 by default) and applies each rule.
 
         A VersionedCache rule covers <Root>/<marketplace>/<plugin>/<version> folders. A version
-        is kept when it is the installPath named in the rule's installed_plugins.json, when a
+        is kept when it is the installPath named in the rule's installed_plugins.json (for a Codex
+        rule, the version folder of a plugin that codex plugin list reports installed), when a
         running process has it as its working directory, executable, open file, mapped file,
         command line argument or environment value (InUse), when a running seat started on it
         (InUseByStart), when it is one of the newest KeepNewest versions by dotted number, when
@@ -52,9 +53,9 @@ function Invoke-KeeperCacheRetention {
         never touches a clutter entry, and an entry that is the target of a link named in the
         rule's KeepTargetOf is never counted stale.
 
-        Only the folders marked Remove are sized, with the same file statistics Measure-KeeperDirectory
-        uses. Every decision and removal is logged through
-        Write-Log, and the result carries an ExitCode built from the mapped Windows error codes:
+        Every version folder that is not a symlink is sized on the shared runspace pool, with the
+        same file statistics Measure-KeeperDirectory uses. Every decision and removal is logged
+        through Write-Log, and the result carries an ExitCode built from the mapped Windows error codes:
         0 when nothing failed and no threshold was breached, otherwise the highest code among
         the failures (112, disk full, for a breached threshold).
 
@@ -262,6 +263,12 @@ function Invoke-KeeperCacheRetention {
                 $manifest = Get-KeeperInstalledPluginPath -ManifestPath $rule.InstalledManifest
                 if (-not $manifest.Success) {
                     & $note 'InstalledManifest' $rule.InstalledManifest $manifest.ExceptionType "$($manifest.Reason): $($manifest.Message)" $manifest.ExitCode
+                }
+            }
+            elseif ($rule.Provider -eq 'Codex') {
+                $manifest = Get-KeeperCodexInstalledCachePath -Rule $rule
+                if (-not $manifest.Success) {
+                    & $note 'InstalledInventory' $rule.Root $manifest.ExceptionType "$($manifest.Reason): $($manifest.Message)" $manifest.ExitCode
                 }
             }
             $installedByRule[$rule.Name] = $manifest

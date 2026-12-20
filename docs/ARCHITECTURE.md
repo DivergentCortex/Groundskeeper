@@ -41,7 +41,8 @@ Cache retention proves a version unused by reading every `/proc/<pid>` folder (w
 `Get-KeeperCacheVersionPlan` and `Get-KeeperCacheVersionStatus` turn each folder into one record with Status `Current`, `Protected` or `Removal candidate`:
 
 - A folder that holds only Claude's `.orphaned_at` marker (written when a version is uninstalled) is not an install. It takes no newest-version slot, is never inferred as loaded, and shows as a removal candidate.
-- A plugin a rule lists in `RetiredPlugins` is no longer published. Its versions get no newest-version or seat-start protection, so they show as removal candidates once no process holds them. Nothing is removed without `-Remove`.
+- A plugin a rule lists in `RetiredPlugins` is no longer published. Its versions get no newest-version or seat-start protection, so they show as removal candidates once no process holds them. Names match exactly and case-sensitively, because the cache holds `MyelinDrite` and `myelindrite` as separate plugins. Nothing is removed without `-Remove`.
+- An installed version is always kept, even for a retired plugin. Claude reads `installed_plugins.json`; Codex has no such file, so `Get-KeeperCodexInstalledCachePath` reads `codex plugin list --json` and keeps the `<marketplace>/<plugin>/<version>` folder of each installed plugin. When that inventory cannot be read, every Codex version is kept and the failure is counted.
 - Seat start times only infer which versions a seat could have loaded, so a reason reads "may be in use" and names each holder as `seat <agent id> pid N`, or `<program> pid N (no seat id in its environment)` for a process whose environment carries no `SYNAPSE_AGENT_ID` (headless runs scrub it).
 - `Get-KeeperReasonText` turns reason codes into sentences for the health report; text it does not know passes through unchanged.
 

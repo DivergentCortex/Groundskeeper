@@ -11,6 +11,7 @@
 
 - `Private/Register-KeeperPoolWorker.ps1`: registers the pool worker functions at import.
 - `Private/Test-KeeperOrphanOnlyFolder.ps1`: true when a version folder holds only the `.orphaned_at` marker.
+- `Private/Get-KeeperCodexInstalledCachePath.ps1`: cache folders of the plugins `codex plugin list` reports installed.
 - `Private/Get-KeeperReasonText.ps1`: reason codes to plain sentences for the health report.
 - `Tests/Get-KeeperActiveProcessPath.Tests.ps1`: process scan completeness cases.
 - `Tests/Get-KeeperCacheVersionStatus.Tests.ps1`: status, orphan, retired and plan cases.

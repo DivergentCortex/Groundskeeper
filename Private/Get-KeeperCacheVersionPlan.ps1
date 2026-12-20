@@ -162,7 +162,8 @@ function Get-KeeperCacheVersionPlan {
                 if (-not $birthRead.Success -and $null -eq $birthFailure) { $birthFailure = $birthRead }
             }
 
-            $isRetired = @($Rule.RetiredPlugins) -contains $plugin
+            # ordinal on purpose: the cache keeps names that differ only in case as separate plugins
+            $isRetired = @($Rule.RetiredPlugins) -ccontains $plugin
             $pluginRows = foreach ($folder in $versionFolders) {
                 $isLink = [bool]($folder.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -or ($null -ne $folder.LinkTarget)
                 [pscustomobject]@{

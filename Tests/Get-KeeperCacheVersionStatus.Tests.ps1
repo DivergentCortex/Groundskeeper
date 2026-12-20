@@ -159,3 +159,91 @@ Describe 'Get-KeeperCacheVersionPlan orphan and retired rows' {
         @($row.Holders) | Should -Be @('codex pid 42 (no seat id in its environment)')
     }
 }
+
+Describe 'Get-KeeperCacheVersionPlan retired plugin matching' -Skip:(-not ($IsWindows -eq $false -and $IsMacOS -ne $true)) {
+    BeforeAll {
+        $script:CaseCache = Join-Path $script:Work 'casecache'
+        foreach ($relative in 'mk/myelindrite/2026.12.13.10497', 'mk/MyelinDrite/local', 'mk/career/2026.11.29.841') {
+            $null = New-Item -ItemType Directory -Path (Join-Path $script:CaseCache $relative) -Force
+            [System.IO.File]::WriteAllText((Join-Path (Join-Path $script:CaseCache $relative) 'plugin.json'), '{}')
+        }
+    }
+
+    It 'retires only the exact-case name when a plugin differing only in case is live' {
+        $plan = InModuleScope Groundskeeper -Parameters @{ Cache = $script:CaseCache } -ScriptBlock {
+            param($Cache)
+            $rule = [pscustomobject]@{
+                Name = 'CaseFixture'; Root = $Cache; Marketplaces = @('mk'); Plugins = @('myelindrite', 'MyelinDrite', 'career'); DynamicDiscovery = $false
+                IncludeMarketplaces = @(); ExcludeMarketplaces = @(); KeepNewest = 2; SeatProcessNames = @(); RetiredPlugins = @('MyelinDrite')
+            }
+            Get-KeeperCacheVersionPlan -Rule $rule -InstalledPath @() -InstalledKnown $true -ProcessPath @() -ProcessKnown $true
+        }
+        $live = $plan.Rows | Where-Object { $_.Plugin -ceq 'myelindrite' }
+        $live.Retired | Should -BeFalse
+        $live.Decision | Should -Be 'Keep'
+        $live.Reasons | Should -Contain 'Newest'
+        $retired = $plan.Rows | Where-Object { $_.Plugin -ceq 'MyelinDrite' }
+        $retired.Retired | Should -BeTrue
+        $retired.Decision | Should -Be 'Remove'
+    }
+
+    It 'keeps an installed version even when its plugin name is listed as retired' {
+        $plan = InModuleScope Groundskeeper -Parameters @{ Cache = $script:CaseCache } -ScriptBlock {
+            param($Cache)
+            $rule = [pscustomobject]@{
+                Name = 'CaseFixture'; Root = $Cache; Marketplaces = @('mk'); Plugins = @('career'); DynamicDiscovery = $false
+                IncludeMarketplaces = @(); ExcludeMarketplaces = @(); KeepNewest = 2; SeatProcessNames = @(); RetiredPlugins = @('career')
+            }
+            Get-KeeperCacheVersionPlan -Rule $rule -InstalledPath @((Join-Path $Cache 'mk/career/2026.11.29.841')) -InstalledKnown $true -ProcessPath @() -ProcessKnown $true
+        }
+        $row = $plan.Rows | Where-Object { $_.Plugin -eq 'career' }
+        $row.Retired | Should -BeTrue
+        $row.Decision | Should -Be 'Keep'
+        $row.Reasons | Should -Contain 'Installed'
+    }
+}
+
+Describe 'Get-KeeperCodexInstalledCachePath' -Skip:(-not ($IsWindows -eq $false -and $IsMacOS -ne $true)) {
+    BeforeAll {
+        $script:PriorPath = $env:PATH
+        $script:FakeCodex = {
+            param($Work, $Name, $Body)
+            $folder = Join-Path $Work $Name
+            $null = New-Item -ItemType Directory -Path $folder -Force
+            $file = Join-Path $folder 'codex'
+            [System.IO.File]::WriteAllText($file, "#!/bin/sh`n$Body`n")
+            [System.IO.File]::SetUnixFileMode($file, [System.IO.UnixFileMode]'UserRead, UserWrite, UserExecute')
+            $folder
+        }
+        $script:Rule = [pscustomobject]@{ Name = 'CodexFixture'; Root = '/cache'; IncludeMarketplaces = @('mk'); ExcludeMarketplaces = @() }
+    }
+
+    AfterEach {
+        $env:PATH = $script:PriorPath
+    }
+
+    It 'builds the cache folder of each installed plugin with the name and version exactly as Codex reports them' {
+        $json = '{"installed":[{"installed":true,"name":"myelindrite","marketplaceName":"mk","version":"2.0"},{"installed":true,"name":"MyelinDrite","marketplaceName":"other","version":"9"},{"installed":false,"name":"gone","marketplaceName":"mk","version":"1"}]}'
+        $folder = & $script:FakeCodex $script:Work 'okcodex' "echo '$json'"
+        $env:PATH = $folder + [System.IO.Path]::PathSeparator + $script:PriorPath
+        $result = InModuleScope Groundskeeper -Parameters @{ Rule = $script:Rule } -ScriptBlock { param($Rule) Get-KeeperCodexInstalledCachePath -Rule $Rule }
+        $result.Success | Should -BeTrue
+        @($result.Paths) | Should -Be @('/cache/mk/myelindrite/2.0')
+    }
+
+    It 'fails closed when the inventory call fails' {
+        $folder = & $script:FakeCodex $script:Work 'failcodex' 'exit 3'
+        $env:PATH = $folder + [System.IO.Path]::PathSeparator + $script:PriorPath
+        $result = InModuleScope Groundskeeper -Parameters @{ Rule = $script:Rule } -ScriptBlock { param($Rule) Get-KeeperCodexInstalledCachePath -Rule $Rule }
+        $result.Success | Should -BeFalse
+        $result.Reason | Should -Be 'InstalledInventoryUnavailable'
+    }
+
+    It 'fails closed when no installed plugin is in the rule marketplaces' {
+        $folder = & $script:FakeCodex $script:Work 'emptycodex' 'echo ''{"installed":[]}'''
+        $env:PATH = $folder + [System.IO.Path]::PathSeparator + $script:PriorPath
+        $result = InModuleScope Groundskeeper -Parameters @{ Rule = $script:Rule } -ScriptBlock { param($Rule) Get-KeeperCodexInstalledCachePath -Rule $Rule }
+        $result.Success | Should -BeFalse
+        $result.Reason | Should -Be 'InstalledInventoryEmpty'
+    }
+}
