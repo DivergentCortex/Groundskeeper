@@ -14,7 +14,7 @@ Preview first, by hand, from the Groundskeeper folder:
 pwsh -NoProfile -File ./scripts/Invoke-KeeperScheduledRetention.ps1
 ```
 
-Without `-Remove` the run deletes nothing and prints what a removal run would do.
+Without `-Remove` the run previews cache retention. The shipped service only performs cache maintenance: `-Remove` never updates plugins. A separate, explicit `-UpdatePlugins` switch is required to apply plugin updates from the scheduled entry point.
 
 ## Install
 

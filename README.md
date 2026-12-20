@@ -1,95 +1,63 @@
 # Groundskeeper
 
-Refreshes custom marketplace plugins and prunes stale versions from AI agent plugin caches.
-
-Claude Code and Codex keep every plugin version they ever installed in a cache folder, and over a few weeks those folders pile up. Groundskeeper removes the old versions by rule and leaves alone anything that is still in use.
-
-## What it keeps
-
-A version is kept when any of these is true:
-
-- it is the installed version named in the plugin manifest
-- a running process holds it as a working directory, executable, open file, mapped file, command line argument or environment value
-- a running agent seat started on it, or on the version before it
-- it is one of the newest N versions by dotted version number (2 in the shipped rules)
-- it is a symlink, or sits under a symlinked folder
-- a file in it was written inside the quiet window (60 minutes in the shipped rules)
-- its name is not a dotted version number
-
-If the installed manifest or the process scan cannot be read, nothing is removed for that run. A folder whose size cannot be measured is kept.
+Groundskeeper answers which registered custom plugins need updating, which cache versions can be removed, and whether configured storage is below its free-space threshold.
 
 ## Install
 
-    git clone https://github.com/DivergentCortex/Groundskeeper.git
-    Import-Module ./Groundskeeper/Groundskeeper.psd1
+Import the Groundskeeper manifest from the module directory. A standalone checkout needs the current Witness dependency in the layout below:
 
-## Use
+```powershell
+git clone https://github.com/DivergentCortex/Groundskeeper.git
+git clone https://github.com/DivergentCortex/Witness.git
+git -C ./Witness checkout 75c3459f7a70a5f49db27049859bd3783e01e3a2
+New-Item -ItemType Directory -Path ./Groundskeeper/_modules/ps -Force
+Copy-Item -Recurse ./Witness/DivergentCortex.Witness ./Groundskeeper/_modules/ps/
+Import-Module ./Groundskeeper/Groundskeeper.psd1
+```
 
-Running the primary commands without parameters produces a read-only administrative health report:
+Fleet workspaces use their existing local `_modules` link instead of copying Witness. Both layouts import the same project-relative manifest. Set `KEEPER_LOG_PATH` to a writable file if the module directory is read-only.
 
-    Invoke-KeeperCacheRetention
-    Invoke-KeeperMaintenance
+## Assess
 
-The report lists custom-marketplace plugin health, cache health, storage health, and actionable recommendations. It performs no updates or removals.
+```powershell
+Get-Groundskeeper
+Get-Groundskeeper -Plugins |
+    Where-Object Status -eq 'Update available' |
+    Select-Object Provider, Marketplace, Plugin, LocalVersion, AvailableVersion |
+    Export-Csv ./PluginUpdates.csv -NoTypeInformation
+Get-Groundskeeper -Storage |
+    Select-Object Rule, Path, Mount, Status, Value, MinimumFreeBytes, Reason
+```
 
-Preview is the default. Nothing is touched, and the output lists every folder, the decision, its size and the total a removal would free.
+Assessment is read-only apart from diagnostic logging. It excludes bundled plugins and synced skills from custom plugin health. Shared installation stores are scanned once. Available versions come from the registered source for each provider, not from the installed cache or an unverified remote revision. Unlisted installations are identified separately and never proposed for update. For storage, `Value` is free bytes or null when free space cannot be read. Regular diagnostics go to the Witness log; request `-Verbose` or `-Debug` to see them interactively.
 
-    Invoke-KeeperCacheRetention
+## Maintain
 
-To remove the folders marked Remove, add -Remove. Deletes go through ShouldProcess, so -WhatIf and -Confirm work, and the process scan is repeated just before each delete.
+```powershell
+Invoke-Groundskeeper
+Invoke-Groundskeeper -Cache -Apply -WhatIf
+Invoke-Groundskeeper -Cache -Apply
+Invoke-Groundskeeper -Plugins -Provider Claude -Apply
+```
 
-    Invoke-KeeperCacheRetention -Remove
+Without `-Apply` the result is a preview. Inspect `Success`, `ExitCode`, `PluginProposedCount`, `PluginUpdatedCount`, `CacheCandidateCount`, `CacheRemovedCount`, and `CacheFreedBytes`. A named provider selects only plugin maintenance. Use a custom rules file, not a provider name, to scope cache operations.
 
-    By default, cache retention emits one flat cache-version row per version. Filter and sort it with normal PowerShell pipeline operations:
+Copy `Config/CacheRetentionRules.psd1` and use `-ConfigPath` to select it. Configure provider homes, marketplace includes and excludes, cache roots, seat process names, and storage thresholds. Cache retention protects installed versions, active process references, symlinks, recent writes and the configured number of newest versions. Plugin application skips active providers and fails closed when required process inspection is unavailable.
 
-        Invoke-KeeperCacheRetention |
-            Where-Object Decision -eq 'Remove' |
-            Sort-Object SizeBytes -Descending
+## Demonstrate
 
-        Disk threshold checks use a separate record stream:
+```powershell
+./scripts/Show-GroundskeeperWorkflow.ps1
+./scripts/Show-GroundskeeperWorkflow.ps1 -AssessInstalled
+./scripts/Show-GroundskeeperWorkflow.ps1 -PreviewInstalled
+./Tests/Invoke-GroundskeeperTests.ps1 -PublicCommands
+./Tests/Invoke-GroundskeeperTests.ps1
+```
 
-            Invoke-KeeperCacheRetention -DiskOnly
+The default workflow applies retention only to its disposable fixture. `AssessInstalled` and `PreviewInstalled` use the actual environment without applying maintenance. The test runner uses Pester 5. The full suite includes Linux process fixtures; process-reference coverage is reduced on Windows and macOS.
 
-    `Get-KeeperPluginStatus` emits one flat plugin row per installed custom-marketplace plugin:
+## Schedule
 
-        Get-KeeperPluginStatus |
-            Where-Object UpdateAvailable |
-            Export-Csv ./PluginStatus.csv -NoTypeInformation
+The [scheduled retention example](deploy/systemd/README.md) previews cache retention unless `-Remove` is supplied. Plugin updates require the separate `-UpdatePlugins` switch. The runner exits with the operation code, including 112 when a storage threshold is breached. The repository does not install or enable the timer.
 
-The result carries an ExitCode: 0 when nothing failed, otherwise the mapped Windows error code of the worst failure, or 112 when free space on a watched filesystem is below its minimum. Free space is only reported, never acted on.
-
-## Rules
-
-Rules live in Config/CacheRetentionRules.psd1. Cache rules use dynamic marketplace and plugin discovery by default. Configure `IncludeMarketplaces` and `ExcludeMarketplaces` for the scope you manage. Official provider marketplaces are excluded by default. A rule also names the cache root, agent seat processes, how many versions to keep and the quiet window.
-
-## Plugin lifecycle
-
-`Get-KeeperPluginStatus` discovers registered custom marketplaces and reports installed, latest and locally cached plugin versions. It excludes official provider marketplaces by default and never lists uninstalled plugins as managed.
-
-`Invoke-KeeperPluginMaintenance` refreshes marketplace metadata and updates only plugins already installed from managed custom marketplaces. Claude scopes and enabled states are preserved; Codex enabled states are preserved. Updates use the provider CLIs and are verified after installation.
-
-`Invoke-KeeperMaintenance` runs plugin maintenance and cache retention in one cycle.
-
-Refresh frequency defaults to 60 minutes and can be set with `-RefreshIntervalMinutes`. Use `-Preview` or `-WhatIf` to describe proposed updates without changing installations or cache folders. Use `-Remove` with the maintenance command to apply cache retention as well.
-
-## Scheduled runs
-
-scripts/Invoke-KeeperScheduledRetention.ps1 is a one-shot entry point that writes its own log and exits with the run code. Example systemd user units and install steps are in deploy/systemd. Nothing in this repository installs or enables them.
-
-## Platforms
-
-Developed and tested on Linux with PowerShell 7. The manifest declares Windows PowerShell 5.1 and PowerShell 7 on Windows, Linux and macOS. On Windows and macOS the process check is reduced: it reads the executable path of each process, and on Windows its command line.
-
-## Tests
-
-    Invoke-Pester -Path ./Tests -Output Detailed
-
-Every test runs against a fixture cache tree under the temp folder.
-
-## Logging
-
-Logging uses Write-Log, a CMTrace-compatible logger by Curtis Leggett, bundled in Private/Write-Log.ps1.
-
-## License
-
-MIT. See LICENSE.
+See the [documentation index](docs/INDEX.md) for the architecture and configuration links. Groundskeeper is distributed under the [MIT license](LICENSE).
