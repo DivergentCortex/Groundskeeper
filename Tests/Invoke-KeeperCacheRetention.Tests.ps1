@@ -27,6 +27,26 @@ BeforeAll {
     Remove-Module Groundskeeper -Force -ErrorAction SilentlyContinue
     Import-Module (Join-Path $script:ModuleRoot 'Groundskeeper.psd1') -Force -ErrorAction Stop
 
+    function Invoke-KeeperCacheRetention {
+        [CmdletBinding(SupportsShouldProcess=$true)]
+        param(
+            [string]$ConfigPath,
+            [string[]]$RuleName,
+            [switch]$Remove,
+            [datetime]$Now,
+            [switch]$DiskOnly,
+            [switch]$ReturnSummary
+        )
+        $params=@{}
+        foreach ($name in 'ConfigPath','RuleName','Remove','Now','DiskOnly','ReturnSummary','WhatIf','Confirm') {
+            if ($PSBoundParameters.ContainsKey($name)) { $params[$name]=$PSBoundParameters[$name] }
+        }
+        InModuleScope Groundskeeper -Parameters @{ Params=$params } -ScriptBlock {
+            param($Params)
+            Invoke-KeeperCacheRetention @Params
+        }
+    }
+
     $script:OnLinux = ($IsWindows -eq $false) -and ($IsMacOS -ne $true)
     $script:Work = Join-Path ([System.IO.Path]::GetTempPath()) ("keeperretention_" + [guid]::NewGuid().ToString('N'))
     $null = New-Item -ItemType Directory -Path $script:Work -Force

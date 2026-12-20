@@ -1,66 +1,51 @@
 #Requires -Version 5.1
-<#
-    .SYNOPSIS
-        Groundskeeper module loader: rule-driven cleanup of agent plugin caches.
-
-    .NOTES
-    =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
-   
-    =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
-    =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
-    -  Author:        Curtis Leggett                                  -
-    =  Copyright:     2026 Divergent Cortex                           =
-    -  Organization:  Divergent Cortex                                -
-    =  Version:       See docs/CHANGELOG.md                           =
-    =-=-                       =-=-=-=-=-=-=-=                     -=-=
-    -  it is not water they seek, but the truth beneath the trees     -
-    =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
-
-    .DESCRIPTION
-        Loads the Groundskeeper module. Sets PS 5.1 platform-compat variables, picks a log path, dot-sources every Private and Public file, reads the version from the newest CHANGELOG slot, starts the Write-Log logger and exports the public command.
-#>
-
-
-# 5.1 doesn't know what linux is, bless it, so we hand it $IsWindows/$IsLinux/$IsMacOS
-# on pwsh 6+ those are read-only automatics, hence the version gate and Set-Variable
-if ($PSVersionTable.PSVersion.Major -lt 6) {
-    Set-Variable -Name 'IsWindows' -Value $true  -Scope Script
-    Set-Variable -Name 'IsLinux'   -Value $false -Scope Script
-    Set-Variable -Name 'IsMacOS'   -Value $false -Scope Script
-}
+param()
 
 $script:KeeperRoot = $PSScriptRoot
-$script:KeeperLogPath = if ($env:KEEPER_LOG_PATH) { $env:KEEPER_LOG_PATH } else { Join-Path (Join-Path $PSScriptRoot "logs") "keeper.module_$(Get-Date -Format yyyyMMdd).log" }
+Import-Module (Join-Path $script:KeeperRoot '_modules/ps/DivergentCortex.Witness/DivergentCortex.Witness.psd1') -DisableNameChecking -ErrorAction Stop
+. (Join-Path $script:KeeperRoot 'Private/Get-WindowsErrorCode.ps1')
 
-# version is the latest changelog slot, read at load so nothing hardcodes it
-$script:KeeperVersion = 'unknown'
-$changelogPath = Join-Path (Join-Path $PSScriptRoot 'docs') 'CHANGELOG.md'
-if (Test-Path -LiteralPath $changelogPath) {
-    $head = Get-Content -LiteralPath $changelogPath |
-        Where-Object { $_ -match '^##\s*\[[^\]]+\]' } | Select-Object -First 1
-    if ($head -match '^##\s*\[(?<ver>[^\]]+)\]') {
-        $script:KeeperVersion = $Matches['ver'] 
-    }
+if ($PSVersionTable.PSVersion.Major -lt 6) {
+    Set-Variable -Name 'IsWindows' -Value $true -Scope Script
+    Set-Variable -Name 'IsLinux' -Value $false -Scope Script
+    Set-Variable -Name 'IsMacOS' -Value $false -Scope Script
 }
 
+$script:KeeperLogPath = if ($env:KEEPER_LOG_PATH) {
+    $env:KEEPER_LOG_PATH
+} else {
+    Join-Path $script:KeeperRoot "logs/keeper.module_$(Get-Date -Format yyyyMMdd).log"
+}
+$manifestPath = Join-Path $script:KeeperRoot 'Groundskeeper.psd1'
+try {
+    Write-Log "Attempting ModuleManifestRead on '$manifestPath'" -Severity Verbose -Logfile $script:KeeperLogPath
+    $manifest = Import-PowerShellDataFile -LiteralPath $manifestPath -ErrorAction Stop
+    Write-Log "ModuleManifestRead succeeded on '$manifestPath'" -Severity Verbose -Logfile $script:KeeperLogPath
+}
+catch {
+    Write-Log "ModuleManifestRead failed on '$manifestPath': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Error -Logfile $script:KeeperLogPath
+    Export-ModuleMember -Function @()
+    return
+}
+Initialize-Log -LogFilePath $script:KeeperLogPath -ScriptName 'Groundskeeper' -Version $manifest.ModuleVersion 6>$null
+$script:PSDefaultParameterValues = @{
+    'Write-Log:WriteBackToHost' = { $VerbosePreference -ne 'SilentlyContinue' -or $DebugPreference -ne 'SilentlyContinue' }
+}
 
-$Public = @(Get-ChildItem -Path (Join-Path (Join-Path $PSScriptRoot 'Public') '*.ps1') -ErrorAction SilentlyContinue)
-$Private = @(Get-ChildItem -Path (Join-Path (Join-Path $PSScriptRoot 'Private') '*.ps1') -ErrorAction SilentlyContinue)
-
+$Private = @(Get-ChildItem -LiteralPath (Join-Path $script:KeeperRoot 'Private') -Filter '*.ps1' -File |
+    Where-Object Name -NE 'Get-WindowsErrorCode.ps1')
+$Public = @(Get-ChildItem -LiteralPath (Join-Path $script:KeeperRoot 'Public') -Filter '*.ps1' -File)
 foreach ($file in @($Private + $Public)) {
     try {
-        . $file.FullName 
+        Write-Log "Attempting FunctionLoad on '$($file.FullName)'" -Severity Verbose
+        . $file.FullName
+        Write-Log "FunctionLoad succeeded on '$($file.FullName)'" -Severity Verbose
     }
     catch {
-        Write-Warning "Failed to import $($file.FullName): $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)"
+        Write-Log "FunctionLoad failed on '$($file.FullName)': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Error
+        Export-ModuleMember -Function @()
+        return
     }
 }
-Initialize-Log -LogFilePath $script:KeeperLogPath -ScriptName "Groundskeeper" -Version $script:KeeperVersion
 
-Export-ModuleMember -Function @(
-    'Invoke-KeeperCacheRetention',
-    'Get-KeeperPluginStatus',
-    'Invoke-KeeperPluginMaintenance',
-    'Invoke-KeeperMaintenance',
-    'Get-KeeperHealthReport'
-)
+Export-ModuleMember -Function Get-Groundskeeper, Invoke-Groundskeeper

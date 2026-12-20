@@ -32,14 +32,11 @@
     PowerShellVersion = '5.1'
     CompatiblePSEditions = @('Desktop', 'Core')
     FunctionsToExport = @(
-        'Invoke-KeeperCacheRetention',
-        'Get-KeeperPluginStatus',
-        'Invoke-KeeperPluginMaintenance',
-        'Invoke-KeeperMaintenance',
-        'Get-KeeperHealthReport'
+        'Get-Groundskeeper',
+        'Invoke-Groundskeeper'
     )
     FormatsToProcess = @('Groundskeeper.Format.ps1xml')
-    AliasesToExport   = @('*')
+    AliasesToExport   = @()
     CmdletsToExport   = @()
     VariablesToExport = @()
     PrivateData = @{

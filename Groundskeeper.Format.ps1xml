@@ -2,30 +2,53 @@
 <Configuration>
   <ViewDefinitions>
     <View>
-      <Name>Groundskeeper.HealthReportRow</Name>
-      <ViewSelectedBy><TypeName>Groundskeeper.HealthReportRow</TypeName></ViewSelectedBy>
+      <Name>Groundskeeper.MaintenanceSummary</Name>
+      <ViewSelectedBy><TypeName>Groundskeeper.MaintenanceSummary</TypeName></ViewSelectedBy>
       <TableControl>
         <TableHeaders>
-          <TableColumnHeader><Label>Section</Label></TableColumnHeader>
-          <TableColumnHeader><Label>Provider</Label></TableColumnHeader>
-          <TableColumnHeader><Label>Plugin</Label></TableColumnHeader>
-          <TableColumnHeader><Label>LocalVersion</Label></TableColumnHeader>
-          <TableColumnHeader><Label>AvailableVersion</Label></TableColumnHeader>
-          <TableColumnHeader><Label>Status</Label></TableColumnHeader>
-          <TableColumnHeader><Label>Metric</Label></TableColumnHeader>
-          <TableColumnHeader><Label>Value</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Mode</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Success</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Exit</Label></TableColumnHeader>
+          <TableColumnHeader><Label>PluginUpdates</Label></TableColumnHeader>
+          <TableColumnHeader><Label>CacheCandidates</Label></TableColumnHeader>
+          <TableColumnHeader><Label>CacheRemoved</Label></TableColumnHeader>
+          <TableColumnHeader><Label>FreedBytes</Label></TableColumnHeader>
         </TableHeaders>
         <TableRowEntries>
           <TableRowEntry>
             <TableColumnItems>
-              <TableColumnItem><PropertyName>Section</PropertyName></TableColumnItem>
-              <TableColumnItem><PropertyName>Provider</PropertyName></TableColumnItem>
-              <TableColumnItem><PropertyName>Plugin</PropertyName></TableColumnItem>
-              <TableColumnItem><PropertyName>LocalVersion</PropertyName></TableColumnItem>
-              <TableColumnItem><PropertyName>AvailableVersion</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Mode</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Success</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>ExitCode</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>PluginUpdatedCount</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>CacheCandidateCount</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>CacheRemovedCount</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>CacheFreedBytes</PropertyName></TableColumnItem>
+            </TableColumnItems>
+          </TableRowEntry>
+        </TableRowEntries>
+      </TableControl>
+    </View>
+    <View>
+      <Name>Groundskeeper.HealthReportRow</Name>
+      <ViewSelectedBy><TypeName>Groundskeeper.HealthReportRow</TypeName></ViewSelectedBy>
+      <GroupBy><PropertyName>Section</PropertyName></GroupBy>
+      <TableControl>
+        <AutoSize/>
+        <TableHeaders>
+          <TableColumnHeader><Label>Target</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Installed / Metric</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Available / Value</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Status</Label></TableColumnHeader>
+        </TableHeaders>
+        <TableRowEntries>
+          <TableRowEntry>
+            <Wrap/>
+            <TableColumnItems>
+              <TableColumnItem><ScriptBlock>if ($_.Plugin) { "$($_.Provider): $($_.Plugin)" } elseif ($_.Rule) { "$($_.Rule) ($($_.Path))" } else { $_.Path }</ScriptBlock></TableColumnItem>
+              <TableColumnItem><ScriptBlock>if ($_.Plugin) { $_.LocalVersion } else { $_.Metric }</ScriptBlock></TableColumnItem>
+              <TableColumnItem><ScriptBlock>if ($_.Plugin) { $_.AvailableVersion } elseif ($null -ne $_.Value) { '{0:N0} {1}' -f $_.Value, $_.Unit }</ScriptBlock></TableColumnItem>
               <TableColumnItem><PropertyName>Status</PropertyName></TableColumnItem>
-              <TableColumnItem><PropertyName>Metric</PropertyName></TableColumnItem>
-              <TableColumnItem><PropertyName>Value</PropertyName></TableColumnItem>
             </TableColumnItems>
           </TableRowEntry>
         </TableRowEntries>
