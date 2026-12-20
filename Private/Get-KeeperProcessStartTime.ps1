@@ -17,7 +17,9 @@ function Get-KeeperProcessStartTime {
         name in field 2 sits in parentheses and may hold spaces, so the fields are counted from
         the last closing parenthesis. User space always sees 100 ticks per second on Linux.
         The result is Success false, never an exception, when the file cannot be read or parsed,
-        and the caller must then treat the process as started at an unknown time.
+        and the caller must then treat the process as started at an unknown time. It never logs,
+        because it also runs inside pool runspaces where Write-Log does not exist; the result
+        carries the reason for the caller to report.
     .PARAMETER ProcDirectory
         The /proc/<pid> folder.
     .PARAMETER BootTimeUtc
@@ -55,11 +57,9 @@ function Get-KeeperProcessStartTime {
     }
 
     try {
-        Write-Log "Attempting ProcessStartRead on '$ProcDirectory'" -Severity Verbose
         $stat = [System.IO.File]::ReadAllText((Join-Path $ProcDirectory 'stat'))
         $closing = $stat.LastIndexOf(')')
         if ($closing -lt 0) {
-            Write-Log "ProcessStartRead on '$ProcDirectory' found no command name in the stat file" -Severity Warning
             return (& $outcome $false $null 'StatUnparseable' $null (Get-WindowsErrorCode -HResult 0x8007000D))
         }
         $fields = $stat.Substring($closing + 2).Split(' ')
@@ -67,7 +67,6 @@ function Get-KeeperProcessStartTime {
         return (& $outcome $true $BootTimeUtc.AddSeconds($ticks / $ticksPerSecond) $null $null 0)
     }
     catch {
-        Write-Log "ProcessStartRead failed on '$ProcDirectory': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
         return (& $outcome $false $null 'StatUnreadable' $_ (Get-WindowsErrorCode -Exception $_))
     }
 }

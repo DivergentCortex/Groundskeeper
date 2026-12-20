@@ -37,7 +37,9 @@ function Get-KeeperProcessReference {
 
         Returns the paths process 1234 holds under that cache.
     .OUTPUTS
-        PSCustomObject with Paths, Unreadable, SeatName, SeatStartKnown and SeatStartUtc.
+        PSCustomObject with Paths, Unreadable, ProgramName, AgentId, SeatName, SeatStartKnown,
+        SeatStartUtc and SeatStartReason. It never logs, because it also runs inside pool
+        runspaces where Write-Log does not exist.
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
@@ -67,6 +69,7 @@ function Get-KeeperProcessReference {
     }
 
     $exeTarget = $null
+    $agentId = $null
     $argumentList = @()
     foreach ($linkName in @('cwd', 'exe')) {
         try {
@@ -124,6 +127,7 @@ function Get-KeeperProcessReference {
             $equals = $variable.IndexOf('=')
             if ($equals -ge 0) {
                 & $keepIfUnderRoot $variable.Substring($equals + 1)
+                if ($variable.Substring(0, $equals) -ceq 'SYNAPSE_AGENT_ID') { $agentId = $variable.Substring($equals + 1) }
             }
         }
     }
@@ -134,7 +138,9 @@ function Get-KeeperProcessReference {
     $seat = $null
     $startKnown = $false
     $startUtc = $null
-    if ($SeatName.Count -gt 0) {
+    $startReason = $null
+    $programLabel = $null
+    if ($held.Count -gt 0 -or $SeatName.Count -gt 0) {
         # a deleted executable reads as 'name (deleted)', and a launcher may add .exe or .js
         $programName = {
             param($path)
@@ -144,6 +150,7 @@ function Get-KeeperProcessReference {
             return ($leaf -replace '\.(exe|js)$', '')
         }
         $names = @((& $programName ($argumentList | Select-Object -First 1)), (& $programName $exeTarget))
+        $programLabel = @($names | Where-Object { $_ })[0]
         foreach ($candidate in $SeatName) {
             if ($names -contains $candidate) { $seat = $candidate; break }
         }
@@ -151,14 +158,18 @@ function Get-KeeperProcessReference {
             $start = Get-KeeperProcessStartTime -ProcDirectory $ProcDirectory -BootTimeUtc $BootTimeUtc
             $startKnown = $start.Success
             $startUtc = $start.StartUtc
+            if (-not $start.Success) { $startReason = "$($start.Reason): $($start.Message)" }
         }
     }
 
     return [pscustomobject]@{
         Paths          = @($held)
         Unreadable     = $unreadable
+        ProgramName    = $programLabel
+        AgentId        = $agentId
         SeatName       = $seat
         SeatStartKnown = $startKnown
         SeatStartUtc   = $startUtc
+        SeatStartReason = $startReason
     }
 }

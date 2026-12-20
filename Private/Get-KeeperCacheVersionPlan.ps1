@@ -37,8 +37,11 @@ function Get-KeeperCacheVersionPlan {
     .PARAMETER ProcessKnown
         False when the process scan failed.
     .PARAMETER Seat
-        Running seats from Get-KeeperActiveProcessPath, each with Name, StartKnown and StartUtc.
+        Running seats from Get-KeeperActiveProcessPath, each with Name, StartKnown, StartUtc and AgentId.
         Only the seats named in the rule's SeatProcessNames are used.
+    .PARAMETER Holder
+        Process holders from Get-KeeperActiveProcessPath (ProcessId, ProgramName, AgentId, Path), used
+        to name who holds a version. Each row lists them in Holders, for example "seat <agent id> pid 123".
     .EXAMPLE
         Get-KeeperCacheVersionPlan -Rule $rule -InstalledPath $paths -InstalledKnown $true -ProcessPath $held -ProcessKnown $true -Seat $seats
 
@@ -61,11 +64,18 @@ function Get-KeeperCacheVersionPlan {
 
         [bool]$ProcessKnown = $true,
 
-        [object[]]$Seat = @()
+        [object[]]$Seat = @(),
+
+        [object[]]$Holder = @()
     )
 
     $separator = [System.IO.Path]::DirectorySeparatorChar
     $ruleSeats = @($Seat | Where-Object { $Rule.SeatProcessNames -contains $_.Name })
+    $describeHolder = {
+        param($agentId, $programName, $processId)
+        if ($agentId) { return "seat $agentId pid $processId" }
+        return "$programName pid $processId"
+    }
     $testLink = {
         param([System.IO.FileSystemInfo]$info)
         return [bool]($info.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -or ($null -ne $info.LinkTarget)
@@ -156,6 +166,7 @@ function Get-KeeperCacheVersionPlan {
                     VersionKey     = Get-KeeperVersionKey -Version $folder.Name
                     Decision       = 'Keep'
                     Reasons        = [System.Collections.Generic.List[string]]::new()
+                    Holders        = [System.Collections.Generic.List[string]]::new()
                     SizeBytes      = $null
                     Size           = $null
                     FileCount      = $null
@@ -183,8 +194,20 @@ function Get-KeeperCacheVersionPlan {
                             break
                         }
                     }
+                    if ($row.Reasons.Contains('InUse')) {
+                        foreach ($processHolder in @($Holder | Where-Object { ($_.Path + $separator).IndexOf($versionMark, [System.StringComparison]::Ordinal) -ge 0 })) {
+                            $label = & $describeHolder $processHolder.AgentId $processHolder.ProgramName $processHolder.ProcessId
+                            if (-not $row.Holders.Contains($label)) { $row.Holders.Add($label) }
+                        }
+                    }
                     if ($seatHold.AllHeld) { $row.Reasons.Add($seatHold.Reason) }
-                    elseif ($seatHold.HeldVersions -contains $row.Version) { $row.Reasons.Add('InUseByStart') }
+                    elseif ($seatHold.HeldVersions -contains $row.Version) {
+                        $row.Reasons.Add('InUseByStart')
+                        foreach ($seatHolder in @($seatHold.HeldBy | Where-Object { $_.Version -eq $row.Version })) {
+                            $label = & $describeHolder $seatHolder.AgentId $seatHolder.Name $seatHolder.ProcessId
+                            if (-not $row.Holders.Contains($label)) { $row.Holders.Add($label) }
+                        }
+                    }
                 }
                 else {
                     $row.Reasons.Add('ProcessScanFailed')

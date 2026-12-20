@@ -36,7 +36,8 @@ function Get-KeeperSeatVersionHold {
 
         Returns the version names the seats loaded, or AllHeld when that cannot be told.
     .OUTPUTS
-        PSCustomObject with HeldVersions, AllHeld and Reason.
+        PSCustomObject with HeldVersions, HeldBy (Version, ProcessId, Name, AgentId per seat and version),
+        AllHeld and Reason.
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
@@ -52,9 +53,10 @@ function Get-KeeperSeatVersionHold {
     # boot time has whole-second resolution, so a start time can read up to a second early
     $startSkewSeconds = 2
     $held = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+    $heldBy = [System.Collections.Generic.List[object]]::new()
     $result = {
         param($all, $reason)
-        [pscustomobject]@{ HeldVersions = @($held); AllHeld = $all; Reason = $reason }
+        [pscustomobject]@{ HeldVersions = @($held); HeldBy = @($heldBy); AllHeld = $all; Reason = $reason }
     }
 
     if ($Seat.Count -eq 0) {
@@ -75,12 +77,17 @@ function Get-KeeperSeatVersionHold {
         for ($index = 0; $index -lt $rankable.Count; $index++) {
             if ($rankable[$index].BirthUtc -le $startLimit) { $loaded = $index; break }
         }
+        $heldNow = @()
         if ($loaded -ge 0) {
-            [void]$held.Add([string]$rankable[$loaded].Version)
-            if ($loaded + 1 -lt $rankable.Count) { [void]$held.Add([string]$rankable[$loaded + 1].Version) }
+            $heldNow += [string]$rankable[$loaded].Version
+            if ($loaded + 1 -lt $rankable.Count) { $heldNow += [string]$rankable[$loaded + 1].Version }
         }
         elseif ($rankable.Count -gt 0) {
-            [void]$held.Add([string]$rankable[$rankable.Count - 1].Version)
+            $heldNow += [string]$rankable[$rankable.Count - 1].Version
+        }
+        foreach ($versionName in $heldNow) {
+            [void]$held.Add($versionName)
+            $heldBy.Add([pscustomobject]@{ Version = $versionName; ProcessId = $running.ProcessId; Name = $running.Name; AgentId = $running.AgentId })
         }
     }
     return (& $result $false $null)

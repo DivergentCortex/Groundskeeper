@@ -194,21 +194,45 @@ Describe 'Groundskeeper health sections' {
         $script:SectionRows = @(Get-Groundskeeper -ConfigPath $sectionConfig)
     }
 
-    It 'gives every section its own record type above the shared report type' {
+    It 'puts the shared report type first on every row so one table view renders every section' {
         $cache = @($script:SectionRows | Where-Object Section -eq 'Cache health')
         $storage = @($script:SectionRows | Where-Object Section -eq 'Storage health')
         $cache.Count | Should -BeGreaterThan 0
         $storage.Count | Should -BeGreaterThan 0
-        $cache[0].PSObject.TypeNames[0] | Should -Be 'Groundskeeper.CacheHealthRow'
-        $storage[0].PSObject.TypeNames[0] | Should -Be 'Groundskeeper.StorageHealthRow'
-        $cache[0].PSObject.TypeNames | Should -Contain 'Groundskeeper.HealthReportRow'
+        $cache[0].PSObject.TypeNames[0] | Should -Be 'Groundskeeper.HealthReportRow'
+        $storage[0].PSObject.TypeNames[0] | Should -Be 'Groundskeeper.HealthReportRow'
+        $cache[0].PSObject.TypeNames | Should -Contain 'Groundskeeper.CacheHealthRow'
     }
 
     It 'names the rule on every cache row' {
         $cache = @($script:SectionRows | Where-Object Section -eq 'Cache health')
         @($cache | Where-Object { [string]::IsNullOrEmpty($_.Rule) }).Count | Should -Be 0
-        ($cache | Where-Object Metric -eq 'Removal candidates').Value | Should -Be 1
-        @($cache | Where-Object Rule -eq 'ExampleCache').Count | Should -Be 4
+        @($cache | Where-Object Rule -eq 'ExampleCache').Count | Should -Be 3
+    }
+
+    It 'emits one cache record per cached version with its status, size and reason' {
+        $versions = @($script:SectionRows | Where-Object { $_.Section -eq 'Cache health' -and $_.Metric -ne 'Cache summary' })
+        $versions.Count | Should -Be 2
+        $old = $versions | Where-Object LocalVersion -eq '1.0.0'
+        $new = $versions | Where-Object LocalVersion -eq '2.0.0'
+        $old.Status | Should -Be 'Removal candidate'
+        $new.Status | Should -Be 'Protected'
+        $new.Reason | Should -Match 'newest'
+        foreach ($row in $versions) {
+            $row.Plugin | Should -Be 'tools'
+            $row.Marketplace | Should -Be 'example'
+            $row.Path | Should -Match 'example/tools/'
+            $row.SizeBytes | Should -BeGreaterThan 0
+            $row.Reason | Should -Not -BeNullOrEmpty
+        }
+    }
+
+    It 'keeps the per-rule totals as one summary row that sums the removal candidates' {
+        $summary = @($script:SectionRows | Where-Object { $_.Section -eq 'Cache health' -and $_.Metric -eq 'Cache summary' })
+        $summary.Count | Should -Be 1
+        $summary[0].Value | Should -Be 2
+        $summary[0].Reason | Should -Match '1 removal candidates'
+        $summary[0].SizeBytes | Should -Be (($script:SectionRows | Where-Object { $_.Status -eq 'Removal candidate' }).SizeBytes)
     }
 
     It 'keeps the storage value in raw bytes and shows it in GiB' {
@@ -220,11 +244,24 @@ Describe 'Groundskeeper health sections' {
         $text | Should -Not -Match ([regex]::Escape(('{0:N0}' -f $storage.Value)))
     }
 
-    It 'shows the cache section with its rule in a view of its own' {
-        $text = (@($script:SectionRows | Where-Object Section -eq 'Cache health') | Format-Table | Out-String -Width 250)
-        $text | Should -Match 'ExampleCache'
+    It 'renders every section as its own titled table from one view' {
+        $text = ($script:SectionRows | Format-Table | Out-String -Width 250)
+        foreach ($title in 'Cache health', 'Storage health') {
+            $text | Should -Match ([regex]::Escape($title))
+        }
+        $text | Should -Match 'Removal candidate'
+        $text | Should -Match 'Protected'
+        $text | Should -Match 'min 1 bytes'
+        $text | Should -Match 'free [\d.]+ GiB'
         $text | Should -Not -Match 'Installed / Metric'
         $text | Should -Not -Match 'Available / Value'
+    }
+
+    It 'emits the rows of one section together so each section prints one table' {
+        $order = @($script:SectionRows.Section)
+        $runs = 0
+        for ($i = 0; $i -lt $order.Count; $i++) { if ($i -eq 0 -or $order[$i] -ne $order[$i - 1]) { $runs++ } }
+        $runs | Should -Be @($order | Select-Object -Unique).Count
     }
 
     It 'leaves the records the same with and without a view' {

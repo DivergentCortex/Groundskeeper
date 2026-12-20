@@ -180,6 +180,7 @@ function Invoke-KeeperCacheRetention {
                     Version=$row.Version
                     Decision=$row.Decision
                     Reasons=($row.Reasons -join ',')
+                    Holders=($row.Holders -join '; ')
                     SizeBytes=$row.SizeBytes
                     Size=$row.Size
                     FileCount=$row.FileCount
@@ -263,7 +264,7 @@ function Invoke-KeeperCacheRetention {
             $installedByRule[$rule.Name] = $manifest
         }
         $manifest = $installedByRule[$rule.Name]
-        Get-KeeperCacheVersionPlan -Rule $rule -InstalledPath $manifest.Paths -InstalledKnown $manifest.Success -ProcessPath $scan.Paths -ProcessKnown $scan.Success -Seat $scan.Seats
+        Get-KeeperCacheVersionPlan -Rule $rule -InstalledPath $manifest.Paths -InstalledKnown $manifest.Success -ProcessPath $scan.Paths -ProcessKnown $scan.Success -Seat $scan.Seats -Holder $scan.Holders
     }
 
     if ($versioned.Count -gt 0) {
@@ -284,17 +285,22 @@ function Invoke-KeeperCacheRetention {
             foreach ($row in $plan.Rows) { $folders.Add($row) }
         }
 
-        $candidates = @($folders | Where-Object { $_.Decision -eq 'Remove' })
+        $toMeasure = @($folders | Where-Object { -not $_.IsSymlink })
         $measureClock = [System.Diagnostics.Stopwatch]::StartNew()
         $measured = 0
-        foreach ($row in $candidates) {
+        foreach ($row in $toMeasure) {
             $size = Measure-KeeperCacheCandidate -Path $row.Path
             $measured++
-            & $progress 'Invoke-KeeperCacheRetention measuring candidates' $measured $candidates.Count $measureClock
+            & $progress 'Invoke-KeeperCacheRetention measuring versions' $measured $toMeasure.Count $measureClock
             if (-not $size.Success) {
-                $row.Decision = 'Keep'
-                $row.Reasons.Add('Unmeasured')
-                & $note 'CacheCandidateMeasure' $row.Path $size.ExceptionType "$($size.Reason): $($size.Message)" $size.ExitCode
+                if ($row.Decision -eq 'Remove') {
+                    $row.Decision = 'Keep'
+                    $row.Reasons.Add('Unmeasured')
+                    & $note 'CacheCandidateMeasure' $row.Path $size.ExceptionType "$($size.Reason): $($size.Message)" $size.ExitCode
+                }
+                else {
+                    Write-Log "CacheVersionMeasure could not size '$($row.Path)': $($size.Reason): $($size.Message)" -Severity Warning
+                }
                 continue
             }
             $row.SizeBytes = $size.SizeBytes
@@ -302,16 +308,16 @@ function Invoke-KeeperCacheRetention {
             $row.FileCount = $size.FileCount
             $row.NewestFileDate = $size.NewestFileDate
             $quietMinutes = $rulesByName[$row.Rule].QuietMinutes
-            if ($null -ne $size.NewestFileDate -and $size.NewestFileDate -gt $Now.AddMinutes(-$quietMinutes)) {
+            if ($row.Decision -eq 'Remove' -and $null -ne $size.NewestFileDate -and $size.NewestFileDate -gt $Now.AddMinutes(-$quietMinutes)) {
                 $row.Decision = 'Keep'
                 $row.Reasons.Add('RecentlyWritten')
             }
         }
-        if ($candidates.Count -gt 0) {
-            Write-Progress -Activity 'Invoke-KeeperCacheRetention measuring candidates' -Completed
+        if ($toMeasure.Count -gt 0) {
+            Write-Progress -Activity 'Invoke-KeeperCacheRetention measuring versions' -Completed
             $sizedBytes = [long]0
-            foreach ($row in @($candidates | Where-Object { $null -ne $_.SizeBytes })) { $sizedBytes += [long]$row.SizeBytes }
-            Write-Log "CacheCandidateMeasure sized $($measured) candidate folder(s), $(Format-KeeperSize -DataValue $sizedBytes) in total, in $([int]$measureClock.Elapsed.TotalSeconds) second(s)" -Severity Info
+            foreach ($row in @($toMeasure | Where-Object { $null -ne $_.SizeBytes })) { $sizedBytes += [long]$row.SizeBytes }
+            Write-Log "CacheVersionMeasure sized $($measured) version folder(s), $(Format-KeeperSize -DataValue $sizedBytes) in total, in $([int]$measureClock.Elapsed.TotalSeconds) second(s)" -Severity Info
         }
 
         foreach ($group in @($folders | Group-Object -Property Rule, Marketplace, Plugin)) {

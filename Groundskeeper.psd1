@@ -23,7 +23,7 @@
 
 @{
     RootModule        = 'Groundskeeper.psm1'
-    ModuleVersion     = '2026.12.20.020'
+    ModuleVersion     = '2026.12.20.024'
     GUID              = 'f2088fcb-8e06-4816-83fc-fbc0cc92d5ca'
     Author            = 'Curtis Leggett'
     CompanyName       = 'Divergent Cortex'
@@ -38,7 +38,7 @@
     FormatsToProcess = @('Groundskeeper.Format.ps1xml')
     AliasesToExport   = @()
     CmdletsToExport   = @()
-    VariablesToExport = @()
+    VariablesToExport = @('SyncHash')
     PrivateData = @{
         PSData = @{
             Tags = @('cache','retention','cleanup','plugins','claude','codex','gemini','grok','powershell','cross-platform')

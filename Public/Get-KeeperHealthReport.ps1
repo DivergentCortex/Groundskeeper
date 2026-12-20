@@ -52,15 +52,16 @@ function Get-KeeperHealthReport {
         $candidates = @($ruleFolders | Where-Object { $_.Decision -eq 'Remove' -or $_.Removed })
         $candidateBytes = [long]0
         foreach ($candidate in $candidates) { $candidateBytes += [long]$candidate.SizeBytes }
-        foreach ($metric in @(
-            [pscustomobject]@{Metric='Cached versions';Value=$ruleFolders.Count;Unit='versions'},
-            [pscustomobject]@{Metric='Protected versions';Value=$ruleFolders.Count-$candidates.Count;Unit='versions'},
-            [pscustomobject]@{Metric='Removal candidates';Value=$candidates.Count;Unit='versions'},
-            [pscustomobject]@{Metric='Reclaimable space';Value=$candidateBytes;Unit='bytes'}
-        )) {
-            $rows.Add((New-KeeperHealthRow -Section 'Cache health' -Provider (& $providerOf $ruleName) -Status $cacheStatus `
-                -Metric $metric.Metric -Value $metric.Value -Unit $metric.Unit -Rule $ruleName))
+        foreach ($version in @($ruleFolders | Sort-Object Marketplace, Plugin, @{ Expression = { $_.VersionKey }; Descending = $true })) {
+            $versionStatus = Get-KeeperCacheVersionStatus -Row $version
+            $rows.Add((New-KeeperHealthRow -Section 'Cache health' -Provider (& $providerOf $ruleName) -Marketplace $version.Marketplace `
+                -Plugin $version.Plugin -LocalVersion $version.Version -Status $versionStatus.Status -Rule $ruleName `
+                -Path $version.Path -SizeBytes $version.SizeBytes -Reason $versionStatus.Reason))
         }
+        $protectedCount = $ruleFolders.Count - $candidates.Count
+        $rows.Add((New-KeeperHealthRow -Section 'Cache health' -Provider (& $providerOf $ruleName) -Status $cacheStatus `
+            -Metric 'Cache summary' -Value $ruleFolders.Count -Unit 'versions' -Rule $ruleName -SizeBytes $candidateBytes `
+            -Reason "$($ruleFolders.Count) cached versions, $protectedCount kept, $($candidates.Count) removal candidates; the size is what removing the candidates frees"))
     }
     foreach ($failure in $cache.Errors) {
         if ($failure.Operation -eq 'DiskThreshold') { continue }
@@ -71,20 +72,25 @@ function Get-KeeperHealthReport {
     }
     foreach ($disk in @($cache.DiskChecks)) {
         $status=if (-not $disk.Success){'Assessment failed'}elseif($disk.Breached){'Attention required'}else{'Healthy'}
+        $diskReason = if ($disk.Reason) { $disk.Reason } elseif ($disk.Breached) { 'free space is below the minimum; the removal candidates and clutter rows show what can be reclaimed' } else { 'free space is above the minimum' }
         $rows.Add((New-KeeperHealthRow -Section 'Storage health' -Status $status -Metric 'Free space' `
             -Value $(if ($disk.Success) { [long]$disk.FreeBytes } else { $null }) -Unit 'bytes' `
-            -Rule $disk.Rule -Path $disk.Path -Mount $disk.Mount -MinimumFreeBytes ([long]$disk.MinFreeBytes) -Reason $disk.Reason))
+            -Rule $disk.Rule -Path $disk.Path -Mount $disk.Mount -MinimumFreeBytes ([long]$disk.MinFreeBytes) -Reason $diskReason))
     }
     foreach ($clutter in @($cache.ClutterChecks)) {
         $clutterStatus = if ($clutter.Success) { 'Report only' } else { 'Assessment failed' }
-        $clutterProvider = & $providerOf $clutter.Rule
-        $rows.Add((New-KeeperHealthRow -Section 'Clutter health' -Provider $clutterProvider -Status $clutterStatus `
-            -Metric 'Stale entries' -Value $clutter.StaleEntries -Unit 'entries' -Rule $clutter.Rule -Path $clutter.Path -Reason $clutter.Reason))
-        $rows.Add((New-KeeperHealthRow -Section 'Clutter health' -Provider $clutterProvider -Status $clutterStatus `
-            -Metric 'Reclaimable space' -Value $clutter.StaleBytes -Unit 'bytes' -Rule $clutter.Rule -Path $clutter.Path -Reason $clutter.Reason))
+        $clutterReason = if ($clutter.Reason) { $clutter.Reason } else { 'stale entries under this folder; reported only, nothing is removed automatically' }
+        $rows.Add((New-KeeperHealthRow -Section 'Clutter health' -Provider (& $providerOf $clutter.Rule) -Status $clutterStatus `
+            -Metric 'Stale entries' -Value $clutter.StaleEntries -Unit 'entries' -Rule $clutter.Rule -Path $clutter.Path `
+            -SizeBytes $clutter.StaleBytes -Reason $clutterReason))
     }
 
-    foreach ($row in $rows) { $row }
+    # one group header per section needs the rows of a section to be adjacent
+    $sectionOrder = @('Plugin health', 'Cache health', 'Storage health', 'Clutter health')
+    foreach ($section in $sectionOrder) {
+        foreach ($row in $rows) { if ($row.Section -eq $section) { $row } }
+    }
+    foreach ($row in $rows) { if ($sectionOrder -notcontains $row.Section) { $row } }
     $failedPluginAssessments=@($pluginRows | Where-Object { $_.Success -eq $false -or $_.InventorySuccess -eq $false }).Count
     $failedDiskAssessments=@($cache.DiskChecks | Where-Object { $_.Success -eq $false }).Count
     $assessmentSucceeded=$cache.Success -and $failedPluginAssessments -eq 0 -and $failedDiskAssessments -eq 0

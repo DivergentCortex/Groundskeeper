@@ -15,6 +15,8 @@ Copy-Item -Recurse ./Witness/DivergentCortex.Witness ./Groundskeeper/_modules/ps
 Import-Module ./Groundskeeper/Groundskeeper.psd1
 ```
 
+The process scan runs on the shared runspace pool module `psrunspaces`, which must sit beside Witness in `_modules/ps`; it needs Witness's `Write-Log` and ships with the same module set. After import the live pool state, including every scan input, step, result and failure, is readable in the exported `$SyncHash` variable.
+
 Fleet workspaces use their existing local `_modules` link instead of copying Witness. Both layouts import the same project-relative manifest. Set `KEEPER_LOG_PATH` to a writable file if the module directory is read-only.
 
 ## Assess
@@ -29,7 +31,7 @@ Get-Groundskeeper -Storage |
     Select-Object Rule, Path, Mount, Status, Value, MinimumFreeBytes, Reason
 ```
 
-Each section prints in a view of its own: plugins show installed and available versions (`unrecorded` when a provider keeps none), cache rows name their rule, storage shows free and minimum space in GiB, and clutter shows stale entries and reclaimable space. Formatting never changes the records; `Value` stays an exact byte count and `Unit` names it.
+Every section prints as its own titled table from one view with the columns Provider, Item, Version, Available, Status, Size and Reason. Plugin rows show the installed version (`unrecorded` when a provider keeps none) and the version a fresh install delivers; cache rows list one cached version each with its size, a status of `Current`, `Protected` or `Removal candidate`, and a reason that names the protector, such as the seat agent id and process id that holds the version; storage shows free and minimum space in GiB; clutter shows stale entries and reclaimable space. A per-rule summary row totals the versions and what removing the candidates frees. Formatting never changes the records: `SizeBytes` and `Value` stay exact byte counts and `Unit` names them. The Status column sits before Size and Reason so it stays visible in an 80 column console; a wider console adds the rest.
 
 ```powershell
 Get-Groundskeeper -Cache

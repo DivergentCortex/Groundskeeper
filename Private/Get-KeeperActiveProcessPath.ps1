@@ -33,7 +33,8 @@ function Get-KeeperActiveProcessPath {
 
         Returns the process-held strings under that cache and each running claude with its start time.
     .OUTPUTS
-        PSCustomObject with Success, Paths, Seats, ProcessCount, Unreadable, Reduced, Reason,
+        PSCustomObject with Success, Paths, Seats, Holders (ProcessId, ProgramName, AgentId, Path),
+        ProcessCount, Unreadable, Reduced, Reason,
         ExceptionType, Message, ExitCode.
     #>
     [CmdletBinding()]
@@ -51,6 +52,7 @@ function Get-KeeperActiveProcessPath {
             Success       = $success
             Paths         = @($paths)
             Seats         = @($seats)
+            Holders       = @($holders)
             ProcessCount  = $count
             Unreadable    = $unreadable
             Reduced       = $reduced
@@ -61,8 +63,10 @@ function Get-KeeperActiveProcessPath {
         }
     }
 
+    $timer = [System.Diagnostics.Stopwatch]::StartNew()
     $held = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
     $seats = [System.Collections.Generic.List[object]]::new()
+    $holders = [System.Collections.Generic.List[object]]::new()
     $unreadable = 0
     $count = 0
     $reduced = $false
@@ -71,7 +75,7 @@ function Get-KeeperActiveProcessPath {
         $processFolders = @()
         $bootTimeUtc = $null
         try {
-            Write-Log "Attempting ProcessScan on /proc for $($RootPrefix.Count) root(s)" -Severity Verbose
+            Write-Log "Attempting ProcessScan on /proc for $($RootPrefix.Count) root(s), seat names: $($SeatName -join ', ')" -Severity Info
             $processFolders = @([System.IO.Directory]::GetDirectories('/proc') | Where-Object { [System.IO.Path]::GetFileName($_) -match '^\d+$' })
         }
         catch {
@@ -88,25 +92,42 @@ function Get-KeeperActiveProcessPath {
                 Write-Log "BootTimeRead failed on /proc/stat, so no seat start time can be known: $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
             }
         }
-        foreach ($folder in $processFolders) {
-            $reference = if ($null -ne $bootTimeUtc) {
-                Get-KeeperProcessReference -ProcDirectory $folder -RootPrefix $RootPrefix -SeatName $SeatName -BootTimeUtc $bootTimeUtc
-            }
-            else {
-                Get-KeeperProcessReference -ProcDirectory $folder -RootPrefix $RootPrefix -SeatName $SeatName
-            }
+        $workerArgument = @{ RootPrefix = $RootPrefix; SeatName = $SeatName }
+        if ($null -ne $bootTimeUtc) { $workerArgument['BootTimeUtc'] = $bootTimeUtc }
+        $references = @(Invoke-RunspacePool -InputObject $processFolders -WorkerName 'Read-KeeperProcessWorker' -Argument $workerArgument `
+                -ProgressActivity 'Scanning /proc for plugin cache holders' -SyncHash $script:SyncHash)
+        $workerFailures = @($script:SyncHash['InvokeRunspacePool_Errors'])
+        if ($workerFailures.Count -gt 0 -or $references.Count -ne $processFolders.Count) {
+            $reason = "$($workerFailures.Count) worker failure(s), $($references.Count) of $($processFolders.Count) process reads returned"
+            Write-Log "ProcessScan incomplete, so every folder counts as in use: $reason" -Severity Warning
+            return (& $outcome $false @() @() 0 0 $false 'ProcessScanIncomplete' $null (Get-WindowsErrorCode -HResult 0x8007001F))
+        }
+        foreach ($reference in $references) {
             $count++
             $unreadable += $reference.Unreadable
             foreach ($text in $reference.Paths) {
                 [void]$held.Add($text)
+                $holders.Add([pscustomobject]@{
+                        ProcessId   = $reference.ProcessId
+                        ProgramName = $reference.ProgramName
+                        AgentId     = $reference.AgentId
+                        Path        = $text
+                    })
             }
             if ($null -ne $reference.SeatName) {
                 $seats.Add([pscustomobject]@{
-                        ProcessId  = [System.IO.Path]::GetFileName($folder)
+                        ProcessId  = $reference.ProcessId
                         Name       = $reference.SeatName
                         StartKnown = $reference.SeatStartKnown
                         StartUtc   = $reference.SeatStartUtc
+                        AgentId    = $reference.AgentId
                     })
+                if (-not $reference.SeatStartKnown) {
+                    Write-Log "ProcessStartRead failed for $($reference.SeatName) pid $($reference.ProcessId), so every version is kept: $($reference.SeatStartReason)" -Severity Warning
+                }
+            }
+            if ($reference.Paths.Count -gt 0 -or $reference.Unreadable -gt 0) {
+                Write-Log "ProcessScan pid $($reference.ProcessId) program '$($reference.ProgramName)' seat '$($reference.AgentId)' holds $($reference.Paths.Count) path(s), $($reference.Unreadable) unreadable read(s)" -Severity Verbose
             }
         }
     }
@@ -144,9 +165,9 @@ function Get-KeeperActiveProcessPath {
     }
 
     # other users' processes are always unreadable, so only a reduced scan is worth a warning
-    $severity = 'Info'
+    $severity = 'Success'
     if ($reduced) { $severity = 'Warning' }
     $unknownStarts = @($seats | Where-Object { -not $_.StartKnown }).Count
-    Write-Log "ProcessScan succeeded: $count process(es) read, $($held.Count) held path(s), $($seats.Count) seat(s) ($unknownStarts with an unknown start time), $unreadable unreadable read(s), reduced=$reduced" -Severity $severity
+    Write-Log "ProcessScan succeeded: $count process(es) scanned, $($held.Count) held path(s), $($seats.Count) seat(s) matched ($unknownStarts with an unknown start time), $unreadable unreadable read(s) skipped, reduced=$reduced, duration_ms=$([int]$timer.ElapsedMilliseconds)" -Severity $severity
     return (& $outcome $true @($held) $seats.ToArray() $count $unreadable $reduced $null $null 0)
 }

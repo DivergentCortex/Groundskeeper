@@ -1,5 +1,24 @@
 # Changelog
 
+## [2026.12.20.024] - The process scan runs on the shared runspace pool and each health section prints as one titled table
+The process scan runs on the shared runspace pool and each health section prints as one titled table
+
+Get-KeeperActiveProcessPath hands the /proc folders to Invoke-RunspacePool with the module's own SyncHash; Read-KeeperProcessWorker returns one record per process and the main thread builds the holders and seats, logs a Warning for a seat whose start time cannot be read, and treats worker failures or a short result count as ProcessScanIncomplete so every version is kept. The scan logs Info intent before it starts and Success at the end with processes scanned, held paths, seats matched, unreadable reads skipped and duration_ms. On this machine the scan of about 1400 processes takes 2.5 to 4.9 s instead of 8.5 s and the full Pester suite runs in about 77 s instead of 178 s.
+
+The health view orders its columns Provider, Item, Version, Available, Status, Size, Reason so Status stays visible in an 80 column console, and Get-KeeperHealthReport emits the rows of each section together so each section prints one table instead of repeating a header. README, ARCHITECTURE and INDEX describe the cache records, the single view, the pool scan and the exported SyncHash; the manifest version is 2026.12.20.024.
+
+## [2026.12.20.023] - One table view for every health section, and the process reader runs on the shared pool
+One table view for every health section, and the process reader runs on the shared pool
+
+Every health row now shares the type Groundskeeper.HealthReportRow listed first, with one view grouped by Section, so Plugin, Cache, Storage and Clutter each print as a titled table instead of lists after the first record type. Columns: Provider, Item, Version, Available, Size, Status, Reason; storage free space and minimum show in GiB, cache and clutter sizes in MiB or GiB, while the records keep raw bytes. The health tests assert the per-version cache records (one removal candidate, one protected, one summary row), the single table view and the new Get-KeeperCacheVersionStatus reasons.
+
+Get-KeeperProcessReference and Get-KeeperProcessStartTime no longer log, so they can run inside pool runspaces; the start time failure reason now travels in SeatStartReason. Register-KeeperProcessWorker registers them, Get-WindowsErrorCode and Read-KeeperProcessWorker with the psrunspaces pool at module load. The module imports psrunspaces, owns one synchronized SyncHash exported as the variable SyncHash (manifest VariablesToExport), and the manifest lists it.
+
+## [2026.12.20.022] - Cache health lists one record per cached version and names who holds it
+Cache health lists one record per cached version and names who holds it
+
+Get-KeeperProcessReference now returns the program name and the SYNAPSE_AGENT_ID value of each process (that one variable only), Get-KeeperActiveProcessPath returns Holders, Get-KeeperSeatVersionHold returns HeldBy, and Get-KeeperCacheVersionPlan puts "seat <agent id> pid <n>" on each version a process holds or a seat loaded at start. Invoke-KeeperCacheRetention measures every non-link version, not only removal candidates. Get-KeeperCacheVersionStatus turns a row into Current, Protected or Removal candidate with a reason that names its protector. Get-KeeperHealthReport emits one Cache health row per version plus one summary row per rule, one Clutter health row per rule, and a Storage reason that says what to do; New-KeeperHealthRow carries SizeBytes and every row is typed Groundskeeper.HealthReportRow first.
+
 ## [2026.12.20.021] - Gemini reader follows the Antigravity loader, and Available reports what a fresh install delivers
 Gemini reader follows the Antigravity loader, and Available reports what a fresh install delivers
 

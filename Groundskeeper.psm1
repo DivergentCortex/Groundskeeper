@@ -4,7 +4,13 @@ param()
 $script:KeeperRoot = $PSScriptRoot
 # global so the pool module's functions resolve the same Write-Log
 Import-Module (Join-Path $script:KeeperRoot '_modules/ps/DivergentCortex.Witness/DivergentCortex.Witness.psd1') -DisableNameChecking -Global -ErrorAction Stop
+Import-Module (Join-Path $script:KeeperRoot '_modules/ps/psrunspaces/psrunspaces.psd1') -DisableNameChecking -ErrorAction Stop
 . (Join-Path $script:KeeperRoot 'Private/Get-WindowsErrorCode.ps1')
+
+# the module's one live diagnostic state; the pool and the scan publish into it
+$SyncHash = [hashtable]::Synchronized(@{
+        LogQueue = [System.Collections.Concurrent.ConcurrentQueue[object]]::new()
+    })
 
 if ($PSVersionTable.PSVersion.Major -lt 6) {
     Set-Variable -Name 'IsWindows' -Value $true -Scope Script
@@ -46,4 +52,9 @@ foreach ($file in @($Private + $Public)) {
     }
 }
 
-Export-ModuleMember -Function Get-Groundskeeper, Invoke-Groundskeeper
+$workerRegistration = Register-KeeperProcessWorker
+if (-not $workerRegistration.Success) {
+    Write-Log "Process worker registration failed ($($workerRegistration.Reason)); the process scan reports its failure instead of reading /proc" -Severity Error
+}
+
+Export-ModuleMember -Function Get-Groundskeeper, Invoke-Groundskeeper -Variable SyncHash

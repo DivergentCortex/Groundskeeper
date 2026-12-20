@@ -18,13 +18,21 @@ A Clutter rule names a folder, a name pattern, a kind (File or Directory) and a 
 
 ## Assessment records
 
-Health records carry one plugin, cache metric, storage rule, or clutter measurement. All sections share one property set: provider, marketplace and plugin identify an installation, rule, path and mount identify storage and cache rules, and numbers stay numeric with unresolved values null. Each record is typed for its section (`Groundskeeper.PluginHealthRow`, `CacheHealthRow`, `StorageHealthRow`, `ClutterHealthRow`) above the shared `Groundskeeper.HealthReportRow`, so each section has its own table view and sizes print in GiB while `Value` keeps the raw bytes. Views never modify pipeline objects.
+Health records carry one plugin, one cached version, one storage rule, or one clutter measurement. All sections share one property set: provider, marketplace and plugin identify an installation or a cached version, rule, path and mount identify storage and cache rules, `SizeBytes` holds the size of a cached version or the stale bytes of a clutter rule, and numbers stay numeric with unresolved values null. A cache record is one cached version with a status (`Current`, `Protected` or `Removal candidate`) and a reason that names who protects it, built by `Get-KeeperCacheVersionStatus` from the retention plan and the process holders; one `Cache summary` row per rule totals the versions and the bytes the candidates free.
+
+Each record lists `Groundskeeper.HealthReportRow` first and its section type after it (`PluginHealthRow`, `CacheHealthRow`, `StorageHealthRow`, `ClutterHealthRow`). PowerShell builds a table only for the first record type in an output stream, so one shared type with one view grouped by `Section` is what prints every section as a titled table; the view shows sizes in MiB and GiB while the records keep raw bytes. `Get-KeeperHealthReport` emits the rows of a section together so each group header prints once. Views never modify pipeline objects.
 
 Maintenance reports a summary record with the operation mode, outcome counters and exit code. The scheduled entry point uses the same public command, and selects plugin and cache application independently.
 
 ## Version mismatch between providers
 
 Claude and Codex register the same marketplace folder, so a mismatch comes from the plugin manifest each reads, not from different marketplaces. Claude reads `.claude-plugin/plugin.json`; Codex prefers the root `plugin.json`. When a plugin bumps one and not the other, the two providers report different available versions until the marketplace source is corrected.
+
+## Process scan and the shared pool
+
+Cache retention proves a version unused by reading every `/proc/<pid>` folder (working directory, executable, descriptors, mapped files, command line and environment). That per-process work runs on the shared `psrunspaces` pool: `Register-KeeperProcessWorker` registers the reader functions at module load, and `Get-KeeperActiveProcessPath` passes the process folders to `Invoke-RunspacePool` with the module's own `$SyncHash`. Workers never call `Write-Log`; they return one record per process (program name, seat agent id from `SYNAPSE_AGENT_ID`, held paths, unreadable reads, seat start time) and the main thread logs. The main thread reads `InvokeRunspacePool_Errors` and the processed count, and an incomplete scan fails closed with the reason `ProcessScanIncomplete`, which keeps every version. The pool shows `Write-Progress` with a percentage and an estimated time left. Windows and macOS keep the serial `Get-Process` reduced check.
+
+`$SyncHash` is exported as a module variable, so `$SyncHash['InvokeRunspacePool_Results']`, `_Errors`, `_Input`, `_Steps`, `_Progress` and `_WorkerStatus` stay readable from the console after a scan, and the pool closes when the module is removed.
 
 ## Logging
 
