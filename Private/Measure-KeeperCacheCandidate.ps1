@@ -1,7 +1,7 @@
 function Measure-KeeperCacheCandidate {
     <#
     .SYNOPSIS
-        Sizes one cache version folder and finds its newest file, logging at Verbose only.
+        Sizes one cache version folder and finds its newest file, without logging.
     .NOTES
         =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
         -  Author:        Curtis Leggett                                  -
@@ -16,7 +16,9 @@ function Measure-KeeperCacheCandidate {
         them with Measure-KeeperFileSet, the same single-pass statistics Measure-KeeperDirectory
         uses. The public command is not called here because it logs an Info start and end pair
         per call, and a run sizes many folders. A path that cannot be listed returns Success
-        false and the folder is treated as unmeasured, never as small.
+        false and the folder is treated as unmeasured, never as small. The function never calls
+        Write-Log because it also runs inside the shared runspace pool; the caller reports the
+        result.
     .PARAMETER Path
         The version folder to measure.
     .EXAMPLE
@@ -36,7 +38,7 @@ function Measure-KeeperCacheCandidate {
     )
 
     $outcome = {
-        param($success, $size, $files, $newest, $reason, $exception, $code)
+        param($success, $size, $files, $newest, $reason, $exception, $code, $detail = $null)
         [pscustomobject]@{
             Success        = $success
             SizeBytes      = $size
@@ -44,7 +46,7 @@ function Measure-KeeperCacheCandidate {
             NewestFileDate = $newest
             Reason         = $reason
             ExceptionType  = if ($exception) { $exception.Exception.GetType().Name } else { $null }
-            Message        = if ($exception) { $exception.Exception.Message } else { $reason }
+            Message        = if ($exception) { $exception.Exception.Message } elseif ($detail) { $detail } else { $reason }
             ExitCode       = $code
         }
     }
@@ -52,7 +54,6 @@ function Measure-KeeperCacheCandidate {
     $files = @()
     $skipped = 0
     try {
-        Write-Log "Attempting CacheCandidateMeasure on '$Path'" -Severity Verbose
         if ($PSVersionTable.PSVersion.Major -ge 6) {
             $scanErrors = $null
             $files = @(Get-ChildItem -LiteralPath $Path -Recurse -File -Force -ErrorAction SilentlyContinue -ErrorVariable scanErrors)
@@ -66,17 +67,14 @@ function Measure-KeeperCacheCandidate {
         }
     }
     catch {
-        Write-Log "CacheCandidateMeasure failed on '$Path': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
         return (& $outcome $false $null $null $null 'MeasureFailed' $_ (Get-WindowsErrorCode -Exception $_))
     }
     if ($skipped -gt 0) {
-        Write-Log "CacheCandidateMeasure on '$Path' could not read $skipped path(s), treating the folder as unmeasured" -Severity Warning
-        return (& $outcome $false $null $null $null 'UnreadablePaths' $null (Get-WindowsErrorCode -HResult 0x8007000D))
+        return (& $outcome $false $null $null $null 'UnreadablePaths' $null (Get-WindowsErrorCode -HResult 0x8007000D) "$skipped path(s) could not be read, so the folder is treated as unmeasured")
     }
 
     $reference = Get-Date
     $stats = Measure-KeeperFileSet -Files $files -TodayStart $reference.Date -RecentCutoff $reference
     $newest = if ($stats.Newest) { $stats.Newest.LastWriteTime } else { $null }
-    Write-Log "CacheCandidateMeasure succeeded on '$Path': $($stats.TotalBytes) bytes in $($stats.FileCount) file(s)" -Severity Verbose
     return (& $outcome $true $stats.TotalBytes $stats.FileCount $newest $null $null 0)
 }

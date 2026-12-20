@@ -1,5 +1,12 @@
 # Changelog
 
+## [2026.12.20.025] - Per-version cache sizing runs on the shared pool and the process scan checks chunk completion
+Per-version cache sizing runs on the shared pool and the process scan checks chunk completion
+- Invoke-KeeperCacheRetention sizes every version folder through Invoke-RunspacePool (worker Measure-KeeperCacheWorker, activity Measuring cache versions), reads the sizes back by path, and keeps a folder as Unmeasured when the pool returned no size for it.
+- Register-KeeperPoolWorker replaces Register-KeeperProcessWorker and registers the process scan worker and the sizing worker together; a registration record with Status Refused or Failed counts as a failure. Measure-KeeperCacheCandidate no longer calls Write-Log, because it now also runs inside the pool.
+- Get-KeeperActiveProcessPath treats the scan as incomplete (ProcessScanIncomplete, every folder in use) unless every InvokeRunspacePool_WorkerStatus value is Complete, no worker error was recorded and one reference came back per process folder.
+- Tests/Get-KeeperActiveProcessPath.Tests.ps1 covers the complete scan and the four incomplete cases; the Groundskeeper suite passes 100 of 100.
+
 ## [2026.12.20.024] - The process scan runs on the shared runspace pool and each health section prints as one titled table
 The process scan runs on the shared runspace pool and each health section prints as one titled table
 

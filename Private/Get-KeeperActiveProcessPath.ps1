@@ -97,8 +97,10 @@ function Get-KeeperActiveProcessPath {
         $references = @(Invoke-RunspacePool -InputObject $processFolders -WorkerName 'Read-KeeperProcessWorker' -Argument $workerArgument `
                 -ProgressActivity 'Scanning /proc for plugin cache holders' -SyncHash $script:SyncHash)
         $workerFailures = @($script:SyncHash['InvokeRunspacePool_Errors'])
-        if ($workerFailures.Count -gt 0 -or $references.Count -ne $processFolders.Count) {
-            $reason = "$($workerFailures.Count) worker failure(s), $($references.Count) of $($processFolders.Count) process reads returned"
+        $chunkStatus = @($script:SyncHash['InvokeRunspacePool_WorkerStatus'].Values)
+        $chunksNotComplete = @($chunkStatus | Where-Object { $_ -ne 'Complete' }).Count
+        if ($workerFailures.Count -gt 0 -or $chunksNotComplete -gt 0 -or $chunkStatus.Count -eq 0 -or $references.Count -ne $processFolders.Count) {
+            $reason = "$($workerFailures.Count) worker failure(s), $chunksNotComplete of $($chunkStatus.Count) chunk(s) not Complete, $($references.Count) of $($processFolders.Count) process reads returned"
             Write-Log "ProcessScan incomplete, so every folder counts as in use: $reason" -Severity Warning
             return (& $outcome $false @() @() 0 0 $false 'ProcessScanIncomplete' $null (Get-WindowsErrorCode -HResult 0x8007001F))
         }

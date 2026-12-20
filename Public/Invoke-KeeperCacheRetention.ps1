@@ -287,11 +287,23 @@ function Invoke-KeeperCacheRetention {
 
         $toMeasure = @($folders | Where-Object { -not $_.IsSymlink })
         $measureClock = [System.Diagnostics.Stopwatch]::StartNew()
-        $measured = 0
+        $sizes = @{}
+        if ($toMeasure.Count -gt 0) {
+            Write-Log "Attempting CacheVersionMeasure on $($toMeasure.Count) version folder(s)" -Severity Info
+            $sized = @(Invoke-RunspacePool -InputObject @($toMeasure | ForEach-Object { $_.Path }) -WorkerName 'Measure-KeeperCacheWorker' `
+                    -ProgressActivity 'Measuring cache versions' -SyncHash $script:SyncHash)
+            foreach ($result in $sized) { $sizes[$result.Path] = $result }
+            $workerFailures = @($script:SyncHash['InvokeRunspacePool_Errors']).Count
+            $notComplete = @($script:SyncHash['InvokeRunspacePool_WorkerStatus'].Values | Where-Object { $_ -ne 'Complete' }).Count
+            if ($workerFailures -gt 0 -or $notComplete -gt 0 -or $sized.Count -ne $toMeasure.Count) {
+                Write-Log "CacheVersionMeasure incomplete, so unmeasured versions are kept: $workerFailures worker failure(s), $notComplete chunk(s) not complete, $($sized.Count) of $($toMeasure.Count) sizes returned" -Severity Warning
+            }
+        }
         foreach ($row in $toMeasure) {
-            $size = Measure-KeeperCacheCandidate -Path $row.Path
-            $measured++
-            & $progress 'Invoke-KeeperCacheRetention measuring versions' $measured $toMeasure.Count $measureClock
+            $size = $sizes[$row.Path]
+            if ($null -eq $size) {
+                $size = [pscustomobject]@{ Success = $false; Reason = 'MeasureIncomplete'; Message = 'the pool returned no size for this folder'; ExceptionType = $null; ExitCode = (Get-WindowsErrorCode -HResult 0x8007001F) }
+            }
             if (-not $size.Success) {
                 if ($row.Decision -eq 'Remove') {
                     $row.Decision = 'Keep'
@@ -303,6 +315,7 @@ function Invoke-KeeperCacheRetention {
                 }
                 continue
             }
+            Write-Log "CacheVersionMeasure sized '$($row.Path)': $($size.SizeBytes) bytes in $($size.FileCount) file(s)" -Severity Verbose
             $row.SizeBytes = $size.SizeBytes
             $row.Size = Format-KeeperSize -DataValue $size.SizeBytes
             $row.FileCount = $size.FileCount
@@ -314,10 +327,9 @@ function Invoke-KeeperCacheRetention {
             }
         }
         if ($toMeasure.Count -gt 0) {
-            Write-Progress -Activity 'Invoke-KeeperCacheRetention measuring versions' -Completed
             $sizedBytes = [long]0
             foreach ($row in @($toMeasure | Where-Object { $null -ne $_.SizeBytes })) { $sizedBytes += [long]$row.SizeBytes }
-            Write-Log "CacheVersionMeasure sized $($measured) version folder(s), $(Format-KeeperSize -DataValue $sizedBytes) in total, in $([int]$measureClock.Elapsed.TotalSeconds) second(s)" -Severity Info
+            Write-Log "CacheVersionMeasure sized $(@($toMeasure | Where-Object { $null -ne $_.SizeBytes }).Count) of $($toMeasure.Count) version folder(s), $(Format-KeeperSize -DataValue $sizedBytes) in total, in $([int]$measureClock.Elapsed.TotalSeconds) second(s)" -Severity Info
         }
 
         foreach ($group in @($folders | Group-Object -Property Rule, Marketplace, Plugin)) {

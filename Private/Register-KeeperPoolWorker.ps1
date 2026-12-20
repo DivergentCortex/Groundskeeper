@@ -1,8 +1,8 @@
 
-function Register-KeeperProcessWorker {
+function Register-KeeperPoolWorker {
     <#
     .SYNOPSIS
-        Registers the /proc reading functions with the shared runspace pool.
+        Registers the functions that run inside the shared runspace pool: the /proc reader and the cache folder sizer.
     .NOTES
         =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
         -  Author:        Curtis Leggett                                  -
@@ -13,15 +13,17 @@ function Register-KeeperProcessWorker {
         -  it is not water they seek, but the truth beneath the trees     -
         =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
     .DESCRIPTION
-        The pool runs in separate runspaces that see only registered functions, so the process
-        reader, the start time reader and the error code mapper are registered by their own
-        definitions, plus one worker that reads a single /proc folder. None of them call
-        Write-Log; they return what they found and Get-KeeperActiveProcessPath reports it.
+        The pool runs in separate runspaces that see only registered functions. Two workers are
+        registered with the functions they call: Read-KeeperProcessWorker reads one /proc folder
+        through Get-KeeperProcessReference and Get-KeeperProcessStartTime, and
+        Measure-KeeperCacheWorker sizes one cache version folder through
+        Measure-KeeperCacheCandidate and Measure-KeeperFileSet. Get-WindowsErrorCode is shared.
+        None of them call Write-Log; they return what they found and the caller reports it.
         Registration is idempotent: an unchanged definition leaves the open pool as it is.
     .EXAMPLE
-        Register-KeeperProcessWorker
+        Register-KeeperPoolWorker
 
-        Returns the registration record of each function.
+        Returns Success, the registration status of each function and a Reason on failure.
     .OUTPUTS
         PSCustomObject with Success, Registered and Reason.
     #>
@@ -36,11 +38,19 @@ function Register-KeeperProcessWorker {
         $reference = Get-KeeperProcessReference @parameters
         $reference | Add-Member -NotePropertyName ProcessId -NotePropertyValue ([System.IO.Path]::GetFileName($Item)) -PassThru
     }
+    $sizeOne = {
+        param($Item, $SyncHash)
+        $size = Measure-KeeperCacheCandidate -Path $Item
+        $size | Add-Member -NotePropertyName Path -NotePropertyValue $Item -PassThru
+    }
     $functions = [ordered]@{
-        'Get-WindowsErrorCode'       = ${function:Get-WindowsErrorCode}
-        'Get-KeeperProcessStartTime' = ${function:Get-KeeperProcessStartTime}
-        'Get-KeeperProcessReference' = ${function:Get-KeeperProcessReference}
-        'Read-KeeperProcessWorker'   = $readOne
+        'Get-WindowsErrorCode'         = ${function:Get-WindowsErrorCode}
+        'Get-KeeperProcessStartTime'   = ${function:Get-KeeperProcessStartTime}
+        'Get-KeeperProcessReference'   = ${function:Get-KeeperProcessReference}
+        'Read-KeeperProcessWorker'     = $readOne
+        'Measure-KeeperFileSet'        = ${function:Measure-KeeperFileSet}
+        'Measure-KeeperCacheCandidate' = ${function:Measure-KeeperCacheCandidate}
+        'Measure-KeeperCacheWorker'    = $sizeOne
     }
 
     $registered = [System.Collections.Generic.List[string]]::new()
@@ -55,8 +65,9 @@ function Register-KeeperProcessWorker {
             $failed = $name
             break
         }
-        if ($null -eq $record) {
-            Write-Log "RunspaceFunctionRegister for '$name' returned no record, so the pool does not carry it" -Severity Error
+        if ($null -eq $record -or $record.Status -in 'Refused', 'Failed') {
+            $status = if ($null -eq $record) { 'no record' } else { $record.Status }
+            Write-Log "RunspaceFunctionRegister for '$name' did not register ($status), so the pool does not carry it" -Severity Error
             $failed = $name
             break
         }
