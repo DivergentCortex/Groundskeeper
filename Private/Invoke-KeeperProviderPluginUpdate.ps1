@@ -4,6 +4,10 @@ function Invoke-KeeperProviderPluginUpdate {
     param(
         [Parameter(Mandatory=$true)]
         [pscustomobject]$Plugin,
+
+        [AllowEmptyString()]
+        [string]$ProviderHome,
+
         [switch]$Refresh,
         [switch]$Preview
     )
@@ -15,9 +19,15 @@ function Invoke-KeeperProviderPluginUpdate {
         return [pscustomobject]@{ Success=$false; Plugin=$Plugin.Id; Marketplace=$Plugin.Marketplace; PreviousVersion=$Plugin.InstalledVersion; InstalledVersion=$null; Refreshed=$false; Updated=$false; Reason='ProviderExecutableMissing'; ExitCode=2 }
     }
 
-    $oldConfig = $env:CLAUDE_CONFIG_DIR
-    if ($Plugin.Provider -eq 'Raven') { $env:CLAUDE_CONFIG_DIR = Join-Path $HOME '.claude/ravens' }
-    elseif ($Plugin.Provider -eq 'Claude') { Remove-Item Env:CLAUDE_CONFIG_DIR -ErrorAction SilentlyContinue }
+    $oldClaudeHome = $env:CLAUDE_CONFIG_DIR
+    $oldCodexHome = $env:CODEX_HOME
+    if (-not $ProviderHome) {
+        $folder = switch ($Plugin.Provider) { 'Codex' { '.codex' } 'Raven' { '.claude/ravens' } default { '.claude' } }
+        $ProviderHome = Join-Path $HOME $folder
+    }
+    if ($Plugin.Provider -eq 'Codex') { $env:CODEX_HOME = $ProviderHome }
+    elseif ($Plugin.Provider -eq 'Claude' -and $ProviderHome -eq (Join-Path $HOME '.claude')) { $env:CLAUDE_CONFIG_DIR = $null }
+    else { $env:CLAUDE_CONFIG_DIR = $ProviderHome }
 
     try {
         $refreshed = $false
@@ -69,20 +79,23 @@ function Invoke-KeeperProviderPluginUpdate {
             return [pscustomobject]@{ Success=$false; Plugin=$Plugin.Id; Marketplace=$Plugin.Marketplace; PreviousVersion=$Plugin.InstalledVersion; InstalledVersion=$null; Refreshed=$refreshed; Updated=$false; Reason='PluginUpdateFailed'; ExitCode=$updateExit }
         }
 
-        $verify = Get-KeeperProviderPluginStatus -Provider $Plugin.Provider -IncludeMarketplace @($Plugin.Marketplace) -ExcludeMarketplace @()
-        $current = @($verify.Plugins | Where-Object { $_.Id -eq $Plugin.Id } | Select-Object -First 1)
-        $installedVersion = if ($current.Count -gt 0) { $current[0].InstalledVersion } else { $null }
-        $verified = $current.Count -gt 0 -and $installedVersion -eq $Plugin.LatestVersion
+        $verify = Get-KeeperProviderPluginStatus -Provider $Plugin.Provider -ProviderHome $ProviderHome -IncludeMarketplace @($Plugin.Marketplace) -ExcludeMarketplace @()
+        $current = @($verify.Plugins | Where-Object {
+            $_.Id -eq $Plugin.Id -and $_.Marketplace -eq $Plugin.Marketplace -and $_.Scope -eq $Plugin.Scope
+        })
+        $installedVersion = if ($current.Count -eq 1) { $current[0].InstalledVersion } else { $null }
+        $verified = $verify.Success -and $current.Count -eq 1 -and
+            -not [string]::IsNullOrWhiteSpace($Plugin.LatestVersion) -and $installedVersion -eq $Plugin.LatestVersion
         if ($verified) {
             Write-Log "PluginUpdate succeeded and verified '$($Plugin.Id)' at version '$installedVersion' for provider '$($Plugin.Provider)'" -Severity Success
         }
         else {
             Write-Log "PluginUpdate verification failed on '$($Plugin.Id)' for provider '$($Plugin.Provider)': previous=$($Plugin.InstalledVersion), expected=$($Plugin.LatestVersion), observed=$installedVersion" -Severity Warning
         }
-        return [pscustomobject]@{ Success=$verified; Plugin=$Plugin.Id; Marketplace=$Plugin.Marketplace; PreviousVersion=$Plugin.InstalledVersion; InstalledVersion=$installedVersion; Refreshed=$refreshed; Updated=$true; Reason=if($verified){'Verified'}else{'VerificationFailed'}; ExitCode=if($verified){0}else{13} }
+        return [pscustomobject]@{ Success=$verified; Plugin=$Plugin.Id; Marketplace=$Plugin.Marketplace; PreviousVersion=$Plugin.InstalledVersion; InstalledVersion=$installedVersion; Refreshed=$refreshed; Updated=$verified; Reason=if($verified){'Verified'}else{'VerificationFailed'}; ExitCode=if($verified){0}else{13} }
     }
     finally {
-        if ($null -eq $oldConfig) { Remove-Item Env:CLAUDE_CONFIG_DIR -ErrorAction SilentlyContinue }
-        else { $env:CLAUDE_CONFIG_DIR = $oldConfig }
+        if ($Plugin.Provider -eq 'Codex') { $env:CODEX_HOME = $oldCodexHome }
+        else { $env:CLAUDE_CONFIG_DIR = $oldClaudeHome }
     }
 }

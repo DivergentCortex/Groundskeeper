@@ -5,166 +5,170 @@ function Get-KeeperProviderPluginStatus {
         [ValidateSet('Claude', 'Raven', 'Codex')]
         [string]$Provider,
 
+        [AllowEmptyString()]
+        [string]$ProviderHome,
+
         [string[]]$IncludeMarketplace = @(),
         [string[]]$ExcludeMarketplace = @(),
-        [switch]$Available
+
+        [hashtable]$Catalogs = @{}
     )
 
-    $providerCommand = if ($Provider -eq 'Codex') { 'codex' } else { 'claude' }
-    $resolve = Get-Command $providerCommand -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-    if (-not $resolve) {
-        Write-Log "PluginInventory found no '$providerCommand' executable for provider '$Provider'" -Severity Warning
-        return [pscustomobject]@{ Success = $false; Provider = $Provider; Plugins = @(); Marketplaces = @(); Reason = 'ProviderExecutableMissing'; ExitCode = 2 }
+    $isCodex = $Provider -eq 'Codex'
+    if (-not $ProviderHome) {
+        $folder = switch ($Provider) { 'Codex' { '.codex' } 'Raven' { '.claude/ravens' } default { '.claude' } }
+        $ProviderHome = Join-Path $HOME $folder
+    }
+    $result = [pscustomobject]@{ Success = $false; Provider = $Provider; Plugins = @(); Marketplaces = @(); Reason = 'ProviderExecutableMissing'; ExitCode = 2 }
+    $priorCodexHome = $null
+    if ($isCodex) {
+        $cli = Get-Command codex -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+        if (-not $cli) {
+            Write-Log "Plugin inventory cannot find 'codex' for '$Provider'" -Severity Warning
+            return $result
+        }
+        $priorCodexHome = $env:CODEX_HOME
+        $env:CODEX_HOME = $ProviderHome
     }
 
-    $oldConfig = $env:CLAUDE_CONFIG_DIR
-    if ($Provider -eq 'Raven') { $env:CLAUDE_CONFIG_DIR = Join-Path $HOME '.claude/ravens' }
-    elseif ($Provider -eq 'Claude') { Remove-Item Env:CLAUDE_CONFIG_DIR -ErrorAction SilentlyContinue }
-
+    $payload = @{}
     try {
-        $marketplaces = [System.Collections.Generic.List[object]]::new()
-        $plugins = [System.Collections.Generic.List[object]]::new()
-
-        if ($Provider -eq 'Codex') {
-            try {
-                Write-Log "Attempting MarketplaceInventory on Codex" -Severity Verbose
-                $marketOutput = @(& $resolve.Source plugin marketplace list --json 2>&1)
-                $marketExit = $LASTEXITCODE
-                $marketText = ($marketOutput | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] } | Out-String).Trim()
-                if ($marketExit -eq 0 -and $marketText) {
-                    $marketJson = $marketText | ConvertFrom-Json -ErrorAction Stop
-                    foreach ($market in @($marketJson.marketplaces)) {
-                        $excluded = $ExcludeMarketplace -contains $market.name -or $market.name -match '(?i)(official|openai|anthropic)'
-                        $included = (@($IncludeMarketplace).Count -eq 0 -or $IncludeMarketplace -contains $market.name)
-                        if ($included -and -not $excluded) { $marketplaces.Add([pscustomobject]@{ Provider='Codex'; Name=$market.name; Root=$market.root; Source=$market.marketplaceSource }) }
+        foreach ($query in 'Marketplaces', 'Installed') {
+            $result.Reason = $query + 'InventoryUnavailable'
+            $result.ExitCode = 13
+            if ($isCodex) {
+                $nativeArgs = if ($query -eq 'Marketplaces') { @('marketplace', 'list', '--json') } else { @('list', '--json') }
+                try {
+                    Write-Log "Attempting $query inventory for '$Provider'" -Severity Verbose
+                    $lines = @(& $cli.Source plugin @nativeArgs 2>&1)
+                    $nativeExit = $LASTEXITCODE
+                    if ($nativeExit -ne 0) {
+                        Write-Log "$query inventory failed for '$Provider': exit=$nativeExit" -Severity Warning
+                        $result.ExitCode = $nativeExit
+                        return $result
                     }
+                    $json = ($lines | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] }) -join [Environment]::NewLine
+                }
+                catch {
+                    Write-Log "$query inventory failed for '$Provider': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
+                    return $result
+                }
+            }
+            else {
+                $relativePath = if ($query -eq 'Marketplaces') { 'plugins/known_marketplaces.json' } else { 'plugins/installed_plugins.json' }
+                $inventoryPath = Join-Path $ProviderHome $relativePath
+                try {
+                    Write-Log "Attempting $query inventory read on '$inventoryPath'" -Severity Verbose
+                    $json = Get-Content -LiteralPath $inventoryPath -Raw -ErrorAction Stop
+                    Write-Log "$query inventory read succeeded on '$inventoryPath'" -Severity Verbose
+                }
+                catch {
+                    Write-Log "$query inventory read failed on '$inventoryPath': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
+                    return $result
+                }
+            }
+
+            try {
+                Write-Log "Attempting $query inventory parse for '$Provider'" -Severity Verbose
+                if ([string]::IsNullOrWhiteSpace($json)) {
+                    Write-Log "$query inventory returned no JSON for '$Provider'" -Severity Warning
+                    return $result
+                }
+                $parsed = ConvertFrom-Json -InputObject $json -ErrorAction Stop
+                if ($isCodex) {
+                    $key = if ($query -eq 'Marketplaces') { 'marketplaces' } else { 'installed' }
+                    if ($null -eq $parsed -or $null -eq $parsed.PSObject.Properties[$key]) {
+                        Write-Log "$query inventory JSON for '$Provider' has no '$key' field" -Severity Warning
+                        return $result
+                    }
+                    $payload[$query] = @($parsed.$key)
+                }
+                elseif ($query -eq 'Marketplaces') {
+                    $payload[$query] = @(foreach ($registration in $parsed.PSObject.Properties) {
+                        [pscustomobject]@{ Name = $registration.Name; InstallLocation = $registration.Value.installLocation }
+                    })
                 }
                 else {
-                    Write-Log "MarketplaceInventory failed on Codex: exit=$marketExit" -Severity Warning
-                }
-            }
-            catch {
-                Write-Log "MarketplaceInventory failed on Codex: $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
-            }
-
-            try {
-                Write-Log "Attempting PluginInventory on Codex" -Severity Verbose
-                $args = @('plugin', 'list', '--json')
-                if ($Available) { $args += '--available' }
-                $pluginOutput = @(& $resolve.Source @args 2>&1)
-                $pluginExit = $LASTEXITCODE
-                $pluginText = ($pluginOutput | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] } | Out-String).Trim()
-                if ($pluginExit -eq 0 -and $pluginText) {
-                    $pluginJson = $pluginText | ConvertFrom-Json -ErrorAction Stop
-                    foreach ($plugin in @($pluginJson.installed)) {
-                        $excluded = $ExcludeMarketplace -contains $plugin.marketplaceName -or $plugin.marketplaceName -match '(?i)(official|openai|anthropic)'
-                        $included = (@($IncludeMarketplace).Count -eq 0 -or $IncludeMarketplace -contains $plugin.marketplaceName)
-                            $providerManaged=$plugin.marketplaceName -match '(?i)(openai|bundled|curated|primary)'
-                            $custom=$included -and -not $excluded
-                            if ($custom -or $providerManaged) {
-                                $lifecycle=if ($providerManaged){'Provider-managed'}else{'Custom marketplace'}
-                                $latest=$null
-                                $latestVerified=$false
-                            $plugins.Add([pscustomobject]@{
-                                Provider=$Provider; Marketplace=$plugin.marketplaceName; Plugin=$plugin.name; Id=$plugin.pluginId
-                                Installed=[bool]$plugin.installed; Enabled=[bool]$plugin.enabled; Scope=$null
-                                    InstalledVersion=[string]$plugin.version; LatestVersion=$latest
-                                    LatestVersionVerified=$latestVerified
-                                InstallPath=if ($plugin.source.path) {[string]$plugin.source.path} else {$null}
-                                    UpdateAvailable=$false
-                                    Lifecycle=$lifecycle
-                                    Managed=$custom
-                                    VersionReason='Independent latest marketplace version unavailable'
-                            })
-                        }
+                    if ($null -eq $parsed -or $null -eq $parsed.PSObject.Properties['plugins']) {
+                        Write-Log "Installed inventory JSON for '$Provider' has no 'plugins' field" -Severity Warning
+                        return $result
                     }
-                }
-                else {
-                    Write-Log "PluginInventory failed on Codex: exit=$pluginExit" -Severity Warning
-                    return [pscustomobject]@{ Success=$false; Provider=$Provider; Plugins=@(); Marketplaces=$marketplaces.ToArray(); Reason='PluginInventoryFailed'; ExitCode=if ($pluginExit -ne 0){[int]$pluginExit}else{13} }
-                }
-            }
-            catch {
-                Write-Log "PluginInventory failed on Codex: $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
-                return [pscustomobject]@{ Success=$false; Provider=$Provider; Plugins=@(); Marketplaces=$marketplaces.ToArray(); Reason='PluginInventoryUnreadable'; ExitCode=13 }
-            }
-        }
-        else {
-            try {
-                Write-Log "Attempting MarketplaceInventory on provider '$Provider'" -Severity Verbose
-                $marketOutput = @(& $resolve.Source plugin marketplace list --json 2>&1)
-                $marketExit = $LASTEXITCODE
-                $marketText = ($marketOutput | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] } | Out-String).Trim()
-                if ($marketExit -eq 0 -and $marketText) {
-                    $marketJson = $marketText | ConvertFrom-Json -ErrorAction Stop
-                    foreach ($market in @($marketJson)) {
-                        $excluded = $ExcludeMarketplace -contains $market.name -or $market.name -match '(?i)(official|openai|anthropic)'
-                        $included = (@($IncludeMarketplace).Count -eq 0 -or $IncludeMarketplace -contains $market.name)
-                        if ($included -and -not $excluded) { $marketplaces.Add([pscustomobject]@{ Provider=$Provider; Name=$market.name; Root=$market.installLocation; Source=$market.source }) }
-                    }
-                }
-            }
-            catch {
-                Write-Log "MarketplaceInventory failed on provider '$Provider': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
-            }
-
-            try {
-                Write-Log "Attempting PluginInventory on provider '$Provider'" -Severity Verbose
-                $args = @('plugin', 'list', '--json')
-                if ($Available) { $args += @('--available') }
-                $pluginOutput = @(& $resolve.Source @args 2>&1)
-                $pluginExit = $LASTEXITCODE
-                $pluginText = ($pluginOutput | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] } | Out-String).Trim()
-                if ($pluginExit -eq 0 -and $pluginText) {
-                    $pluginJson = $pluginText | ConvertFrom-Json -ErrorAction Stop
-                    foreach ($plugin in @($pluginJson)) {
-                        if ($plugin.id -match '^(.+)@([^@]+)$') {
-                            $name = $Matches[1]; $marketplace = $Matches[2]
-                            $excluded = $ExcludeMarketplace -contains $marketplace -or $marketplace -match '(?i)(official|openai|anthropic)'
-                            $included = (@($IncludeMarketplace).Count -eq 0 -or $IncludeMarketplace -contains $marketplace)
-                            $providerManaged=$plugin.scope -eq 'synced' -or $marketplace -eq 'builtin'
-                            $custom=$included -and -not $excluded -and -not $providerManaged
-                            if ($custom -or $providerManaged) {
-                                $latest=$null
-                                $latestVerified=$false
-                                if ($custom -and $plugin.folderVersion) {
-                                    $latest=[string]$plugin.folderVersion
-                                    $latestVerified=$true
-                                }
-                                $legacy=$custom -and $name -ieq 'fleet-tools' -and -not $latestVerified
-                                $lifecycle=if ($plugin.scope -eq 'synced'){'Synced provider component'}elseif($marketplace -eq 'builtin'){'Provider-managed Claude component'}elseif($legacy){'Legacy custom marketplace plugin'}elseif($custom){'Custom marketplace'}else{'Provider-managed'}
-                                $versionReason=if ($providerManaged){'Provider-managed; follows provider application lifecycle'}elseif($legacy){'No longer present in the registered DivergentCortex marketplace manifest'}elseif(-not $latestVerified){'Latest marketplace version unavailable'}else{if($latest -eq [string]$plugin.version){'Marketplace and installation versions match'}else{'Marketplace version differs from installation'}}
-                                $plugins.Add([pscustomobject]@{
-                                    Provider=$Provider; Marketplace=$marketplace; Plugin=$name; Id=$plugin.id
-                                    Installed=$true; Enabled=[bool]$plugin.enabled; Scope=$plugin.scope
-                                    InstalledVersion=[string]$plugin.version; LatestVersion=$latest
-                                    LatestVersionVerified=$latestVerified
-                                    InstallPath=[string]$plugin.installPath
-                                    UpdateAvailable=($latestVerified -and [string]$plugin.version -ne $latest)
-                                    Lifecycle=$lifecycle
-                                    Managed=$custom
-                                    VersionReason=$versionReason
-                                })
+                    $payload[$query] = @(foreach ($registration in $parsed.plugins.PSObject.Properties) {
+                        foreach ($installation in $registration.Value) {
+                            [pscustomobject]@{
+                                Id = $registration.Name; Scope = $installation.scope; Version = $installation.version
+                                InstallPath = $installation.installPath; Enabled = $null
                             }
                         }
-                    }
+                    })
                 }
-                else {
-                    Write-Log "PluginInventory failed on provider '$Provider': exit=$pluginExit" -Severity Warning
-                    return [pscustomobject]@{ Success=$false; Provider=$Provider; Plugins=@(); Marketplaces=$marketplaces.ToArray(); Reason='PluginInventoryFailed'; ExitCode=if ($pluginExit -ne 0){[int]$pluginExit}else{13} }
-                }
+                Write-Log "$query inventory parsed for '$Provider'" -Severity Verbose
             }
             catch {
-                Write-Log "PluginInventory failed on provider '$Provider': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
-                return [pscustomobject]@{ Success=$false; Provider=$Provider; Plugins=@(); Marketplaces=$marketplaces.ToArray(); Reason='PluginInventoryUnreadable'; ExitCode=13 }
+                Write-Log "$query inventory parse failed for '$Provider': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
+                return $result
             }
         }
-
-        Write-Log "PluginInventory succeeded for provider '$Provider': $($marketplaces.Count) marketplace(s), $($plugins.Count) installed plugin(s)" -Severity Success
-        return [pscustomobject]@{ Success=$true; Provider=$Provider; Plugins=$plugins.ToArray(); Marketplaces=$marketplaces.ToArray(); Reason=$null; ExitCode=0 }
     }
     finally {
-        if ($null -eq $oldConfig) { Remove-Item Env:CLAUDE_CONFIG_DIR -ErrorAction SilentlyContinue }
-        else { $env:CLAUDE_CONFIG_DIR = $oldConfig }
+        if ($isCodex) { $env:CODEX_HOME = $priorCodexHome }
     }
+
+    $marketRows = @($payload.Marketplaces | ForEach-Object { $_ })
+    Write-Log "Marketplace inventory for '$Provider': $($marketRows.name -join ', '); includes=$($IncludeMarketplace -join ', ')" -Severity Verbose
+    $registered = @{}
+    foreach ($market in $marketRows) {
+        if (-not $market.name -or $ExcludeMarketplace -contains $market.name -or
+            ($IncludeMarketplace.Count -gt 0 -and $IncludeMarketplace -notcontains $market.name)) { continue }
+        $root = if ($Provider -eq 'Codex') { $market.root } else { $market.installLocation }
+        $registered[$market.name] = [pscustomobject]@{ Provider = $Provider; Name = $market.name; Root = $root }
+    }
+
+    $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $plugins = [System.Collections.Generic.List[object]]::new()
+    foreach ($plugin in $payload.Installed) {
+        if ($Provider -eq 'Codex') {
+            if (-not $plugin.installed) { continue }
+            $marketName = [string]$plugin.marketplaceName
+            $name = [string]$plugin.name
+            $id = [string]$plugin.pluginId
+            $scope = $null
+            $installPath = [string]$plugin.source.path
+        }
+        else {
+            if ($plugin.scope -in 'synced', 'builtin' -or $plugin.id -notmatch '^(.+)@([^@]+)$') { continue }
+            $name = $Matches[1]
+            $marketName = $Matches[2]
+            $id = [string]$plugin.id
+            $scope = $plugin.scope
+            $installPath = [string]$plugin.installPath
+        }
+        if (-not $name -or -not $id -or -not $marketName -or -not $registered.ContainsKey($marketName)) { continue }
+        if (-not $seen.Add("$id|$scope|$installPath")) { continue }
+
+        $available = Get-KeeperRegisteredPluginVersion -Marketplace $registered[$marketName] -Plugin $name -Provider $Provider -Catalogs $Catalogs
+        $installedVersion = [string]$plugin.version
+        $installedNumber = $null
+        $availableNumber = $null
+        $comparable = [version]::TryParse($installedVersion, [ref]$installedNumber) -and
+            [version]::TryParse([string]$available.Version, [ref]$availableNumber)
+        $plugins.Add([pscustomobject]@{
+            Provider = $Provider; Marketplace = $marketName; Plugin = $name; Id = $id
+            Installed = $true; Enabled = [bool]$plugin.enabled; Scope = $scope
+            InstalledVersion = $installedVersion; LatestVersion = $available.Version
+            LatestVersionVerified = [bool]$available.Version; InstallPath = $installPath
+            UpdateAvailable = $comparable -and $availableNumber -gt $installedNumber
+            Lifecycle = if ($available.Listed -eq $false) { 'Legacy custom marketplace plugin' } else { 'Custom marketplace' }
+            Managed = $available.Listed -ne $false
+            VersionReason = $available.Reason
+        })
+    }
+
+    $result.Success = $true
+    $result.ExitCode = 0
+    $result.Reason = $null
+    $result.Plugins = $plugins.ToArray()
+    $result.Marketplaces = @($registered.Values)
+    Write-Log "PluginInventory for '$Provider': $($registered.Count) registered custom marketplace(s), $($plugins.Count) custom installation(s)" -Severity Verbose
+    return $result
 }

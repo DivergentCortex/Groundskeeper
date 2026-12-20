@@ -28,22 +28,46 @@ function Get-KeeperLifecycleConfig {
             RefreshIntervalMinutes=if ($data.Marketplace.RefreshIntervalMinutes){[int]$data.Marketplace.RefreshIntervalMinutes}else{60}
         }
         $providers=[System.Collections.Generic.Dictionary[string,object]]::new([System.StringComparer]::OrdinalIgnoreCase)
-        foreach ($property in $data.Providers.PSObject.Properties) {
-            $provider=$property.Value
-            $providers.Add($property.Name,[pscustomobject]@{
-                Name=$property.Name
+        $providerNames=[System.Collections.Generic.List[string]]::new()
+        foreach ($providerName in $data.Providers.Keys) {
+            $provider=$data.Providers[$providerName]
+            if ([bool]$provider.Enabled) { $providerNames.Add([string]$providerName) }
+            $providerHome = & $expand ([string]$provider.Home)
+            $installStore = $null
+            if ($providerHome) {
+                $storePath = Join-Path $providerHome 'plugins'
+                if (Test-Path -LiteralPath $storePath -PathType Container) {
+                    Write-Log "Attempting InstallStoreResolve on '$storePath'" -Severity Verbose
+                    $store = Get-Item -LiteralPath $storePath -ErrorAction Stop
+                    $target = @($store.Target)[0]
+                    if ($target) {
+                        if (-not [System.IO.Path]::IsPathRooted($target)) {
+                            $target = Join-Path $providerHome $target
+                        }
+                        $installStore = [System.IO.Path]::GetFullPath($target)
+                    }
+                    else {
+                        $installStore = $store.FullName
+                    }
+                    Write-Log "InstallStoreResolve succeeded on '$storePath'" -Severity Verbose
+                }
+            }
+            $providers.Add([string]$providerName,[pscustomobject]@{
+                Name=[string]$providerName
                 Enabled=[bool]$provider.Enabled
-                Home=& $expand ([string]$provider.Home)
+                Home=$providerHome
+                InstallStore=$installStore
                 CacheRoot=& $expand ([string]$provider.CacheRoot)
                 SeatProcessNames=@($provider.SeatProcessNames)
             })
         }
-        Write-Log "LifecycleConfigRead succeeded on '$ConfigPath': includes=$($marketplace.Include -join ','), providers=$($providers.Keys -join ',')" -Severity Verbose
+        Write-Log "LifecycleConfigRead succeeded on '$ConfigPath': includes=$($marketplace.Include -join ','), providers=$($providerNames -join ',')" -Severity Verbose
         return [pscustomobject]@{
             Success=$true
             Include=@($marketplace.Include)
             Exclude=@($marketplace.Exclude)
             Providers=$providers
+            ProviderNames=$providerNames.ToArray()
             RefreshIntervalMinutes=$marketplace.RefreshIntervalMinutes
             Rules=@($data.Rules)
             ExitCode=0
