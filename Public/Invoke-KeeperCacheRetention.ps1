@@ -47,6 +47,11 @@ function Invoke-KeeperCacheRetention {
         marked Remove, each behind ShouldProcess, so -WhatIf and -Confirm work. Immediately
         before deleting, the process scan is repeated and a folder a process now holds is kept.
 
+        A Clutter rule counts the entries under its Path that match its Pattern and are older
+        than MinAgeDays, and the bytes they hold, in ClutterChecks. It only reports: -Remove
+        never touches a clutter entry, and an entry that is the target of a link named in the
+        rule's KeepTargetOf is never counted stale.
+
         Only the folders marked Remove are sized, with the same file statistics Measure-KeeperDirectory
         uses. Every decision and removal is logged through
         Write-Log, and the result carries an ExitCode built from the mapped Windows error codes:
@@ -88,7 +93,8 @@ function Invoke-KeeperCacheRetention {
     .OUTPUTS
         PSCustomObject with Mode, ConfigPath, Success, ExitCode, RulesEvaluated, FolderCount,
         CandidateCount, CandidateBytes, CandidateSize, RemovedCount, FreedBytes, FreedSize,
-        SkippedCount, FailedCount, Folders, DiskChecks, DiskBreachCount, Errors, Seconds.
+        SkippedCount, FailedCount, Folders, CacheRuleNames, DiskChecks, DiskBreachCount,
+        ClutterChecks, Errors, Seconds.
     #>
     [CmdletBinding(SupportsShouldProcess = $true, ConfirmImpact = 'High')]
     [OutputType([pscustomobject])]
@@ -118,6 +124,7 @@ function Invoke-KeeperCacheRetention {
     $errors = [System.Collections.Generic.List[object]]::new()
     $folders = [System.Collections.Generic.List[object]]::new()
     $diskChecks = [System.Collections.Generic.List[object]]::new()
+    $clutterChecks = [System.Collections.Generic.List[object]]::new()
     $counts = @{ Rules = 0; Removed = 0; Skipped = 0; Failed = 0; FreedBytes = [long]0 }
 
     $note = {
@@ -199,8 +206,10 @@ function Invoke-KeeperCacheRetention {
             SkippedCount    = $counts.Skipped
             FailedCount     = $errors.Count
             Folders         = $folders.ToArray()
+            CacheRuleNames  = @($versioned | Where-Object { $_ } | ForEach-Object { $_.Name })
             DiskChecks      = $diskChecks.ToArray()
             DiskBreachCount = $breaches
+            ClutterChecks   = $clutterChecks.ToArray()
             Errors          = $errors.ToArray()
             Seconds         = [Math]::Round($clock.Elapsed.TotalSeconds, 1)
         }
@@ -356,6 +365,14 @@ function Invoke-KeeperCacheRetention {
         $diskChecks.Add($check)
         if (-not $check.Success) {
             & $note 'DiskThreshold' $rule.Path $null "$($check.Reason)" $check.ExitCode
+        }
+    }
+
+    foreach ($rule in @($rules | Where-Object { $_.Type -eq 'Clutter' })) {
+        $report = Get-KeeperClutterReport -Rule $rule
+        $clutterChecks.Add($report)
+        if (-not $report.Success) {
+            & $note 'ClutterReport' $rule.Path $report.ExceptionType "$($report.Reason): $($report.Message)" $report.ExitCode
         }
     }
 

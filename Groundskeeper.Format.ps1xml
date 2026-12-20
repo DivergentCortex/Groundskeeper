@@ -192,5 +192,123 @@
         </TableRowEntries>
       </TableControl>
     </View>
+    <View>
+      <Name>Groundskeeper.PluginHealthRow</Name>
+      <ViewSelectedBy><TypeName>Groundskeeper.PluginHealthRow</TypeName></ViewSelectedBy>
+      <GroupBy><PropertyName>Section</PropertyName></GroupBy>
+      <TableControl>
+        <AutoSize/>
+        <TableHeaders>
+          <TableColumnHeader><Label>Provider</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Marketplace</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Plugin</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Installed</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Available</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Status</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Reason</Label></TableColumnHeader>
+        </TableHeaders>
+        <TableRowEntries>
+          <TableRowEntry>
+            <Wrap/>
+            <TableColumnItems>
+              <TableColumnItem><PropertyName>Provider</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Marketplace</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Plugin</PropertyName></TableColumnItem>
+              <TableColumnItem><ScriptBlock>if ([string]::IsNullOrEmpty($_.LocalVersion)) { 'unrecorded' } else { $_.LocalVersion }</ScriptBlock></TableColumnItem>
+              <TableColumnItem><ScriptBlock>if ([string]::IsNullOrEmpty($_.AvailableVersion)) { '-' } else { $_.AvailableVersion }</ScriptBlock></TableColumnItem>
+              <TableColumnItem><PropertyName>Status</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Reason</PropertyName></TableColumnItem>
+            </TableColumnItems>
+          </TableRowEntry>
+        </TableRowEntries>
+      </TableControl>
+    </View>
+    <View>
+      <Name>Groundskeeper.CacheHealthRow</Name>
+      <ViewSelectedBy><TypeName>Groundskeeper.CacheHealthRow</TypeName></ViewSelectedBy>
+      <GroupBy><PropertyName>Section</PropertyName></GroupBy>
+      <TableControl>
+        <AutoSize/>
+        <TableHeaders>
+          <TableColumnHeader><Label>Rule</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Provider</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Metric</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Value</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Status</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Reason</Label></TableColumnHeader>
+        </TableHeaders>
+        <TableRowEntries>
+          <TableRowEntry>
+            <Wrap/>
+            <TableColumnItems>
+              <TableColumnItem><ScriptBlock>if ($_.Rule) { $_.Rule } else { $_.Path }</ScriptBlock></TableColumnItem>
+              <TableColumnItem><PropertyName>Provider</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Metric</PropertyName></TableColumnItem>
+              <TableColumnItem><ScriptBlock>if ($null -ne $_.Value) { $v = [double]$_.Value; if ($_.Unit -ne 'bytes') { '{0:N0} {1}' -f $v, $_.Unit } elseif ($v -ge 1GB) { '{0:N1} GiB' -f ($v / 1GB) } elseif ($v -ge 1MB) { '{0:N1} MiB' -f ($v / 1MB) } elseif ($v -ge 1KB) { '{0:N1} KiB' -f ($v / 1KB) } else { '{0:N0} bytes' -f $v } }</ScriptBlock></TableColumnItem>
+              <TableColumnItem><PropertyName>Status</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Reason</PropertyName></TableColumnItem>
+            </TableColumnItems>
+          </TableRowEntry>
+        </TableRowEntries>
+      </TableControl>
+    </View>
+    <View>
+      <Name>Groundskeeper.StorageHealthRow</Name>
+      <ViewSelectedBy><TypeName>Groundskeeper.StorageHealthRow</TypeName></ViewSelectedBy>
+      <GroupBy><PropertyName>Section</PropertyName></GroupBy>
+      <TableControl>
+        <AutoSize/>
+        <TableHeaders>
+          <TableColumnHeader><Label>Rule</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Path</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Free</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Minimum free</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Status</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Reason</Label></TableColumnHeader>
+        </TableHeaders>
+        <TableRowEntries>
+          <TableRowEntry>
+            <Wrap/>
+            <TableColumnItems>
+              <TableColumnItem><PropertyName>Rule</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Path</PropertyName></TableColumnItem>
+              <TableColumnItem><ScriptBlock>if ($null -ne $_.Value) { $v = [double]$_.Value; if ($v -ge 1GB) { '{0:N1} GiB' -f ($v / 1GB) } elseif ($v -ge 1MB) { '{0:N1} MiB' -f ($v / 1MB) } elseif ($v -ge 1KB) { '{0:N1} KiB' -f ($v / 1KB) } else { '{0:N0} bytes' -f $v } }</ScriptBlock></TableColumnItem>
+              <TableColumnItem><ScriptBlock>if ($null -ne $_.MinimumFreeBytes) { $v = [double]$_.MinimumFreeBytes; if ($v -ge 1GB) { '{0:N1} GiB' -f ($v / 1GB) } elseif ($v -ge 1MB) { '{0:N1} MiB' -f ($v / 1MB) } elseif ($v -ge 1KB) { '{0:N1} KiB' -f ($v / 1KB) } else { '{0:N0} bytes' -f $v } }</ScriptBlock></TableColumnItem>
+              <TableColumnItem><PropertyName>Status</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Reason</PropertyName></TableColumnItem>
+            </TableColumnItems>
+          </TableRowEntry>
+        </TableRowEntries>
+      </TableControl>
+    </View>
+    <View>
+      <Name>Groundskeeper.ClutterHealthRow</Name>
+      <ViewSelectedBy><TypeName>Groundskeeper.ClutterHealthRow</TypeName></ViewSelectedBy>
+      <GroupBy><PropertyName>Section</PropertyName></GroupBy>
+      <TableControl>
+        <AutoSize/>
+        <TableHeaders>
+          <TableColumnHeader><Label>Rule</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Provider</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Metric</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Value</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Path</Label></TableColumnHeader>
+          <TableColumnHeader><Label>Status</Label></TableColumnHeader>
+        </TableHeaders>
+        <TableRowEntries>
+          <TableRowEntry>
+            <Wrap/>
+            <TableColumnItems>
+              <TableColumnItem><PropertyName>Rule</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Provider</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Metric</PropertyName></TableColumnItem>
+              <TableColumnItem><ScriptBlock>if ($null -ne $_.Value) { $v = [double]$_.Value; if ($_.Unit -ne 'bytes') { '{0:N0} {1}' -f $v, $_.Unit } elseif ($v -ge 1GB) { '{0:N1} GiB' -f ($v / 1GB) } elseif ($v -ge 1MB) { '{0:N1} MiB' -f ($v / 1MB) } elseif ($v -ge 1KB) { '{0:N1} KiB' -f ($v / 1KB) } else { '{0:N0} bytes' -f $v } }</ScriptBlock></TableColumnItem>
+              <TableColumnItem><PropertyName>Path</PropertyName></TableColumnItem>
+              <TableColumnItem><PropertyName>Status</PropertyName></TableColumnItem>
+            </TableColumnItems>
+          </TableRowEntry>
+        </TableRowEntries>
+      </TableControl>
+    </View>
   </ViewDefinitions>
 </Configuration>

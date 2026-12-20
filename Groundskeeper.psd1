@@ -23,7 +23,7 @@
 
 @{
     RootModule        = 'Groundskeeper.psm1'
-    ModuleVersion     = '2026.11.23.1'
+    ModuleVersion     = '2026.12.20.018'
     GUID              = 'f2088fcb-8e06-4816-83fc-fbc0cc92d5ca'
     Author            = 'Curtis Leggett'
     CompanyName       = 'Divergent Cortex'
@@ -41,7 +41,7 @@
     VariablesToExport = @()
     PrivateData = @{
         PSData = @{
-            Tags = @('cache','retention','cleanup','plugins','claude','codex','powershell','cross-platform')
+            Tags = @('cache','retention','cleanup','plugins','claude','codex','gemini','grok','powershell','cross-platform')
             ProjectUri = 'https://github.com/DivergentCortex/Groundskeeper'
         }
     }

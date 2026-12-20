@@ -9,11 +9,12 @@ function Invoke-Groundskeeper {
         [switch]$Plugins,
         [switch]$Cache,
         [switch]$Apply,
-        [ValidateSet('Claude','Raven','Codex','All')]
+        [ValidateSet('Claude','Raven','Codex','Gemini','Grok','All')]
         [string[]]$Provider=@('All'),
         [string]$ConfigPath=(Join-Path (Join-Path $script:KeeperRoot 'Config') 'CacheRetentionRules.psd1')
     )
 
+    Write-Log "Starting Invoke-Groundskeeper (providers=$($Provider -join ','), apply=$([bool]$Apply), config='$ConfigPath')" -Severity Info
     $pluginResult = $null
     $cacheResult = $null
     $providerScoped = $Provider -notcontains 'All'
@@ -71,5 +72,8 @@ function Invoke-Groundskeeper {
         CacheFreedBytes=$cacheFreed
     }
     $result.PSObject.TypeNames.Insert(0,'Groundskeeper.MaintenanceSummary')
+    $summary="mode=$mode, plugin_updates=$pluginUpdated, plugin_proposed=$pluginProposed, cache_candidates=$cacheCandidate, cache_removed=$cacheRemoved, cache_freed_bytes=$cacheFreed, exit=$exitCode"
+    if ($success) { Write-Log "Invoke-Groundskeeper completed: $summary" -Severity Success }
+    else { Write-Log "Invoke-Groundskeeper finished with failures: $summary" -Severity Warning }
     $result
 }

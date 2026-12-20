@@ -6,7 +6,7 @@ function Invoke-KeeperPluginMaintenance {
     [CmdletBinding(SupportsShouldProcess=$true, ConfirmImpact='Medium')]
     [OutputType([pscustomobject])]
     param(
-        [ValidateSet('Claude','Raven','Codex','All')]
+        [ValidateSet('Claude','Raven','Codex','Gemini','Grok','All')]
         [string[]]$Provider=@('All'),
         [string[]]$IncludeMarketplace,
         [string[]]$ExcludeMarketplace,
@@ -69,6 +69,10 @@ function Invoke-KeeperPluginMaintenance {
     try {
         foreach ($name in ($providersToScan | Sort-Object -Unique)) {
             $providerConfig = $config.Providers[$name]
+            if ($providerConfig.InventoryOnly) {
+                Write-Log "Plugin maintenance leaves provider '$name' alone: it is inventory only" -Severity Verbose
+                continue
+            }
             $store = $providerConfig.InstallStore
             if ($store -and $stores.ContainsKey($store)) { continue }
             if ($store) { $stores[$store] = $name }

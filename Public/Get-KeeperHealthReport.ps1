@@ -6,7 +6,7 @@ function Get-KeeperHealthReport {
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param(
-        [ValidateSet('Claude','Raven','Codex','All')]
+        [ValidateSet('Claude','Raven','Codex','Gemini','Grok','All')]
         [string[]]$Provider=@('All'),
         [string[]]$IncludeMarketplace,
         [string[]]$ExcludeMarketplace,
@@ -23,58 +23,55 @@ function Get-KeeperHealthReport {
         $status='Version differs'
         if ($plugin.InventorySuccess -eq $false) { $status='Assessment failed' }
         elseif ($plugin.Lifecycle -eq 'Legacy custom marketplace plugin') { $status='Not in catalog' }
+        elseif ($plugin.Lifecycle -in 'Provider-local copy','Duplicate copy','Provider-managed') { $status='Inventory only' }
         elseif (-not $plugin.LatestVersionVerified -or [string]::IsNullOrWhiteSpace($plugin.LatestVersion)) { $status='Version unavailable' }
         elseif ($plugin.UpdateAvailable) { $status='Update available' }
         elseif ($plugin.InstalledVersion -eq $plugin.LatestVersion) { $status='Verified current' }
-        $rows.Add([pscustomobject]@{
-            Section='Plugin health'; Provider=$plugin.Provider; Marketplace=$plugin.Marketplace
-            Plugin=$plugin.Plugin; LocalVersion=$plugin.InstalledVersion
-            AvailableVersion=$plugin.LatestVersion; Status=$status
-            Metric=$null; Value=$null; Unit=$null
-            Rule=$null; Path=$plugin.InstallPath; Mount=$null; MinimumFreeBytes=$null
-            Reason=if ($plugin.InventorySuccess -eq $false) { $plugin.InventoryReason } else { $plugin.VersionReason }
-        })
+        $rows.Add((New-KeeperHealthRow -Section 'Plugin health' -Provider $plugin.Provider -Marketplace $plugin.Marketplace `
+            -Plugin $plugin.Plugin -LocalVersion $plugin.InstalledVersion -AvailableVersion $plugin.LatestVersion -Status $status `
+            -Path $plugin.InstallPath `
+            -Reason $(if ($plugin.InventorySuccess -eq $false) { $plugin.InventoryReason } else { $plugin.VersionReason })))
     }
 
     $cache=Invoke-KeeperCacheRetention -ConfigPath $ConfigPath -ReturnSummary
-    foreach ($metric in @(
-        [pscustomobject]@{Metric='Cached versions';Value=$cache.FolderCount;Unit='versions'},
-        [pscustomobject]@{Metric='Protected versions';Value=$cache.FolderCount-$cache.CandidateCount;Unit='versions'},
-        [pscustomobject]@{Metric='Removal candidates';Value=$cache.CandidateCount;Unit='versions'},
-        [pscustomobject]@{Metric='Reclaimable space';Value=$cache.CandidateBytes;Unit='bytes'}
-    )) {
-        $rows.Add([pscustomobject]@{
-            Section='Cache health'; Provider=$null; Marketplace=$null; Plugin=$null
-            LocalVersion=$null; AvailableVersion=$null
-            Status=if ($cache.Success) { 'Report' } else { 'Assessment incomplete' }
-            Metric=$metric.Metric; Value=$metric.Value; Unit=$metric.Unit
-            Rule=$null; Path=$null; Mount=$null; MinimumFreeBytes=$null; Reason=$null
-        })
+    $providerOf = { param($ruleName) if ($ruleName -match '^(Claude|Raven|Codex|Gemini|Grok)') { $Matches[1] } else { $null } }
+    $cacheStatus = if ($cache.Success) { 'Report' } else { 'Assessment incomplete' }
+    foreach ($ruleName in @($cache.CacheRuleNames)) {
+        $ruleFolders = @($cache.Folders | Where-Object { $_.Rule -eq $ruleName })
+        $candidates = @($ruleFolders | Where-Object { $_.Decision -eq 'Remove' -or $_.Removed })
+        $candidateBytes = [long]0
+        foreach ($candidate in $candidates) { $candidateBytes += [long]$candidate.SizeBytes }
+        foreach ($metric in @(
+            [pscustomobject]@{Metric='Cached versions';Value=$ruleFolders.Count;Unit='versions'},
+            [pscustomobject]@{Metric='Protected versions';Value=$ruleFolders.Count-$candidates.Count;Unit='versions'},
+            [pscustomobject]@{Metric='Removal candidates';Value=$candidates.Count;Unit='versions'},
+            [pscustomobject]@{Metric='Reclaimable space';Value=$candidateBytes;Unit='bytes'}
+        )) {
+            $rows.Add((New-KeeperHealthRow -Section 'Cache health' -Provider (& $providerOf $ruleName) -Status $cacheStatus `
+                -Metric $metric.Metric -Value $metric.Value -Unit $metric.Unit -Rule $ruleName))
+        }
     }
     foreach ($failure in $cache.Errors) {
-        $section = if ($failure.Operation -eq 'RuleLoad') { 'Storage health' } elseif ($failure.Operation -eq 'DiskThreshold') { continue } else { 'Cache health' }
-        $rows.Add([pscustomobject]@{
-            Section=$section; Provider=$null; Marketplace=$null; Plugin=$null
-            LocalVersion=$null; AvailableVersion=$null; Status='Assessment failed'
-            Metric=$null; Value=$null; Unit=$null
-            Rule=$null; Path=$failure.Target; Mount=$null; MinimumFreeBytes=$null; Reason=$failure.Message
-        })
+        if ($failure.Operation -eq 'DiskThreshold') { continue }
+        $section = if ($failure.Operation -eq 'RuleLoad') { 'Storage health' } elseif ($failure.Operation -eq 'ClutterReport') { 'Clutter health' } else { 'Cache health' }
+        $rows.Add((New-KeeperHealthRow -Section $section -Status 'Assessment failed' -Path $failure.Target -Reason $failure.Message))
     }
     foreach ($disk in @($cache.DiskChecks)) {
         $status=if (-not $disk.Success){'Assessment failed'}elseif($disk.Breached){'Attention required'}else{'Healthy'}
-        $rows.Add([pscustomobject]@{
-            Section='Storage health'; Provider=$null; Marketplace=$null; Plugin=$null
-            LocalVersion=$null; AvailableVersion=$null; Status=$status
-            Metric='Free space'; Value=if ($disk.Success) { [long]$disk.FreeBytes } else { $null }; Unit='bytes'
-            Rule=$disk.Rule; Path=$disk.Path; Mount=$disk.Mount
-            MinimumFreeBytes=[long]$disk.MinFreeBytes; Reason=$disk.Reason
-        })
+        $rows.Add((New-KeeperHealthRow -Section 'Storage health' -Status $status -Metric 'Free space' `
+            -Value $(if ($disk.Success) { [long]$disk.FreeBytes } else { $null }) -Unit 'bytes' `
+            -Rule $disk.Rule -Path $disk.Path -Mount $disk.Mount -MinimumFreeBytes ([long]$disk.MinFreeBytes) -Reason $disk.Reason))
+    }
+    foreach ($clutter in @($cache.ClutterChecks)) {
+        $clutterStatus = if ($clutter.Success) { 'Report only' } else { 'Assessment failed' }
+        $clutterProvider = & $providerOf $clutter.Rule
+        $rows.Add((New-KeeperHealthRow -Section 'Clutter health' -Provider $clutterProvider -Status $clutterStatus `
+            -Metric 'Stale entries' -Value $clutter.StaleEntries -Unit 'entries' -Rule $clutter.Rule -Path $clutter.Path -Reason $clutter.Reason))
+        $rows.Add((New-KeeperHealthRow -Section 'Clutter health' -Provider $clutterProvider -Status $clutterStatus `
+            -Metric 'Reclaimable space' -Value $clutter.StaleBytes -Unit 'bytes' -Rule $clutter.Rule -Path $clutter.Path -Reason $clutter.Reason))
     }
 
-    foreach ($row in $rows) {
-        $row.PSObject.TypeNames.Insert(0,'Groundskeeper.HealthReportRow')
-        $row
-    }
+    foreach ($row in $rows) { $row }
     $failedPluginAssessments=@($pluginRows | Where-Object { $_.Success -eq $false -or $_.InventorySuccess -eq $false }).Count
     $failedDiskAssessments=@($cache.DiskChecks | Where-Object { $_.Success -eq $false }).Count
     $assessmentSucceeded=$cache.Success -and $failedPluginAssessments -eq 0 -and $failedDiskAssessments -eq 0

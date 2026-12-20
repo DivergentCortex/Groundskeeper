@@ -29,6 +29,13 @@ Get-Groundskeeper -Storage |
     Select-Object Rule, Path, Mount, Status, Value, MinimumFreeBytes, Reason
 ```
 
+Each section prints in a view of its own: plugins show installed and available versions (`unrecorded` when a provider keeps none), cache rows name their rule, storage shows free and minimum space in GiB, and clutter shows stale entries and reclaimable space. Formatting never changes the records; `Value` stays an exact byte count and `Unit` names it.
+
+```powershell
+Get-Groundskeeper -Cache
+Get-Groundskeeper -Clutter | Select-Object Rule, Metric, Value, Unit, Path
+```
+
 Assessment is read-only apart from diagnostic logging. It excludes bundled plugins and synced skills from custom plugin health. Shared installation stores are scanned once. Available versions come from the registered source for each provider, not from the installed cache or an unverified remote revision. Unlisted installations are identified separately and never proposed for update. For storage, `Value` is free bytes or null when free space cannot be read. Regular diagnostics go to the Witness log; request `-Verbose` or `-Debug` to see them interactively.
 
 ## Maintain
@@ -41,6 +48,14 @@ Invoke-Groundskeeper -Plugins -Provider Claude -Apply
 ```
 
 Without `-Apply` the result is a preview. Inspect `Success`, `ExitCode`, `PluginProposedCount`, `PluginUpdatedCount`, `CacheCandidateCount`, `CacheRemovedCount`, and `CacheFreedBytes`. A named provider selects only plugin maintenance. Use a custom rules file, not a provider name, to scope cache operations.
+
+### Providers
+
+Claude, Raven, and Codex are managed: Groundskeeper compares each installed plugin with its registered marketplace and can update it. Gemini and Grok are inventory only. Gemini keeps plain directory copies under `~/.gemini/config/plugins` with no catalog and usually no manifest version, so they are listed with their manifest version when one is recorded. Grok is read through its own `grok plugin list --json`. A provider with no verified source is shown as `Inventory only` and never as `Update available`, and `-Apply` leaves it alone. Raven shares Claude's installation store when its plugin folder is a link to Claude's, so the combined scan counts that store once. Gemini's copies never update themselves; the marketplace `staged/<plugin>` tree is the source of truth.
+
+### Clutter
+
+Clutter rules in the rule file report stale session state, temporary files, old snapshots and superseded binaries: the stale count and the bytes they hold. An entry is stale when its newest file is older than the rule's `MinAgeDays`. A rule can name links in `KeepTargetOf`, and the entries those links resolve to are never counted stale, so the binary a launcher points at stays out of the report. If such a link cannot be resolved, that rule reports nothing as stale. Clutter is report only: `-Apply` and `-Remove` never delete or move a clutter entry, and permanent deletion stays an operator decision.
 
 Copy `Config/CacheRetentionRules.psd1` and use `-ConfigPath` to select it. Configure provider homes, marketplace includes and excludes, cache roots, seat process names, and storage thresholds. Cache retention protects installed versions, active process references, symlinks, recent writes and the configured number of newest versions. Plugin application skips active providers and fails closed when required process inspection is unavailable.
 

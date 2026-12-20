@@ -2,17 +2,28 @@ function Get-KeeperProviderPluginStatus {
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param(
-        [ValidateSet('Claude', 'Raven', 'Codex')]
+        [ValidateSet('Claude', 'Raven', 'Codex', 'Gemini', 'Grok')]
         [string]$Provider,
 
         [AllowEmptyString()]
         [string]$ProviderHome,
+
+        [AllowEmptyString()]
+        [string]$PluginRoot,
 
         [string[]]$IncludeMarketplace = @(),
         [string[]]$ExcludeMarketplace = @(),
 
         [hashtable]$Catalogs = @{}
     )
+
+    if ($Provider -eq 'Gemini') {
+        $geminiRoot = if ($PluginRoot) { $PluginRoot } else { Join-Path (Join-Path (Join-Path $HOME '.gemini') 'config') 'plugins' }
+        return (Get-KeeperGeminiPluginInventory -PluginRoot $geminiRoot)
+    }
+    if ($Provider -eq 'Grok') {
+        return (Get-KeeperGrokPluginInventory -ProviderHome $ProviderHome -IncludeMarketplace $IncludeMarketplace -ExcludeMarketplace $ExcludeMarketplace)
+    }
 
     $isCodex = $Provider -eq 'Codex'
     if (-not $ProviderHome) {

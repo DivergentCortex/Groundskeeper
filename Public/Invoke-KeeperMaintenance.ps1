@@ -6,7 +6,7 @@ function Invoke-KeeperMaintenance {
     [CmdletBinding(SupportsShouldProcess=$true, ConfirmImpact='High')]
     [OutputType([pscustomobject])]
     param(
-        [ValidateSet('Claude','Raven','Codex','All')]
+        [ValidateSet('Claude','Raven','Codex','Gemini','Grok','All')]
         [string[]]$Provider=@('All'),
         [string[]]$IncludeMarketplace,
         [string[]]$ExcludeMarketplace,

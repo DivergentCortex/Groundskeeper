@@ -6,7 +6,7 @@ function Get-KeeperPluginStatus {
     [CmdletBinding()]
     [OutputType([pscustomobject])]
     param(
-        [ValidateSet('Claude','Raven','Codex','All')]
+        [ValidateSet('Claude','Raven','Codex','Gemini','Grok','All')]
         [string[]]$Provider = @('All'),
         [string[]]$IncludeMarketplace,
         [string[]]$ExcludeMarketplace,
@@ -45,7 +45,7 @@ function Get-KeeperPluginStatus {
                 continue
             }
             $scanCount++
-            $inventory = Get-KeeperProviderPluginStatus -Provider $name -ProviderHome $providerConfig.Home -IncludeMarketplace $includes.ToArray() -ExcludeMarketplace $excludes -Catalogs $catalogs
+            $inventory = Get-KeeperProviderPluginStatus -Provider $name -ProviderHome $providerConfig.Home -PluginRoot $providerConfig.PluginRoot -IncludeMarketplace $includes.ToArray() -ExcludeMarketplace $excludes -Catalogs $catalogs
             if ($store -and $inventory.Success) { $stores[$store] = $name }
         }
         if (-not $inventory.Success) {

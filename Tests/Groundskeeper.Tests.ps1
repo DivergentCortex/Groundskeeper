@@ -170,3 +170,116 @@ Describe 'Verified plugin update outcomes' {
         }
     }
 }
+
+Describe 'Groundskeeper health sections' {
+    BeforeAll {
+        $cacheRoot = Join-Path $TestDrive 'section-cache'
+        foreach ($version in '1.0.0', '2.0.0') {
+            $folder = Join-Path $cacheRoot "example/tools/$version"
+            $null = New-Item -ItemType Directory -Path $folder -Force
+            $file = Join-Path $folder 'plugin.json'
+            [System.IO.File]::WriteAllText($file, '{"name":"tools"}')
+            (Get-Item -LiteralPath $file).LastWriteTime = (Get-Date).AddDays(-3)
+        }
+        $sectionConfig = Join-Path $TestDrive 'sections.psd1'
+        [System.IO.File]::WriteAllText($sectionConfig, @"
+@{
+    Providers = @{}
+    Rules = @(
+        @{ Name = 'ExampleCache'; Type = 'VersionedCache'; Root = '$cacheRoot'; Marketplaces = @('example'); Plugins = @('tools'); KeepNewest = 1; QuietMinutes = 0 }
+        @{ Name = 'ExampleStorage'; Type = 'DiskThreshold'; Path = '$TestDrive'; MinFree = '1' }
+    )
+}
+"@)
+        $script:SectionRows = @(Get-Groundskeeper -ConfigPath $sectionConfig)
+    }
+
+    It 'gives every section its own record type above the shared report type' {
+        $cache = @($script:SectionRows | Where-Object Section -eq 'Cache health')
+        $storage = @($script:SectionRows | Where-Object Section -eq 'Storage health')
+        $cache.Count | Should -BeGreaterThan 0
+        $storage.Count | Should -BeGreaterThan 0
+        $cache[0].PSObject.TypeNames[0] | Should -Be 'Groundskeeper.CacheHealthRow'
+        $storage[0].PSObject.TypeNames[0] | Should -Be 'Groundskeeper.StorageHealthRow'
+        $cache[0].PSObject.TypeNames | Should -Contain 'Groundskeeper.HealthReportRow'
+    }
+
+    It 'names the rule on every cache row' {
+        $cache = @($script:SectionRows | Where-Object Section -eq 'Cache health')
+        @($cache | Where-Object { [string]::IsNullOrEmpty($_.Rule) }).Count | Should -Be 0
+        ($cache | Where-Object Metric -eq 'Removal candidates').Value | Should -Be 1
+        @($cache | Where-Object Rule -eq 'ExampleCache').Count | Should -Be 4
+    }
+
+    It 'keeps the storage value in raw bytes and shows it in GiB' {
+        $storage = $script:SectionRows | Where-Object { $_.Section -eq 'Storage health' } | Select-Object -First 1
+        $storage.Value | Should -BeOfType ([long])
+        $storage.Unit | Should -Be 'bytes'
+        $text = ($storage | Format-Table | Out-String -Width 250)
+        $text | Should -Match 'GiB'
+        $text | Should -Not -Match ([regex]::Escape(('{0:N0}' -f $storage.Value)))
+    }
+
+    It 'shows the cache section with its rule in a view of its own' {
+        $text = (@($script:SectionRows | Where-Object Section -eq 'Cache health') | Format-Table | Out-String -Width 250)
+        $text | Should -Match 'ExampleCache'
+        $text | Should -Not -Match 'Installed / Metric'
+        $text | Should -Not -Match 'Available / Value'
+    }
+
+    It 'leaves the records the same with and without a view' {
+        $before = @($script:SectionRows | ForEach-Object { $_.PSObject.Properties.Name -join ',' } | Sort-Object -Unique)
+        $null = $script:SectionRows | Format-Table | Out-String
+        $after = @($script:SectionRows | ForEach-Object { $_.PSObject.Properties.Name -join ',' } | Sort-Object -Unique)
+        $after | Should -Be $before
+        $before.Count | Should -Be 1
+    }
+}
+
+Describe 'Groundskeeper inventory-only providers' {
+    BeforeEach {
+        $inventoryConfig = Join-Path $TestDrive 'inventory.psd1'
+        [System.IO.File]::WriteAllText($inventoryConfig, "@{ Providers = @{ Gemini = @{ Enabled = `$true; Home = '~/.gemini-fixture'; PluginRoot = '~/.gemini-fixture/plugins'; InventoryOnly = `$true } }; Rules = @() }")
+        Mock Enter-KeeperMaintenanceLock -ModuleName Groundskeeper { [pscustomobject]@{ Success = $true; Stream = [System.IO.MemoryStream]::new() } }
+        Mock Exit-KeeperMaintenanceLock -ModuleName Groundskeeper {}
+        Mock Get-KeeperActiveProcessPath -ModuleName Groundskeeper { [pscustomobject]@{ Success = $true; Seats = @(); Paths = @() } }
+        Mock Get-KeeperProviderPluginStatus -ModuleName Groundskeeper { [pscustomobject]@{ Success = $true; Plugins = @(); Marketplaces = @() } }
+        Mock Invoke-KeeperProviderPluginUpdate -ModuleName Groundskeeper {}
+    }
+
+    It 'applies without protection settings and never reads or updates the provider' {
+        $result = Invoke-Groundskeeper -Plugins -Provider Gemini -ConfigPath $inventoryConfig -Apply -Confirm:$false
+        $result.Success | Should -BeTrue
+        $result.ExitCode | Should -Be 0
+        Should -Invoke Get-KeeperProviderPluginStatus -ModuleName Groundskeeper -Times 0 -Exactly
+        Should -Invoke Invoke-KeeperProviderPluginUpdate -ModuleName Groundskeeper -Times 0 -Exactly
+    }
+
+    It 'accepts Gemini and Grok as provider names' {
+        { Get-Groundskeeper -Plugins -Provider Gemini, Grok -ConfigPath $inventoryConfig } | Should -Not -Throw
+    }
+}
+
+Describe 'Groundskeeper public command logging' {
+    BeforeEach {
+        Mock Write-Log -ModuleName Groundskeeper {}
+    }
+
+    It 'logs the start and the completion of Get-Groundskeeper' {
+        $null = @(Get-Groundskeeper -Storage -ConfigPath $configPath)
+        Should -Invoke Write-Log -ModuleName Groundskeeper -ParameterFilter { $Message -like 'Starting Get-Groundskeeper*' -and $Severity -eq 'Info' }
+        Should -Invoke Write-Log -ModuleName Groundskeeper -ParameterFilter { $Message -like 'Get-Groundskeeper completed*' -and $Severity -eq 'Success' }
+    }
+
+    It 'logs the start and the completion of Invoke-Groundskeeper' {
+        Mock Invoke-KeeperPluginMaintenance -ModuleName Groundskeeper {
+            [pscustomobject]@{ Success = $true; ExitCode = 0; UpdatedCount = 0; ProposedCount = 0; RefreshedCount = 0 }
+        }
+        Mock Invoke-KeeperCacheRetention -ModuleName Groundskeeper {
+            [pscustomobject]@{ Success = $true; ExitCode = 0; FolderCount = 0; CandidateCount = 0; RemovedCount = 0; FreedBytes = [long]0 }
+        }
+        $null = Invoke-Groundskeeper
+        Should -Invoke Write-Log -ModuleName Groundskeeper -ParameterFilter { $Message -like 'Starting Invoke-Groundskeeper*' -and $Severity -eq 'Info' }
+        Should -Invoke Write-Log -ModuleName Groundskeeper -ParameterFilter { $Message -like 'Invoke-Groundskeeper completed*' -and $Severity -eq 'Success' }
+    }
+}

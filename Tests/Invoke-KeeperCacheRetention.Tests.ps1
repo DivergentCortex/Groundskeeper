@@ -246,7 +246,9 @@ Describe 'Invoke-KeeperCacheRetention disk threshold and input handling' {
     It 'loads the shipped rule file with no rejected rule' {
         $loaded = InModuleScope 'Groundskeeper' { Get-KeeperRetentionRule -ConfigPath (Join-Path $script:KeeperRoot 'Config/CacheRetentionRules.psd1') }
         $loaded.Success | Should -BeTrue
-        @($loaded.Rules).Count | Should -Be 3
+        @($loaded.Rules | Where-Object Type -eq 'VersionedCache').Count | Should -Be 2
+        @($loaded.Rules | Where-Object Type -eq 'DiskThreshold').Count | Should -Be 1
+        @($loaded.Rules | Where-Object Type -eq 'Clutter').Count | Should -Be 6
     }
 }
 

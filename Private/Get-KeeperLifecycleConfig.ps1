@@ -58,6 +58,8 @@ function Get-KeeperLifecycleConfig {
                 Home=$providerHome
                 InstallStore=$installStore
                 CacheRoot=& $expand ([string]$provider.CacheRoot)
+                PluginRoot=if ($provider.PluginRoot) { & $expand ([string]$provider.PluginRoot) } else { $null }
+                InventoryOnly=[bool]$provider.InventoryOnly
                 SeatProcessNames=@($provider.SeatProcessNames)
             })
         }

@@ -1,5 +1,38 @@
 # Changelog
 
+## [2026.12.20.018] - Groundskeeper: document providers, clutter and the version-authority cause, and set the module version
+Groundskeeper: document providers, clutter and the version-authority cause, and set the module version
+
+- README describes the managed and inventory-only providers, the report-only clutter rules and how KeepTargetOf protects the binary a launcher points at. ARCHITECTURE explains why Claude and Codex can report different available versions from one marketplace (each reads a different plugin manifest).
+- The rule file comments describe the Clutter fields and InventoryOnly in short notes.
+- Groundskeeper.psd1 sets ModuleVersion to this slot and adds the gemini and grok tags.
+
+## [2026.12.20.017] - Groundskeeper: per-section health views, clutter section, and start and completion logging for the public commands
+Groundskeeper: per-section health views, clutter section, and start and completion logging for the public commands
+
+- Health rows are built by the new private New-KeeperHealthRow with one shared fifteen-property set and a type per section (PluginHealthRow, CacheHealthRow, StorageHealthRow, ClutterHealthRow) above the shared HealthReportRow. Groundskeeper.Format.ps1xml gives each section its own table view: storage and cache sizes print in GiB, MiB or KiB while Value keeps the raw bytes, plugins show unrecorded for a provider that keeps no version, and cache rows name their rule.
+- Cache health is reported per rule (Claude and Codex plugin caches separately) instead of one aggregate, so the Target column is no longer empty. Invoke-KeeperCacheRetention returns CacheRuleNames and ClutterChecks in its summary and reports Clutter rules without removing anything.
+- Get-Groundskeeper gains a Clutter switch and reports Inventory only for Gemini and Grok rows. Get-Groundskeeper and Invoke-Groundskeeper log Info at start and Success, or Warning on failure, at completion with totals. Gemini and Grok are accepted by every provider parameter.
+- The shipped rule file test checks the three rule types by count, and the README, ARCHITECTURE and rule-file comments describe the providers, the clutter report and the version-authority cause of a Claude and Codex mismatch.
+
+## [2026.12.20.016] - Groundskeeper: clutter report and Gemini and Grok installed-plugin readers
+Groundskeeper: clutter report and Gemini and Grok installed-plugin readers
+
+- Added Get-KeeperClutterReport, which counts the entries a Clutter rule matches, the ones older than MinAgeDays by their newest file and the bytes they hold, protects the targets of links named in KeepTargetOf, and fails closed when a protecting link cannot be resolved. It reports only and never removes.
+- Added Get-KeeperGeminiPluginInventory, which lists the plugin copies under the Gemini plugin root with the manifest version when recorded and labels a copy whose manifest name differs from its folder as a duplicate.
+- Added Get-KeeperGrokPluginInventory, which maps the output of grok plugin list --json and fails with the native exit code or InstalledInventoryUnavailable instead of reading a broken listing as empty.
+- Neither reader can report a latest version or an update.
+- Get-KeeperProviderPluginStatus dispatches Gemini and Grok to these readers; Get-KeeperPluginStatus and Invoke-KeeperPluginMaintenance accept both providers, and Invoke-KeeperPluginMaintenance leaves inventory-only providers alone.
+
+## [2026.12.20.015] - Groundskeeper: clutter rule type, inventory-only providers, and repo hygiene groundwork
+Groundskeeper: clutter rule type, inventory-only providers, and repo hygiene groundwork
+
+- Added the Clutter rule type to Get-KeeperRetentionRule (Path, Pattern, EntryKind, MinAgeDays, KeepTargetOf), validated so a bad kind, a missing pattern or a pattern holding a separator is rejected. Every rule object now carries the same property set.
+- Get-KeeperLifecycleConfig exposes PluginRoot and InventoryOnly for each provider.
+- Config/CacheRetentionRules.psd1 gains Gemini and Grok as inventory-only providers and report-only clutter rules for Raven security state, session-env, file-history, .claude.json temp files, the Gemini stale snapshot and old Grok binaries.
+- .gitignore ignores /.reviews/; the root CHANGELOG.md link to docs/CHANGELOG.md is untracked so one public changelog remains.
+- Added Pester files for the clutter report, the Gemini inventory and the Grok inventory, plus health-section, inventory-only and public-logging cases in Groundskeeper.Tests.ps1. The readers, views and command logging land in the following entries.
+
 ## [2026.12.16.014] - Require post-update verification in the selected provider scope
 Require post-update verification in the selected provider scope
 

@@ -126,6 +126,10 @@ function Get-KeeperRetentionRule {
                         QuietMinutes      = $quiet
                         Path              = $null
                         MinFreeBytes      = $null
+                        Pattern           = $null
+                        EntryKind         = $null
+                        MinAgeDays        = $null
+                        KeepTargetOf      = @()
                     })
             }
         }
@@ -151,11 +155,44 @@ function Get-KeeperRetentionRule {
                         QuietMinutes      = $null
                         Path              = (& $expand ([string]$entry.Path))
                         MinFreeBytes      = [long]$minFree
+                        Pattern           = $null
+                        EntryKind         = $null
+                        MinAgeDays        = $null
+                        KeepTargetOf      = @()
+                    })
+            }
+        }
+        elseif ($entry.Type -eq 'Clutter') {
+            $age = if ($entry.ContainsKey('MinAgeDays')) { $entry.MinAgeDays } else { 7 }
+            if ([string]::IsNullOrWhiteSpace([string]$entry.Path)) { $problem = 'Path is missing' }
+            elseif ([string]::IsNullOrWhiteSpace([string]$entry.Pattern)) { $problem = 'Pattern is missing' }
+            elseif ([string]$entry.Pattern -match '[/\\]') { $problem = 'Pattern holds a path separator' }
+            elseif ($entry.EntryKind -notin @('File', 'Directory')) { $problem = 'EntryKind must be File or Directory' }
+            elseif ($age -isnot [int] -or $age -lt 0 -or $age -gt 3650) { $problem = 'MinAgeDays must be a whole number from 0 to 3650' }
+            else {
+                $rules.Add([pscustomobject]@{
+                        Name              = $name
+                        Type              = 'Clutter'
+                        Root              = $null
+                        RootAliases       = @()
+                        SeatProcessNames  = @()
+                        Marketplaces      = @()
+                        Plugins           = @()
+                        DynamicDiscovery  = $false
+                        KeepNewest        = $null
+                        InstalledManifest = $null
+                        QuietMinutes      = $null
+                        Path              = [System.IO.Path]::GetFullPath((& $expand ([string]$entry.Path)))
+                        MinFreeBytes      = $null
+                        Pattern           = [string]$entry.Pattern
+                        EntryKind         = [string]$entry.EntryKind
+                        MinAgeDays        = $age
+                        KeepTargetOf      = @($entry.KeepTargetOf | Where-Object { $_ } | ForEach-Object { [System.IO.Path]::GetFullPath((& $expand ([string]$_))) })
                     })
             }
         }
         else {
-            $problem = "Type '$($entry.Type)' is not VersionedCache or DiskThreshold"
+            $problem = "Type '$($entry.Type)' is not VersionedCache, DiskThreshold or Clutter"
         }
 
         if ($problem) {

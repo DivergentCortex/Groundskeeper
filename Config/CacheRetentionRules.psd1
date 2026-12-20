@@ -18,7 +18,17 @@
 # DiskThreshold rules report when free space on the filesystem holding Path drops below MinFree.
 #   MinFree           size string such as 20GB
 #
-# A leading ~ in Root, InstalledManifest or Path expands to the current user's home folder.
+# Clutter rules only report, they never remove or move anything
+#   Path              folder holding the entries
+#   Pattern           wildcard for entry names directly under Path, no separators
+#   EntryKind         File or Directory
+#   MinAgeDays        stale when the newest file is older than this
+#   KeepTargetOf      links whose resolved targets are never stale
+#
+# a provider with InventoryOnly is listed but never updated or pruned
+#   PluginRoot        folder holding that provider's plugin copies
+#
+# A leading ~ in Root, InstalledManifest, Path or KeepTargetOf expands to the current user's home folder.
 #
 @{
     Marketplace = @{
@@ -30,6 +40,8 @@
         Claude = @{ Enabled = $true; Home = '~/.claude'; CacheRoot = '~/.claude/plugins/cache'; SeatProcessNames = @('claude') }
         Raven = @{ Enabled = $true; Home = '~/.claude/ravens'; CacheRoot = '~/.claude/ravens/plugins/cache'; SeatProcessNames = @('claude') }
         Codex = @{ Enabled = $true; Home = '~/.codex'; CacheRoot = '~/.codex/plugins/cache'; SeatProcessNames = @('codex') }
+        Gemini = @{ Enabled = $true; Home = '~/.gemini'; PluginRoot = '~/.gemini/config/plugins'; InventoryOnly = $true }
+        Grok = @{ Enabled = $true; Home = '~/.grok'; InventoryOnly = $true }
     }
     Rules = @(
         @{
@@ -61,6 +73,55 @@
             Type    = 'DiskThreshold'
             Path    = '/'
             MinFree = '50GB'
+        }
+        @{
+            Name       = 'RavenSecurityWarningState'
+            Type       = 'Clutter'
+            Path       = '~/.claude/ravens/security'
+            Pattern    = 'security_warnings_state_*'
+            EntryKind  = 'File'
+            MinAgeDays = 7
+        }
+        @{
+            Name       = 'RavenSessionEnv'
+            Type       = 'Clutter'
+            Path       = '~/.claude/ravens/session-env'
+            Pattern    = '*'
+            EntryKind  = 'Directory'
+            MinAgeDays = 14
+        }
+        @{
+            Name       = 'RavenFileHistory'
+            Type       = 'Clutter'
+            Path       = '~/.claude/ravens/file-history'
+            Pattern    = '*'
+            EntryKind  = 'Directory'
+            MinAgeDays = 30
+        }
+        @{
+            Name       = 'RavenClaudeJsonTemp'
+            Type       = 'Clutter'
+            Path       = '~/.claude/ravens'
+            Pattern    = '.claude.json.tmp.*'
+            EntryKind  = 'File'
+            MinAgeDays = 1
+        }
+        @{
+            Name       = 'GeminiStaleSnapshot'
+            Type       = 'Clutter'
+            Path       = '~/.gemini/config/plugins'
+            Pattern    = '*.stale-snapshot'
+            EntryKind  = 'Directory'
+            MinAgeDays = 30
+        }
+        @{
+            Name         = 'GrokOldBinaries'
+            Type         = 'Clutter'
+            Path         = '~/.grok/downloads'
+            Pattern      = 'grok-*'
+            EntryKind    = 'File'
+            MinAgeDays   = 30
+            KeepTargetOf = @('~/.grok/bin/grok', '~/.grok/bin/agent', '~/.local/bin/grok')
         }
     )
 }
