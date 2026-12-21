@@ -14,6 +14,7 @@
 - `Private/Get-KeeperCodexInstalledCachePath.ps1`: cache folders of the plugins `codex plugin list` reports installed.
 - `Private/Get-KeeperReasonText.ps1`: reason codes to plain sentences for the health report.
 - `Private/Invoke-KeeperNativeCommand.ps1`: runs a provider CLI with captured output and a time limit; used by the codex, grok and agy readers.
-- `Tests/Invoke-KeeperNativeCommand.Tests.ps1`: output, exit, argument, environment, timeout and start-failure cases.
+- `Tests/Invoke-KeeperNativeCommand.Tests.ps1`: output, exit, argument, environment, timeout, held-open output and start-failure cases.
+- `Tests/Get-Groundskeeper.Progress.Tests.ps1`: provider timing lines, plugin status, disk, clutter and stage progress bars.
 - `Tests/Get-KeeperActiveProcessPath.Tests.ps1`: process scan completeness cases.
 - `Tests/Get-KeeperCacheVersionStatus.Tests.ps1`: status, orphan, retired and plan cases.

@@ -1,5 +1,15 @@
 # Changelog
 
+## [2026.12.21.035] - Pester coverage for the progress bars, per-provider timing and held-open output
+Pester coverage for the progress bars, per-provider timing and held-open output
+
+Get-Groundskeeper.Progress.Tests.ps1 mocks Write-Progress and Write-Log and asserts the plugin status bar (position, percent, estimate from the second provider, completion), the per-provider Info and Warning lines with elapsed milliseconds, the disk-check and clutter bars reaching n of n and closing, and the three-stage assessment bar on id 1. Invoke-KeeperNativeCommand tests add a program that exits while a child holds its output open (ends at the limit, not at the child's end) and the elapsed time in the start-failure warning. Two runner comments were shortened. Full Pester suite 130 of 130.
+
+## [2026.12.21.034] - Bounded native waits and progress rework: per-provider plugin timing, disk and stage progress, runner hardening
+Bounded native waits and progress rework: per-provider plugin timing, disk and stage progress, runner hardening
+
+The native command runner now shares one deadline across the exit wait and the output reads, ends the whole process tree on timeout where PowerShell 7 allows it, and reports elapsed time on a start failure. Get-KeeperPluginStatus logs one Info line per provider with its elapsed milliseconds (Warning with the reason on failure). Invoke-KeeperCacheRetention shows a disk-check progress bar and its clutter bar now reaches n of n. Get-KeeperHealthReport shows a three-stage assessment bar. ARCHITECTURE no longer claims update commands are time-limited. Full Pester suite 119 of 119 after these edits.
+
 ## [2026.12.21.033] - Document the bounded provider commands and the progress bars
 Document the bounded provider commands and the progress bars
 

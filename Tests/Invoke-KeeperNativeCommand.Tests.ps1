@@ -80,4 +80,22 @@ Describe 'Invoke-KeeperNativeCommand' -Skip:($IsWindows -eq $true) {
         $result.Reason | Should -Be 'NativeCommandNotStarted'
         $result.TimedOut | Should -BeFalse
     }
+
+    It 'gives up on a program that exits but leaves a child holding its output open' {
+        $result = & $script:Run 'sleep 5 &' -Timeout 1
+        $result.Success | Should -BeFalse
+        $result.TimedOut | Should -BeTrue
+        $result.Reason | Should -Be 'NativeCommandTimedOut'
+        $result.ElapsedMilliseconds | Should -BeLessThan 4500
+    }
+
+    It 'names the elapsed time in the warning for a program that cannot start' {
+        Mock Write-Log -ModuleName Groundskeeper {}
+        $null = InModuleScope Groundskeeper {
+            Invoke-KeeperNativeCommand -FilePath (Join-Path $TestDrive 'no-such-program') -TimeoutSeconds 5 -Label 'missing program'
+        }
+        Should -Invoke Write-Log -ModuleName Groundskeeper -Times 1 -Exactly -ParameterFilter {
+            $Severity -eq 'Warning' -and $Message -match "'missing program' could not run .* after \d+ ms"
+        }
+    }
 }

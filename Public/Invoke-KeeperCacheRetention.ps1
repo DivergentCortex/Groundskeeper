@@ -391,13 +391,21 @@ function Invoke-KeeperCacheRetention {
         }
     }
 
-    foreach ($rule in @($rules | Where-Object { $_.Type -eq 'DiskThreshold' })) {
+    $diskRules = @($rules | Where-Object { $_.Type -eq 'DiskThreshold' })
+    $diskActivity = 'Invoke-KeeperCacheRetention checking free space'
+    $diskWatch = [System.Diagnostics.Stopwatch]::StartNew()
+    $diskDone = 0
+    foreach ($rule in $diskRules) {
+        & $progress $diskActivity $diskDone $diskRules.Count $diskWatch
         $check = Test-KeeperDiskThreshold -Rule $rule
         $diskChecks.Add($check)
+        $diskDone++
+        & $progress $diskActivity $diskDone $diskRules.Count $diskWatch
         if (-not $check.Success) {
             & $note 'DiskThreshold' $rule.Path $null "$($check.Reason)" $check.ExitCode
         }
     }
+    if ($diskRules.Count -gt 0) { Write-Progress -Activity $diskActivity -Completed }
 
     $clutterRules = @($rules | Where-Object { $_.Type -eq 'Clutter' })
     $clutterActivity = 'Invoke-KeeperCacheRetention measuring clutter folders'
@@ -408,6 +416,7 @@ function Invoke-KeeperCacheRetention {
         $report = Get-KeeperClutterReport -Rule $rule
         $clutterChecks.Add($report)
         $clutterDone++
+        & $progress $clutterActivity $clutterDone $clutterRules.Count $clutterWatch
         if (-not $report.Success) {
             & $note 'ClutterReport' $rule.Path $report.ExceptionType "$($report.Reason): $($report.Message)" $report.ExitCode
         }

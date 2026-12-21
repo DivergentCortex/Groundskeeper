@@ -19,6 +19,16 @@ function Get-KeeperHealthReport {
     $statusParams=@{ Provider=$Provider; ConfigPath=$ConfigPath }
     if ($IncludeMarketplace) { $statusParams.IncludeMarketplace=$IncludeMarketplace }
     if ($ExcludeMarketplace) { $statusParams.ExcludeMarketplace=$ExcludeMarketplace }
+    $stageCount = 3
+    $stageActivity = 'Get-Groundskeeper assessment'
+    $stageWatch = [System.Diagnostics.Stopwatch]::StartNew()
+    $stage = {
+        param($done, $label)
+        $eta = -1
+        if ($done -gt 0) { $eta = [int](($stageWatch.Elapsed.TotalSeconds / $done) * ($stageCount - $done)) }
+        Write-Progress -Id 1 -Activity $stageActivity -Status "Stage $($done + 1) of ${stageCount}: $label" -PercentComplete ([int](100 * $done / $stageCount)) -SecondsRemaining $eta
+    }
+    & $stage 0 'plugin status'
     $pluginRows=@(Get-KeeperPluginStatus @statusParams)
     foreach ($plugin in $pluginRows) {
         if ($plugin.Lifecycle -eq 'Unloaded copy') {
@@ -45,7 +55,9 @@ function Get-KeeperHealthReport {
             -Path $plugin.InstallPath -Reason (Get-KeeperReasonText -Code $reason)))
     }
 
+    & $stage 1 'cache, storage and clutter scans'
     $cache=Invoke-KeeperCacheRetention -ConfigPath $ConfigPath -ReturnSummary
+    & $stage 2 'building report rows'
     $providerOf = { param($ruleName) $cache.RuleProvider[$ruleName] }
     $cacheStatus = if ($cache.Success) { 'Report' } else { 'Assessment incomplete' }
     foreach ($ruleName in @($cache.CacheRuleNames)) {
@@ -86,6 +98,7 @@ function Get-KeeperHealthReport {
             -SizeBytes $clutter.StaleBytes -Reason $clutterReason))
     }
 
+    Write-Progress -Id 1 -Activity $stageActivity -Completed
     # one group header per section needs the rows of a section to be adjacent
     $sectionOrder = @('Plugin health', 'Cache health', 'Storage health', 'Clutter health')
     foreach ($section in $sectionOrder) {

@@ -41,6 +41,7 @@ function Get-KeeperPluginStatus {
         $position++
         $eta = if ($position -gt 1) { [int](($statusWatch.Elapsed.TotalSeconds / ($position - 1)) * ($providerList.Count - $position + 1)) } else { -1 }
         Write-Progress -Activity $statusActivity -Status "$name ($position of $($providerList.Count))" -PercentComplete ([int](100 * ($position - 1) / $providerList.Count)) -SecondsRemaining $eta
+        $providerWatch = [System.Diagnostics.Stopwatch]::StartNew()
         if ($config.ProviderNames -notcontains $name) {
             Write-Log "Plugin assessment cannot scan provider '$name': it is not enabled in '$ConfigPath'" -Severity Warning
             $inventory = [pscustomobject]@{ Success = $false; Reason = 'ProviderNotEnabled'; Plugins = @() }
@@ -99,6 +100,13 @@ function Get-KeeperPluginStatus {
                 Managed = $false
                 VersionReason = $copy.Reason
             })
+        }
+        $providerMilliseconds = [int]$providerWatch.ElapsedMilliseconds
+        if ($inventory.Success) {
+            Write-Log "Plugin status for provider '$name' finished in $providerMilliseconds ms: $(@($inventory.Plugins | Where-Object { $_ }).Count) installation(s), $(@($inventory.UnloadedCopies | Where-Object { $_ }).Count) unloaded copy(ies)" -Severity Info
+        }
+        else {
+            Write-Log "Plugin status for provider '$name' failed after $providerMilliseconds ms: $($inventory.Reason)" -Severity Warning
         }
     }
     Write-Progress -Activity $statusActivity -Completed

@@ -63,14 +63,18 @@ function Invoke-KeeperNativeCommand {
     foreach ($name in $Environment.Keys) { $startInfo.EnvironmentVariables[[string]$name] = [string]$Environment[$name] }
 
     $process = $null
+    $limitMilliseconds = $TimeoutSeconds * 1000
     $clock = [System.Diagnostics.Stopwatch]::StartNew()
     try {
         Write-Log "Attempting '$Label' with a $TimeoutSeconds second limit" -Severity Verbose
         $process = [System.Diagnostics.Process]::Start($startInfo)
         $stdoutTask = $process.StandardOutput.ReadToEndAsync()
         $stderrTask = $process.StandardError.ReadToEndAsync()
-        if ($process.WaitForExit($TimeoutSeconds * 1000)) {
-            $process.WaitForExit()
+        $exited = $process.WaitForExit($limitMilliseconds)
+        # a child can hold the pipes open past the exit, so the reads share the deadline
+        $readRemaining = [Math]::Max(1, $limitMilliseconds - [int]$clock.ElapsedMilliseconds)
+        $drained = $exited -and [System.Threading.Tasks.Task]::WaitAll([System.Threading.Tasks.Task[]]@($stdoutTask, $stderrTask), $readRemaining)
+        if ($drained) {
             $result.StandardOutput = $stdoutTask.GetAwaiter().GetResult()
             $result.StandardError = $stderrTask.GetAwaiter().GetResult()
             $result.ExitCode = $process.ExitCode
@@ -81,17 +85,29 @@ function Invoke-KeeperNativeCommand {
             $result.TimedOut = $true
             $result.ExitCode = 258
             $result.Reason = 'NativeCommandTimedOut'
-            $process.Kill()
         }
     }
     catch {
         $result.Reason = 'NativeCommandNotStarted'
-        Write-Log "'$Label' could not run '$FilePath': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
+        Write-Log "'$Label' could not run '$FilePath' after $([int]$clock.ElapsedMilliseconds) ms: $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
     }
-    finally {
-        $clock.Stop()
-        $result.ElapsedMilliseconds = [int]$clock.ElapsedMilliseconds
-        if ($process) { $process.Dispose() }
+
+    if ($result.TimedOut -and $process) {
+        try {
+            # the tree overload ends children too where the runtime has it
+            if (-not $process.HasExited) {
+                if ($PSVersionTable.PSVersion.Major -ge 6) { $process.Kill($true) } else { $process.Kill() }
+            }
+        }
+        catch {
+            Write-Log "'$Label' could not be ended: $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
+        }
+    }
+    $clock.Stop()
+    $result.ElapsedMilliseconds = [int]$clock.ElapsedMilliseconds
+    if ($process) {
+        try { $process.Dispose() }
+        catch { Write-Log "'$Label' process handle could not be released: $($_.Exception.Message)" -Severity Verbose }
     }
 
     if ($result.TimedOut) {
