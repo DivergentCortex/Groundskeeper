@@ -10,8 +10,10 @@ function Get-KeeperGeminiPluginInventory {
 
         The installed version is the version field of the plugin's own manifest. It is compared
         with the registered marketplace source manifest the same way Claude and Codex are, so a
-        copy older than its source reports an update, and a copy whose manifest has no version
-        while its source has one is reported stale as an unversioned copy.
+        copy older than its source reports an update. Antigravity writes a manifest with only the
+        name when it imports or installs a plugin, so a copy with no version while its source has
+        one is compared by content with Test-KeeperPluginContentCurrent: identical content
+        reports the source version as installed, and anything else is reported stale.
 
         A folder under the plugin root that the CLI does not list is not loaded. It is returned
         in UnloadedCopies with the reason, never as a plugin. The plugin_data folders hold
@@ -82,12 +84,18 @@ function Get-KeeperGeminiPluginInventory {
             if ($null -eq $available) { $available = $candidate }
         }
         $latest = if ($available) { $available.Version } else { $null }
+        $contentCheck = $null
+        if ($latest -and -not $version -and $null -eq $reason -and $available.SourceRoot) {
+            $contentCheck = Test-KeeperPluginContentCurrent -InstalledRoot $path -SourceRoot $available.SourceRoot
+            if ($contentCheck.Current) { $version = $latest }
+        }
         $installedNumber = $null
         $latestNumber = $null
         $comparable = $version -and $latest -and [version]::TryParse($version, [ref]$installedNumber) -and [version]::TryParse([string]$latest, [ref]$latestNumber)
         $stale = [bool]($comparable -and $latestNumber -gt $installedNumber) -or [bool]($latest -and -not $version)
         if ($null -ne $reason) { }
-        elseif ($latest -and -not $version) { $reason = 'UnversionedCopy' }
+        elseif ($contentCheck -and $contentCheck.Current) { $reason = 'ContentMatchesSource' }
+        elseif ($latest -and -not $version) { $reason = if ($contentCheck -and $contentCheck.Success) { $contentCheck.Reason } else { 'UnversionedCopy' } }
         elseif ($stale) { $reason = 'InstalledOlderThanSource' }
         elseif ($available) { $reason = $available.Reason }
         else { $reason = 'NoRegisteredMarketplace' }

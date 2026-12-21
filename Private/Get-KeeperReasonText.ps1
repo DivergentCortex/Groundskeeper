@@ -52,6 +52,9 @@ function Get-KeeperReasonText {
         'StagedCopyBehindSource' { return 'the staged copy a fresh install delivers is older than its source' }
         'ManifestInvalid' { return 'the installed plugin manifest could not be read' }
         'UnversionedCopy' { return 'the installed copy has no version in its manifest while the marketplace source has one' }
+        'ContentMatchesSource' { return 'the installed copy has no version, and its content is identical to the marketplace source, so it is current' }
+        'ContentDiffersFromSource' { return 'the installed copy has no version, and its content differs from the marketplace source' }
+        'NoComparableContent' { return 'the installed copy has no version and the marketplace source has no skills, agents, commands or hooks to compare' }
         'InstalledOlderThanSource' { return 'the installed copy is older than the marketplace source' }
         'NoRegisteredMarketplace' { return 'no registered marketplace lists this plugin' }
         'ShipsWithAntigravity' { return 'ships inside Antigravity and has no version of its own' }

@@ -29,9 +29,24 @@ BeforeAll {
         plugins = @(
             @{ name = 'current'; source = './plugins/current' }
             @{ name = 'unversioned'; source = './plugins/unversioned' }
+            @{ name = 'contentok'; source = './plugins/contentok' }
+            @{ name = 'contentbad'; source = './plugins/contentbad' }
             @{ name = 'staged'; source = './staged/staged' }
         )
     } | ConvertTo-Json -Depth 5)
+    foreach ($name in 'contentok', 'contentbad') {
+        & $script:Write "market/plugins/$name" '.claude-plugin/plugin.json' "{`"name`":`"$name`",`"version`":`"4.0.0`"}"
+        & $script:Write "market/plugins/$name" 'skills/one/SKILL.md' 'source skill'
+        & $script:Write "market/plugins/$name" '.mcp.json' '{"mcpServers":{}}'
+        & $script:Write "market/plugins/$name" 'skills/one/.remember/note.md' 'skipped note'
+    }
+    foreach ($name in 'contentok', 'contentbad') {
+        & $script:Write "gemini/config/plugins/$name" 'plugin.json' "{`"name`":`"$name`"}"
+        & $script:Write "gemini/config/plugins/$name" '.mcp.json' '{"mcpServers":{}}'
+        & $script:Write "gemini/config/plugins/$name" 'skills/added-by-installer/SKILL.md' 'installer output'
+    }
+    & $script:Write 'gemini/config/plugins/contentok' 'skills/one/SKILL.md' 'source skill'
+    & $script:Write 'gemini/config/plugins/contentbad' 'skills/one/SKILL.md' 'an older skill'
     & $script:Write 'market/plugins/current' '.claude-plugin/plugin.json' '{"name":"current","version":"1.0.0"}'
     & $script:Write 'market/plugins/unversioned' '.claude-plugin/plugin.json' '{"name":"unversioned","version":"2.0.0"}'
     & $script:Write 'market/plugins/staged' '.claude-plugin/plugin.json' '{"name":"staged","version":"3.5.0"}'
@@ -46,7 +61,7 @@ BeforeAll {
     $null = New-Item -ItemType Directory -Path (Join-Path $TestDrive 'gemini/config/plugins/no-manifest') -Force
     $null = New-Item -ItemType Directory -Path (Join-Path $TestDrive 'gemini/antigravity-cli/builtin/plugins/swarm') -Force
 
-    $script:Listed = foreach ($name in 'current', 'unversioned', 'local-only') {
+    $script:Listed = foreach ($name in 'current', 'unversioned', 'contentok', 'contentbad', 'local-only') {
         [pscustomobject]@{ name = $name; enabled = $true; source = 'claude-code'; path = (Join-Path $script:PluginRoot $name) }
     }
     $script:Inventory = InModuleScope Groundskeeper -Parameters @{ Root = $script:PluginRoot; Home = (Join-Path $TestDrive 'gemini'); Market = $script:MarketRoot; Listed = $script:Listed } -ScriptBlock {
@@ -60,7 +75,7 @@ BeforeAll {
 Describe 'Get-KeeperGeminiPluginInventory' {
     It 'lists what the CLI reports plus the built-in plugins' {
         $script:Inventory.Success | Should -BeTrue
-        @($script:Inventory.Plugins.Plugin | Sort-Object) | Should -Be @('current', 'local-only', 'swarm', 'unversioned')
+        @($script:Inventory.Plugins.Plugin | Sort-Object) | Should -Be @('contentbad', 'contentok', 'current', 'local-only', 'swarm', 'unversioned')
     }
 
     It 'reports a copy at its source version as current with the marketplace named' {
@@ -71,12 +86,27 @@ Describe 'Get-KeeperGeminiPluginInventory' {
         $row.UpdateAvailable | Should -BeFalse
     }
 
-    It 'reports a copy with no version, whose source has one, as an unversioned copy that is stale' {
+    It 'reports a copy with no version, whose source has one and nothing to compare, as stale' {
         $row = $script:Inventory.Plugins | Where-Object Plugin -eq 'unversioned'
         $row.InstalledVersion | Should -BeNullOrEmpty
         $row.LatestVersion | Should -Be '2.0.0'
         $row.UpdateAvailable | Should -BeTrue
-        $row.VersionReason | Should -Be 'UnversionedCopy'
+        $row.VersionReason | Should -Be 'NoComparableContent'
+    }
+
+    It 'verifies an unversioned copy by content, ignoring files the installer added and notes folders' {
+        $row = $script:Inventory.Plugins | Where-Object Plugin -eq 'contentok'
+        $row.InstalledVersion | Should -Be '4.0.0'
+        $row.LatestVersion | Should -Be '4.0.0'
+        $row.UpdateAvailable | Should -BeFalse
+        $row.VersionReason | Should -Be 'ContentMatchesSource'
+    }
+
+    It 'reports an unversioned copy whose content differs from its source as stale' {
+        $row = $script:Inventory.Plugins | Where-Object Plugin -eq 'contentbad'
+        $row.InstalledVersion | Should -BeNullOrEmpty
+        $row.UpdateAvailable | Should -BeTrue
+        $row.VersionReason | Should -Be 'ContentDiffersFromSource'
     }
 
     It 'keeps a plugin no marketplace lists as a provider-local copy' {

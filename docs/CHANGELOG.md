@@ -1,5 +1,10 @@
 # Changelog
 
+## [2026.12.21.037] - Gemini plugin copies are verified current by content, because Antigravity writes no version
+Gemini plugin copies are verified current by content, because Antigravity writes no version
+
+Antigravity writes an installed plugin's plugin.json with only the plugin name, so no Gemini copy can ever show a version. Test-KeeperPluginContentCurrent now compares the marketplace source's skills, agents, commands, hooks, .mcp.json and hooks.json files by SHA-256 with the installed copy, skipping .git, .remember, cache and node_modules folders and allowing files the installer adds. Get-KeeperGeminiPluginInventory uses it when the copy has no version and the source has one: identical content reports the source version as installed (reason ContentMatchesSource), differing content is ContentDiffersFromSource, a source with nothing to compare is NoComparableContent, and the health report shows the last two as Stale copy. Get-KeeperRegisteredPluginVersion returns the resolved SourceRoot. ARCHITECTURE.md describes the loader-based Gemini reader in place of the retired directory-scan description. Tests: Gemini inventory 12 of 12 (content-verified and content-stale fixtures added), full suite 136 of 136.
+
 ## [2026.12.21.036] - Native command runner logs its kill and release steps, names what it did at the deadline, and plugin status times shared-store providers
 Native command runner logs its kill and release steps, names what it did at the deadline, and plugin status times shared-store providers
 

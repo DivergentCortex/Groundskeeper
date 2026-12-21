@@ -41,7 +41,7 @@ function Get-KeeperHealthReport {
         if ($plugin.InventorySuccess -eq $false) { $status='Assessment failed' }
         elseif ($plugin.Lifecycle -eq 'Legacy custom marketplace plugin') { $status='Not in catalog' }
         elseif ($plugin.Lifecycle -eq 'Built in') { $status='Built in' }
-        elseif ($plugin.VersionReason -eq 'UnversionedCopy') { $status='Stale copy' }
+        elseif ($plugin.VersionReason -in 'UnversionedCopy','ContentDiffersFromSource','NoComparableContent') { $status='Stale copy' }
         elseif ($plugin.Lifecycle -in 'Provider-local copy','Duplicate copy','Provider-managed') { $status='Inventory only' }
         elseif ($plugin.StagedCopyStale) {
             $status='Stale staged copy'

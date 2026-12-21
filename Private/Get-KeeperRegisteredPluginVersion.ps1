@@ -17,7 +17,7 @@ function Get-KeeperRegisteredPluginVersion {
         [hashtable]$Catalogs
     )
 
-    $result = [pscustomobject]@{ Version = $null; Listed = $null; Reason = 'MarketplaceRootUnavailable'; SourceVersion = $null; StagedCopyStale = $false }
+    $result = [pscustomobject]@{ Version = $null; Listed = $null; Reason = 'MarketplaceRootUnavailable'; SourceVersion = $null; StagedCopyStale = $false; SourceRoot = $null }
     if ([string]::IsNullOrWhiteSpace($Marketplace.Root)) { return $result }
 
     $catalogChoices = if ($Provider -eq 'Codex') {
@@ -92,6 +92,7 @@ function Get-KeeperRegisteredPluginVersion {
             $result.Reason = 'SourceOutsideRegisteredRoot'
             return $result
         }
+        $result.SourceRoot = $sourceRoot
         Write-Log "PluginSourceResolve succeeded for '$Plugin' in '$catalogPath'" -Severity Verbose
     }
     catch {
