@@ -1,5 +1,15 @@
 # Changelog
 
+## [2026.12.21.033] - Document the bounded provider commands and the progress bars
+Document the bounded provider commands and the progress bars
+
+ARCHITECTURE.md describes Invoke-KeeperNativeCommand (60 second limit, Warning on a timeout) and the progress bars in Get-KeeperPluginStatus and for the Clutter rules; INDEX.md lists the new helper and its tests.
+
+## [2026.12.21.032] - Bound provider command waits and show progress during plugin status and clutter scans
+Bound provider command waits and show progress during plugin status and clutter scans
+
+Provider command-line calls (codex marketplace list, codex plugin list for status and for cache folders, grok plugin list, agy plugin list) now run through the new private Invoke-KeeperNativeCommand. It starts the program with output captured, waits up to 60 seconds, ends a program that does not finish and returns Success, ExitCode, StandardOutput, StandardError, TimedOut, ElapsedMilliseconds and Reason. A timeout, a non-zero exit or a start failure logs one Warning that names the program and its elapsed time, so a hung provider CLI is a bounded wait with a visible reason instead of a silent stall. Get-KeeperPluginStatus shows a Write-Progress bar per provider with an ETA and ends with -Completed, and its completion line carries elapsed_ms. Invoke-KeeperCacheRetention shows a progress bar with an ETA across the Clutter rules. Pester: 119 of 119 pass, including 7 new tests for the runner (output, stderr split, exit code, argument and environment handling, a hanging program ended at its limit, a program that cannot start).
+
 ## [2026.12.20.031] - Retired plugin list confirmed against the marketplace ruling
 Corrects [2026.12.20.030].
 

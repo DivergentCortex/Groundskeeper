@@ -61,27 +61,11 @@ function Get-KeeperCodexInstalledCachePath {
         return (& $outcome $false @() 'ProviderExecutableMissing' $null (Get-WindowsErrorCode -HResult 0x80070002))
     }
 
-    $json = $null
-    $nativeExit = 0
-    $priorCodexHome = $env:CODEX_HOME
-    try {
-        Write-Log "Attempting CodexInstalledRead for rule '$($Rule.Name)' with CODEX_HOME '$ProviderHome'" -Severity Verbose
-        $env:CODEX_HOME = $ProviderHome
-        $lines = @(& $cli.Source plugin list --json 2>&1)
-        $nativeExit = $LASTEXITCODE
-        $json = ($lines | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] }) -join [Environment]::NewLine
+    $native = Invoke-KeeperNativeCommand -FilePath $cli.Source -ArgumentList 'plugin', 'list', '--json' -Environment @{ CODEX_HOME = $ProviderHome } -Label "codex plugin list for rule '$($Rule.Name)'"
+    if (-not $native.Success) {
+        return (& $outcome $false @() 'InstalledInventoryUnavailable' $null $native.ExitCode)
     }
-    catch {
-        Write-Log "CodexInstalledRead failed for rule '$($Rule.Name)': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
-        return (& $outcome $false @() 'InstalledInventoryUnavailable' $_ (Get-WindowsErrorCode -Exception $_))
-    }
-    finally {
-        $env:CODEX_HOME = $priorCodexHome
-    }
-    if ($nativeExit -ne 0) {
-        Write-Log "CodexInstalledRead failed for rule '$($Rule.Name)': codex plugin list exited with $nativeExit" -Severity Warning
-        return (& $outcome $false @() 'InstalledInventoryUnavailable' $null $nativeExit)
-    }
+    $json = $native.StandardOutput
 
     $paths = [System.Collections.Generic.List[string]]::new()
     try {

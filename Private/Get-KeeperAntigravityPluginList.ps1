@@ -24,17 +24,14 @@ function Get-KeeperAntigravityPluginList {
 
     if ($cli) {
         try {
-            Write-Log "Attempting AntigravityPluginList through '$($cli.Source)'" -Severity Verbose
-            $lines = @(& $cli.Source plugin list --json 2>$null)
-            $exit = $LASTEXITCODE
-            if ($exit -ne 0) {
-                $result.Reason = 'AntigravityPluginListFailed'
-                $result.Message = "agy plugin list exited $exit"
-                $result.ExitCode = $exit
-                Write-Log "AntigravityPluginList failed: $($result.Message)" -Severity Warning
+            $native = Invoke-KeeperNativeCommand -FilePath $cli.Source -ArgumentList 'plugin', 'list', '--json' -Label 'agy plugin list'
+            if (-not $native.Success) {
+                $result.Reason = if ($native.TimedOut) { 'AntigravityPluginListTimedOut' } else { 'AntigravityPluginListFailed' }
+                $result.Message = if ($native.TimedOut) { 'agy plugin list did not finish in time' } else { "agy plugin list exited $($native.ExitCode)" }
+                $result.ExitCode = $native.ExitCode
             }
             else {
-                $parsed = ConvertFrom-Json -InputObject ($lines -join [Environment]::NewLine) -ErrorAction Stop
+                $parsed = ConvertFrom-Json -InputObject $native.StandardOutput -ErrorAction Stop
                 $result.Plugins = @($parsed | Where-Object { $_ })
                 $result.Success = $true
                 $result.Reason = $null

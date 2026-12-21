@@ -52,22 +52,12 @@ function Get-KeeperGrokPluginInventory {
 
     $result.Reason = 'InstalledInventoryUnavailable'
     $result.ExitCode = 13
-    $json = $null
-    try {
-        Write-Log "Attempting Grok installed inventory with '$program'" -Severity Verbose
-        $lines = @(& $program plugin list --json 2>&1)
-        $nativeExit = $LASTEXITCODE
-        if ($nativeExit -ne 0) {
-            Write-Log "Grok installed inventory failed with '$program': exit=$nativeExit" -Severity Warning
-            $result.ExitCode = $nativeExit
-            return $result
-        }
-        $json = ($lines | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] }) -join [Environment]::NewLine
-    }
-    catch {
-        Write-Log "Grok installed inventory failed with '$program': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
+    $native = Invoke-KeeperNativeCommand -FilePath $program -ArgumentList 'plugin', 'list', '--json' -Label 'grok plugin list'
+    if (-not $native.Success) {
+        $result.ExitCode = $native.ExitCode
         return $result
     }
+    $json = $native.StandardOutput
 
     $installed = @()
     try {

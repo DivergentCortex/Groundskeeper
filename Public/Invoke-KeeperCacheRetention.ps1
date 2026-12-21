@@ -399,13 +399,20 @@ function Invoke-KeeperCacheRetention {
         }
     }
 
-    foreach ($rule in @($rules | Where-Object { $_.Type -eq 'Clutter' })) {
+    $clutterRules = @($rules | Where-Object { $_.Type -eq 'Clutter' })
+    $clutterActivity = 'Invoke-KeeperCacheRetention measuring clutter folders'
+    $clutterWatch = [System.Diagnostics.Stopwatch]::StartNew()
+    $clutterDone = 0
+    foreach ($rule in $clutterRules) {
+        & $progress $clutterActivity $clutterDone $clutterRules.Count $clutterWatch
         $report = Get-KeeperClutterReport -Rule $rule
         $clutterChecks.Add($report)
+        $clutterDone++
         if (-not $report.Success) {
             & $note 'ClutterReport' $rule.Path $report.ExceptionType "$($report.Reason): $($report.Message)" $report.ExitCode
         }
     }
+    if ($clutterRules.Count -gt 0) { Write-Progress -Activity $clutterActivity -Completed }
 
     return (& $finish)
 }

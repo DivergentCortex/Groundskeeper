@@ -36,7 +36,7 @@ Cache retention proves a version unused by reading every `/proc/<pid>` folder (w
 
 ## Cache version records
 
-`Invoke-KeeperCacheRetention` measures every version folder on the same pool (`Measure-KeeperCacheWorker`); a folder that cannot be sized is kept as Unmeasured with reason `MeasureIncomplete`. Plugin status reads stay serial: they are a handful of provider inventories and external CLI calls (about 2 seconds in total), a bounded provider count rather than an estate-sized collection, so they do not need the pool.
+`Invoke-KeeperCacheRetention` measures every version folder on the same pool (`Measure-KeeperCacheWorker`); a folder that cannot be sized is kept as Unmeasured with reason `MeasureIncomplete`. Plugin status reads stay serial: they are a handful of provider inventories and external CLI calls (about 2 seconds in total), a bounded provider count rather than an estate-sized collection, so they do not need the pool. Every provider CLI call (`codex`, `grok`, `agy`) runs through `Invoke-KeeperNativeCommand`, which waits at most 60 seconds, ends a program that does not finish and logs one Warning naming it, so a hung provider command fails that provider's inventory instead of stalling the report. `Get-KeeperPluginStatus` shows a `Write-Progress` bar per provider with an estimated time left, and `Invoke-KeeperCacheRetention` shows one across the Clutter rules, which are measured one after another on the main thread.
 
 `Get-KeeperCacheVersionPlan` and `Get-KeeperCacheVersionStatus` turn each folder into one record with Status `Current`, `Protected` or `Removal candidate`:
 

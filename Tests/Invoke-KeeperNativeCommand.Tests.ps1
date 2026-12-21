@@ -1,0 +1,83 @@
+#Requires -Modules @{ModuleName='Pester';ModuleVersion='5.0'}
+<#
+.SYNOPSIS
+    Pester coverage for the bounded provider command runner.
+
+.DESCRIPTION
+    Fixture shell scripts stand in for provider programs, so nothing real is queried. The
+    hanging fixture proves the wait is bounded and the program is ended.
+
+.EXAMPLE
+    Invoke-Pester -Path ./Tests/Invoke-KeeperNativeCommand.Tests.ps1 -Output Detailed
+#>
+
+BeforeAll {
+    $script:ModuleRoot = Split-Path -Parent $PSScriptRoot
+    Remove-Module Groundskeeper -Force -ErrorAction SilentlyContinue
+    Import-Module (Join-Path $script:ModuleRoot 'Groundskeeper.psd1') -Force -ErrorAction Stop
+
+    $script:Run = {
+        param([string]$Body, [int]$Timeout = 20, [hashtable]$Environment = @{}, [string[]]$Arguments = @())
+        $fake = Join-Path $TestDrive ('fake-' + [guid]::NewGuid().ToString('N'))
+        [System.IO.File]::WriteAllText($fake, "#!/bin/sh`n$Body`n")
+        $null = & chmod +x $fake
+        InModuleScope Groundskeeper -Parameters @{ Fake = $fake; Timeout = $Timeout; Environment = $Environment; Arguments = $Arguments } -ScriptBlock {
+            param($Fake, $Timeout, $Environment, $Arguments)
+            Invoke-KeeperNativeCommand -FilePath $Fake -ArgumentList $Arguments -Environment $Environment -TimeoutSeconds $Timeout -Label 'fixture program'
+        }
+    }
+}
+
+Describe 'Invoke-KeeperNativeCommand' -Skip:($IsWindows -eq $true) {
+    It 'returns the output and a zero exit code for a program that finishes' {
+        $result = & $script:Run "printf '%s' 'hello'"
+        $result.Success | Should -BeTrue
+        $result.ExitCode | Should -Be 0
+        $result.StandardOutput | Should -Be 'hello'
+        $result.TimedOut | Should -BeFalse
+        $result.Reason | Should -BeNullOrEmpty
+    }
+
+    It 'keeps standard error apart from standard output' {
+        $result = & $script:Run "printf '%s' 'out'; printf '%s' 'err' 1>&2"
+        $result.StandardOutput | Should -Be 'out'
+        $result.StandardError | Should -Be 'err'
+    }
+
+    It 'reports a non-zero exit as a failure with the native exit code' {
+        $result = & $script:Run 'exit 3'
+        $result.Success | Should -BeFalse
+        $result.ExitCode | Should -Be 3
+        $result.Reason | Should -Be 'NativeCommandFailed'
+        $result.TimedOut | Should -BeFalse
+    }
+
+    It 'passes each argument to the program unsplit' {
+        $result = & $script:Run 'printf "%s|" "$@"' -Arguments @('plugin', 'two words', '--json')
+        $result.StandardOutput | Should -Be 'plugin|two words|--json|'
+    }
+
+    It 'sets the environment for the program only' {
+        $result = & $script:Run 'printf "%s" "$KEEPER_TEST_HOME"' -Environment @{ KEEPER_TEST_HOME = '/tmp/provider-home' }
+        $result.StandardOutput | Should -Be '/tmp/provider-home'
+        [Environment]::GetEnvironmentVariable('KEEPER_TEST_HOME') | Should -BeNullOrEmpty
+    }
+
+    It 'ends a program that does not finish within the limit' {
+        $result = & $script:Run 'exec sleep 30' -Timeout 1
+        $result.Success | Should -BeFalse
+        $result.TimedOut | Should -BeTrue
+        $result.Reason | Should -Be 'NativeCommandTimedOut'
+        $result.ExitCode | Should -Be 258
+        $result.ElapsedMilliseconds | Should -BeLessThan 10000
+    }
+
+    It 'reports a program that cannot start as a failure' {
+        $result = InModuleScope Groundskeeper {
+            Invoke-KeeperNativeCommand -FilePath (Join-Path $TestDrive 'no-such-program') -TimeoutSeconds 5 -Label 'missing program'
+        }
+        $result.Success | Should -BeFalse
+        $result.Reason | Should -Be 'NativeCommandNotStarted'
+        $result.TimedOut | Should -BeFalse
+    }
+}

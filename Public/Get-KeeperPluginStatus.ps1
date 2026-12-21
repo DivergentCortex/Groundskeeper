@@ -33,7 +33,14 @@ function Get-KeeperPluginStatus {
     $stores = @{}
     $scanCount = 0
     $success = $true
-    foreach ($name in ($providersToScan | Sort-Object -Unique)) {
+    $providerList = @($providersToScan | Sort-Object -Unique)
+    $statusActivity = 'Get-KeeperPluginStatus checking providers'
+    $statusWatch = [System.Diagnostics.Stopwatch]::StartNew()
+    $position = 0
+    foreach ($name in $providerList) {
+        $position++
+        $eta = if ($position -gt 1) { [int](($statusWatch.Elapsed.TotalSeconds / ($position - 1)) * ($providerList.Count - $position + 1)) } else { -1 }
+        Write-Progress -Activity $statusActivity -Status "$name ($position of $($providerList.Count))" -PercentComplete ([int](100 * ($position - 1) / $providerList.Count)) -SecondsRemaining $eta
         if ($config.ProviderNames -notcontains $name) {
             Write-Log "Plugin assessment cannot scan provider '$name': it is not enabled in '$ConfigPath'" -Severity Warning
             $inventory = [pscustomobject]@{ Success = $false; Reason = 'ProviderNotEnabled'; Plugins = @() }
@@ -94,8 +101,9 @@ function Get-KeeperPluginStatus {
             })
         }
     }
+    Write-Progress -Activity $statusActivity -Completed
     $managedCount = @($rows | Where-Object Managed).Count
-    $summary = "inventories scanned=$scanCount, managed installations=$managedCount"
+    $summary = "inventories scanned=$scanCount, managed installations=$managedCount, elapsed_ms=$([int]$statusWatch.ElapsedMilliseconds)"
     if ($success) { Write-Log "Get-KeeperPluginStatus completed: $summary" -Severity Success }
     else { Write-Log "Get-KeeperPluginStatus finished with provider inventory failures: $summary" -Severity Warning }
     foreach ($row in $rows) {
