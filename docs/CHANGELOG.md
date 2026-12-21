@@ -1,5 +1,10 @@
 # Changelog
 
+## [2026.12.21.036] - Native command runner logs its kill and release steps, names what it did at the deadline, and plugin status times shared-store providers
+Native command runner logs its kill and release steps, names what it did at the deadline, and plugin status times shared-store providers
+
+Invoke-KeeperNativeCommand now starts the program, waits for it, ends it and releases its handle as four separate steps. Each step logs its attempt at Verbose and its outcome (a kill is Info), and a failure to end or release logs a Warning with the exception type and line. A failure while waiting or reading is a distinct reason, NativeCommandWaitFailed, and ends a program that is still running instead of leaving it behind. The timeout Warning now says whether the program was ended or left alone because it had already exited while a child kept its output open. Get-KeeperPluginStatus logs the elapsed time at Info for a provider that shares an installation store. Get-KeeperHealthReport takes the stage bar to 100 percent before it closes. ARCHITECTURE.md states the PowerShell 7 versus 5.1 kill behavior and the held-output case. Tests: native runner 12 of 12, progress 10 of 10, full suite 134 of 134.
+
 ## [2026.12.21.035] - Pester coverage for the progress bars, per-provider timing and held-open output
 Pester coverage for the progress bars, per-provider timing and held-open output
 

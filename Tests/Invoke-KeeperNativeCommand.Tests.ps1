@@ -89,6 +89,34 @@ Describe 'Invoke-KeeperNativeCommand' -Skip:($IsWindows -eq $true) {
         $result.ElapsedMilliseconds | Should -BeLessThan 4500
     }
 
+    It 'says the program was ended when it was still running at the limit' {
+        Mock Write-Log -ModuleName Groundskeeper {}
+        $null = & $script:Run 'exec sleep 30' -Timeout 1
+        Should -Invoke Write-Log -ModuleName Groundskeeper -Times 1 -Exactly -ParameterFilter {
+            $Severity -eq 'Info' -and $Message -match "was ended after \d+ ms$"
+        }
+        Should -Invoke Write-Log -ModuleName Groundskeeper -Times 1 -Exactly -ParameterFilter {
+            $Severity -eq 'Warning' -and $Message -match 'gave up after \d+ ms and the program was ended$'
+        }
+    }
+
+    It 'says it left alone a program that had already exited while a child held its output' {
+        Mock Write-Log -ModuleName Groundskeeper {}
+        $null = & $script:Run 'sleep 5 &' -Timeout 1
+        Should -Invoke Write-Log -ModuleName Groundskeeper -Times 1 -Exactly -ParameterFilter {
+            $Severity -eq 'Warning' -and $Message -match 'gave up after \d+ ms and the program was left alone'
+        }
+        Should -Invoke Write-Log -ModuleName Groundskeeper -Times 0 -Exactly -ParameterFilter { $Message -match 'was ended after' }
+    }
+
+    It 'records the start, the handle release and no failure for a program that finishes' {
+        Mock Write-Log -ModuleName Groundskeeper {}
+        $null = & $script:Run 'printf done' -Timeout 5
+        Should -Invoke Write-Log -ModuleName Groundskeeper -Times 1 -Exactly -ParameterFilter { $Severity -eq 'Verbose' -and $Message -match "^'.*' started$" }
+        Should -Invoke Write-Log -ModuleName Groundskeeper -Times 1 -Exactly -ParameterFilter { $Severity -eq 'Verbose' -and $Message -match '^Released the process handle' }
+        Should -Invoke Write-Log -ModuleName Groundskeeper -Times 0 -Exactly -ParameterFilter { $Severity -in 'Warning', 'Error' }
+    }
+
     It 'names the elapsed time in the warning for a program that cannot start' {
         Mock Write-Log -ModuleName Groundskeeper {}
         $null = InModuleScope Groundskeeper {

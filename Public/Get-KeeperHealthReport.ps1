@@ -98,6 +98,7 @@ function Get-KeeperHealthReport {
             -SizeBytes $clutter.StaleBytes -Reason $clutterReason))
     }
 
+    Write-Progress -Id 1 -Activity $stageActivity -Status "All $stageCount stages finished" -PercentComplete 100 -SecondsRemaining 0
     Write-Progress -Id 1 -Activity $stageActivity -Completed
     # one group header per section needs the rows of a section to be adjacent
     $sectionOrder = @('Plugin health', 'Cache health', 'Storage health', 'Clutter health')

@@ -50,7 +50,7 @@ function Get-KeeperPluginStatus {
             $providerConfig = $config.Providers[$name]
             $store = $providerConfig.InstallStore
             if ($store -and $stores.ContainsKey($store)) {
-                Write-Log "Provider '$name' shares the installation store assessed as '$($stores[$store])'" -Severity Verbose
+                Write-Log "Plugin status for provider '$name' finished in $([int]$providerWatch.ElapsedMilliseconds) ms: it shares the installation store assessed as '$($stores[$store])'" -Severity Info
                 continue
             }
             $scanCount++

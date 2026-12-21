@@ -56,6 +56,29 @@ Describe 'Get-KeeperPluginStatus progress and timing' {
         }
     }
 
+    It 'logs an Info line with the elapsed time for a provider that shares an installation store' {
+        $shared = Join-Path $TestDrive 'shared-store'
+        $null = New-Item -ItemType Directory -Path $shared -Force
+        foreach ($seatName in 'seat-a', 'seat-b') {
+            $seatHome = Join-Path $TestDrive $seatName
+            $null = New-Item -ItemType Directory -Path $seatHome -Force
+            $null = New-Item -ItemType SymbolicLink -Path (Join-Path $seatHome 'plugins') -Target $shared
+        }
+        $sharedConfig = Join-Path $TestDrive 'shared-providers.psd1'
+        $seatA = Join-Path $TestDrive 'seat-a'
+        $seatB = Join-Path $TestDrive 'seat-b'
+        [System.IO.File]::WriteAllText($sharedConfig, "@{ Providers = @{ Gemini = @{ Enabled = `$true; Home = '$seatA'; PluginRoot = '$seatA/plugins'; InventoryOnly = `$true }; Grok = @{ Enabled = `$true; Home = '$seatB'; PluginRoot = '$seatB/plugins'; InventoryOnly = `$true } }; Rules = @() }")
+        Mock Get-KeeperProviderPluginStatus -ModuleName Groundskeeper { [pscustomobject]@{ Success = $true; Plugins = @(); Marketplaces = @(); UnloadedCopies = @() } }
+        InModuleScope Groundskeeper -Parameters @{ Config = $sharedConfig } -ScriptBlock {
+            param($Config)
+            $null = @(Get-KeeperPluginStatus -Provider Gemini, Grok -ConfigPath $Config)
+        }
+        Should -Invoke Get-KeeperProviderPluginStatus -ModuleName Groundskeeper -Times 1 -Exactly
+        Should -Invoke Write-Log -ModuleName Groundskeeper -Times 1 -Exactly -ParameterFilter {
+            $Severity -eq 'Info' -and $Message -match "^Plugin status for provider 'Grok' finished in \d+ ms: it shares the installation store assessed as 'Gemini'$"
+        }
+    }
+
     It 'logs a Warning with the reason and elapsed time when a provider inventory fails' {
         Mock Get-KeeperProviderPluginStatus -ModuleName Groundskeeper { [pscustomobject]@{ Success = $false; Reason = 'ProviderListUnreadable'; Plugins = @(); Marketplaces = @(); UnloadedCopies = @() } }
         & $script:RunStatus
@@ -130,11 +153,14 @@ Describe 'Get-KeeperHealthReport stage bar' {
         @($script:StageRows | Where-Object Section -eq 'Storage health').Count | Should -Be 1
     }
 
-    It 'walks the three stages on bar 1 and closes it before the rows are returned' {
+    It 'walks the three stages on bar 1, reaches 100 percent and closes it' {
         foreach ($state in @(@{ Stage = 1; Percent = 0 }, @{ Stage = 2; Percent = 33 }, @{ Stage = 3; Percent = 67 })) {
             Should -Invoke Write-Progress -ModuleName Groundskeeper -Times 1 -Exactly -ParameterFilter {
                 $Id -eq 1 -and $Activity -eq 'Get-Groundskeeper assessment' -and $Status -like "Stage $($state.Stage) of 3: *" -and $PercentComplete -eq $state.Percent
             }
+        }
+        Should -Invoke Write-Progress -ModuleName Groundskeeper -Times 1 -Exactly -ParameterFilter {
+            $Id -eq 1 -and $Activity -eq 'Get-Groundskeeper assessment' -and $Status -eq 'All 3 stages finished' -and $PercentComplete -eq 100 -and $SecondsRemaining -eq 0
         }
         Should -Invoke Write-Progress -ModuleName Groundskeeper -Times 1 -Exactly -ParameterFilter {
             $Id -eq 1 -and $Activity -eq 'Get-Groundskeeper assessment' -and $Completed
@@ -142,7 +168,7 @@ Describe 'Get-KeeperHealthReport stage bar' {
     }
 
     It 'gives the estimate once a stage has finished' {
-        Should -Invoke Write-Progress -ModuleName Groundskeeper -Times 2 -Exactly -ParameterFilter {
+        Should -Invoke Write-Progress -ModuleName Groundskeeper -Times 3 -Exactly -ParameterFilter {
             $Id -eq 1 -and $Activity -eq 'Get-Groundskeeper assessment' -and $SecondsRemaining -ge 0
         }
     }
