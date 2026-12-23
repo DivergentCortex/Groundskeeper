@@ -29,7 +29,7 @@ BeforeAll {
     $text = @"
 @{ Items = @(
     @{ Id = 'Cache'; Name = 'Test cache'; Group = 'Safe'; Platform = 'Any'; Mode = 'Contents'; Path = @('$($script:P2)'); What = 'what cache'; IfGone = 'gone cache' }
-    @{ Id = 'Models'; Name = 'Test models'; Group = 'YourCall'; Platform = 'Any'; Mode = 'None'; Path = @('$($script:P1)'); What = 'what models'; IfGone = 'gone models' }
+    @{ Id = 'Models'; Name = 'Test models'; Group = 'Investigate'; Platform = 'Any'; Mode = 'None'; Path = @('$($script:P1)'); What = 'what models'; IfGone = 'gone models' }
 ) }
 "@
     Set-Content -LiteralPath $script:Catalog -Value $text

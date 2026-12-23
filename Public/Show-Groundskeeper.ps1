@@ -19,7 +19,7 @@ function Show-Groundskeeper {
         only the Safe to clean places that are ready: it sends place ids, never paths, shows the
         list and total the server sends back, and asks once. Each place is checked again just
         before it is emptied (it still exists, is not a link and is not in use) and every removal
-        is logged. Your call places are never touched. The server stops when you press Finish on
+        is logged. Investigate places are never touched. The server stops when you press Finish on
         the page, close the tab, press Ctrl+C, or leave it idle. No admin rights are needed and
         nothing is installed.
     .PARAMETER Path
