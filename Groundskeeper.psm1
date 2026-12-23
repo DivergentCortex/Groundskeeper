@@ -3,8 +3,8 @@ param()
 
 $script:KeeperRoot = $PSScriptRoot
 # global so the pool module's functions resolve the same Write-Log
-Import-Module (Join-Path $script:KeeperRoot '_modules/ps/DivergentCortex.Witness/DivergentCortex.Witness.psd1') -DisableNameChecking -Global -ErrorAction Stop
-Import-Module (Join-Path $script:KeeperRoot '_modules/ps/psrunspaces/DivergentCortex.Invoke-Runspaces.psd1') -DisableNameChecking -ErrorAction Stop
+Import-Module (Join-Path $script:KeeperRoot 'Modules/DivergentCortex.Witness/DivergentCortex.Witness.psd1') -DisableNameChecking -Global -ErrorAction Stop
+Import-Module (Join-Path $script:KeeperRoot 'Modules/psrunspaces/DivergentCortex.Invoke-Runspaces.psd1') -DisableNameChecking -ErrorAction Stop
 . (Join-Path $script:KeeperRoot 'Private/Get-WindowsErrorCode.ps1')
 
 # the module's one live diagnostic state; the pool and the scan publish into it
@@ -57,4 +57,4 @@ if (-not $workerRegistration.Success) {
     Write-Log "Pool worker registration failed ($($workerRegistration.Reason)); the process scan and the cache sizing report their failure instead of running" -Severity Error
 }
 
-Export-ModuleMember -Function Get-Groundskeeper, Invoke-Groundskeeper -Variable SyncHash
+Export-ModuleMember -Function Get-Groundskeeper, Invoke-Groundskeeper, Show-Groundskeeper -Variable SyncHash

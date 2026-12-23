@@ -198,5 +198,31 @@
         </TableRowEntries>
       </TableControl>
     </View>
+    <View>
+      <Name>Groundskeeper.StorageRow</Name>
+      <ViewSelectedBy><TypeName>Groundskeeper.StorageRow</TypeName></ViewSelectedBy>
+      <TableControl>
+        <TableHeaders>
+          <TableColumnHeader><Label>Group</Label><Width>13</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Name</Label><Width>30</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Size</Label><Width>10</Width><Alignment>Right</Alignment></TableColumnHeader>
+          <TableColumnHeader><Label>Age</Label><Width>7</Width><Alignment>Right</Alignment></TableColumnHeader>
+          <TableColumnHeader><Label>Status</Label><Width>15</Width></TableColumnHeader>
+          <TableColumnHeader><Label>What it is, and what happens if it goes</Label></TableColumnHeader>
+        </TableHeaders>
+        <TableRowEntries>
+          <TableRowEntry>
+            <TableColumnItems>
+              <TableColumnItem><ScriptBlock>if ($_.RecordType -eq 'DriveSpace') { 'Drive' } else { $_.Group }</ScriptBlock></TableColumnItem>
+              <TableColumnItem><ScriptBlock>if ($_.RecordType -eq 'StorageTotal') { 'Total' } elseif ($_.RecordType -eq 'CleanupTotal') { 'Freed' } elseif ($_.RecordType -eq 'DriveSpace') { $_.Mount } else { $_.Name }</ScriptBlock></TableColumnItem>
+              <TableColumnItem><ScriptBlock>$v = if ($_.RecordType -eq 'DriveSpace') { [double]$_.TotalBytes } else { [double]$_.SizeBytes }; if ($v -ge 1GB) { '{0:N1} GB' -f ($v / 1GB) } elseif ($v -ge 1MB) { '{0:N1} MB' -f ($v / 1MB) } elseif ($v -ge 1KB) { '{0:N1} KB' -f ($v / 1KB) } else { '{0:N0} B' -f $v }</ScriptBlock></TableColumnItem>
+              <TableColumnItem><ScriptBlock>if ($null -ne $_.AgeDays) { '{0} d' -f $_.AgeDays } else { '-' }</ScriptBlock></TableColumnItem>
+              <TableColumnItem><ScriptBlock>$fmt = { param($b) if ($b -ge 1GB) { '{0:N1} GB' -f ($b / 1GB) } elseif ($b -ge 1MB) { '{0:N1} MB' -f ($b / 1MB) } else { '{0:N0} KB' -f ($b / 1KB) } }; if ($_.RecordType -eq 'DriveSpace') { 'free ' + (&amp; $fmt ([double]$_.FreeBytes)) } elseif ($_.RecordType -eq 'StorageTotal') { if ($_.Group -eq 'Safe to clean') { 'ready ' + (&amp; $fmt ([double]$_.ReadyBytes)) } else { 'never removed' } } elseif ($_.RecordType -eq 'CleanupTotal') { if ($_.FailedCount -gt 0) { '{0} failed' -f $_.FailedCount } else { 'done' } } else { $_.Status }</ScriptBlock></TableColumnItem>
+              <TableColumnItem><ScriptBlock>if ($_.RecordType -eq 'DriveSpace') { $_.Format + ' drive' } elseif ($_.RecordType -eq 'StorageTotal') { '{0} place(s)' -f $_.PlaceCount } elseif ($_.RecordType -eq 'CleanupTotal') { '{0} place(s) cleaned' -f $_.PlaceCount } else { '{0} {1}' -f $_.What, $_.IfGone }</ScriptBlock></TableColumnItem>
+            </TableColumnItems>
+          </TableRowEntry>
+        </TableRowEntries>
+      </TableControl>
+    </View>
   </ViewDefinitions>
 </Configuration>

@@ -88,6 +88,28 @@ Describe 'Get-KeeperPluginStatus progress and timing' {
             }
         }
     }
+
+    It 'gives each row the result of its own provider, not the result of the whole run' {
+        Mock Get-KeeperProviderPluginStatus -ModuleName Groundskeeper {
+            if ($Provider -eq 'Gemini') {
+                [pscustomobject]@{ Success = $true; Plugins = @([pscustomobject]@{ Provider = 'Gemini'; Marketplace = 'mk'; Plugin = 'good'; Id = 'good'; Lifecycle = 'Custom marketplace'; Managed = $true }); Marketplaces = @(); UnloadedCopies = @() }
+            }
+            else {
+                [pscustomobject]@{ Success = $false; Reason = 'ProviderListUnreadable'; Plugins = @(); Marketplaces = @(); UnloadedCopies = @() }
+            }
+        }
+        $rows = InModuleScope Groundskeeper -Parameters @{ Config = $script:StatusConfig } -ScriptBlock {
+            param($Config)
+            @(Get-KeeperPluginStatus -Provider Gemini, Grok -ConfigPath $Config)
+        }
+        $good = $rows | Where-Object { $_.Plugin -eq 'good' }
+        $failed = $rows | Where-Object { $_.Provider -eq 'Grok' }
+        $good.Success | Should -BeTrue
+        $good.ExitCode | Should -Be 0
+        $failed.Success | Should -BeFalse
+        $failed.ExitCode | Should -Be 13
+        @($rows | Where-Object { $_.Success -eq $false }).Count | Should -Be 1
+    }
 }
 
 Describe 'Invoke-KeeperCacheRetention progress for disk and clutter rules' {

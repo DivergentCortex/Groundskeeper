@@ -33,7 +33,8 @@
     CompatiblePSEditions = @('Desktop', 'Core')
     FunctionsToExport = @(
         'Get-Groundskeeper',
-        'Invoke-Groundskeeper'
+        'Invoke-Groundskeeper',
+        'Show-Groundskeeper'
     )
     FormatsToProcess = @('Groundskeeper.Format.ps1xml')
     AliasesToExport   = @()

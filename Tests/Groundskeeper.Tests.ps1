@@ -15,14 +15,14 @@ BeforeAll {
 Describe 'Groundskeeper module initialization' {
     It 'loads Write-Log from the linked Witness manifest without exporting it' {
         $root = Split-Path -Parent $PSScriptRoot
-        $witnessRoot = Join-Path $root '_modules/ps/DivergentCortex.Witness'
+        $witnessRoot = Join-Path $root 'Modules/DivergentCortex.Witness'
         $expected = Import-PowerShellDataFile -LiteralPath (Join-Path $witnessRoot 'DivergentCortex.Witness.psd1')
         $logger = InModuleScope Groundskeeper { Get-Command Write-Log }
         $logger.ModuleName | Should -Be 'DivergentCortex.Witness'
         $logger.Module.Version | Should -Be ([version]$expected.ModuleVersion)
         (Get-FileHash -LiteralPath $logger.ScriptBlock.File).Hash |
             Should -Be (Get-FileHash -LiteralPath (Join-Path $witnessRoot 'Public/Write-Log.ps1')).Hash
-        @($module.ExportedFunctions.Keys | Sort-Object) | Should -Be @('Get-Groundskeeper', 'Invoke-Groundskeeper')
+        @($module.ExportedFunctions.Keys | Sort-Object) | Should -Be @('Get-Groundskeeper', 'Invoke-Groundskeeper', 'Show-Groundskeeper')
     }
 }
 
@@ -51,7 +51,7 @@ Describe 'Invoke-Groundskeeper provider scope' {
     }
 
     It 'does not invoke cache maintenance for a provider-scoped plugin run' {
-        $result = Invoke-Groundskeeper -Provider Claude -Apply -Confirm:$false
+        $result = Invoke-Groundskeeper -Plugins -Provider Claude -Apply -Confirm:$false
         $result.Success | Should -BeTrue
         Should -Invoke Invoke-KeeperPluginMaintenance -ModuleName Groundskeeper -Times 1 -Exactly
         Should -Invoke Invoke-KeeperCacheRetention -ModuleName Groundskeeper -Times 0 -Exactly
@@ -72,11 +72,11 @@ Describe 'Groundskeeper plugin apply protection' {
         @'
 @{
     Providers = @{
-        Claude = @{ Enabled = $true; Home = '.'; CacheRoot = '.'; SeatProcessNames = @('claude') }
+        Claude = @{ Enabled = $true; Home = '__HOME__'; CacheRoot = '__HOME__'; SeatProcessNames = @('claude') }
     }
     Rules = @()
 }
-'@ | Set-Content -LiteralPath $providerConfig
+'@.Replace('__HOME__', $TestDrive) | Set-Content -LiteralPath $providerConfig
         Mock Enter-KeeperMaintenanceLock -ModuleName Groundskeeper { [pscustomobject]@{ Success = $true; Stream = [System.IO.MemoryStream]::new() } }
         Mock Exit-KeeperMaintenanceLock -ModuleName Groundskeeper {}
         Mock Get-KeeperProviderPluginStatus -ModuleName Groundskeeper { [pscustomobject]@{ Success = $true; Plugins = @(); Marketplaces = @() } }
@@ -87,7 +87,7 @@ Describe 'Groundskeeper plugin apply protection' {
         Mock Get-KeeperActiveProcessPath -ModuleName Groundskeeper {
             [pscustomobject]@{ Success = $false; Reason = 'ProcessListUnreadable'; ExitCode = 13; Seats = @(); Paths = @() }
         }
-        $result = Invoke-Groundskeeper -Provider Claude -ConfigPath $providerConfig -Apply -Confirm:$false
+        $result = Invoke-Groundskeeper -Plugins -Provider Claude -ConfigPath $providerConfig -Apply -Confirm:$false
         $result.ExitCode | Should -Be 13
         Should -Invoke Get-KeeperProviderPluginStatus -ModuleName Groundskeeper -Times 0 -Exactly
         Should -Invoke Invoke-KeeperProviderPluginUpdate -ModuleName Groundskeeper -Times 0 -Exactly
@@ -97,7 +97,7 @@ Describe 'Groundskeeper plugin apply protection' {
         $assessment = @(Get-Groundskeeper -Plugins -Provider Claude -ConfigPath $configPath)
         $assessment.Count | Should -Be 1
         $assessment[0].Reason | Should -Be 'the provider is not enabled in the configuration'
-        $result = Invoke-Groundskeeper -Provider Claude -ConfigPath $configPath -Apply -Confirm:$false
+        $result = Invoke-Groundskeeper -Plugins -Provider Claude -ConfigPath $configPath -Apply -Confirm:$false
         $result.ExitCode | Should -Be 87
         Should -Invoke Enter-KeeperMaintenanceLock -ModuleName Groundskeeper -Times 0 -Exactly
         Should -Invoke Get-KeeperProviderPluginStatus -ModuleName Groundskeeper -Times 0 -Exactly
@@ -107,7 +107,7 @@ Describe 'Groundskeeper plugin apply protection' {
         Mock Get-KeeperActiveProcessPath -ModuleName Groundskeeper {
             [pscustomobject]@{ Success = $true; Seats = @([pscustomobject]@{ ProcessId = 42 }); Paths = @() }
         }
-        $result = Invoke-Groundskeeper -Provider Claude -ConfigPath $providerConfig -Apply -Confirm:$false
+        $result = Invoke-Groundskeeper -Plugins -Provider Claude -ConfigPath $providerConfig -Apply -Confirm:$false
         $result.Success | Should -BeFalse
         $result.ExitCode | Should -Be 170
         Should -Invoke Get-KeeperActiveProcessPath -ModuleName Groundskeeper -Times 1 -Exactly
@@ -191,7 +191,7 @@ Describe 'Groundskeeper health sections' {
     )
 }
 "@)
-        $script:SectionRows = @(Get-Groundskeeper -ConfigPath $sectionConfig)
+        $script:SectionRows = @(Get-Groundskeeper -Plugins -Cache -Storage -Clutter -ConfigPath $sectionConfig)
     }
 
     It 'puts the shared report type first on every row so one table view renders every section' {
@@ -282,7 +282,7 @@ Describe 'Groundskeeper health sections' {
 
     It 'reports a rule file that cannot be read on every rule-driven section' {
         $missing = Join-Path $TestDrive 'no-such-rules.psd1'
-        $rows = @(Get-Groundskeeper -ConfigPath $missing)
+        $rows = @(Get-Groundskeeper -Plugins -Cache -Storage -Clutter -ConfigPath $missing)
         $failed = @($rows | Where-Object { $_.Status -eq 'Assessment failed' -and $_.Section -in 'Cache health', 'Clutter health', 'Storage health' })
         @($failed.Section | Sort-Object -Unique) | Should -Be @('Cache health', 'Clutter health', 'Storage health')
     }
@@ -330,7 +330,7 @@ Describe 'Groundskeeper public command logging' {
         Mock Invoke-KeeperCacheRetention -ModuleName Groundskeeper {
             [pscustomobject]@{ Success = $true; ExitCode = 0; FolderCount = 0; CandidateCount = 0; RemovedCount = 0; FreedBytes = [long]0 }
         }
-        $null = Invoke-Groundskeeper
+        $null = Invoke-Groundskeeper -Plugins -Cache
         Should -Invoke Write-Log -ModuleName Groundskeeper -ParameterFilter { $Message -like 'Starting Invoke-Groundskeeper*' -and $Severity -eq 'Info' }
         Should -Invoke Write-Log -ModuleName Groundskeeper -ParameterFilter { $Message -like 'Invoke-Groundskeeper completed*' -and $Severity -eq 'Success' }
     }

@@ -1,0 +1,188 @@
+#Requires -Modules @{ModuleName='Pester';ModuleVersion='5.0'}
+<#
+.SYNOPSIS
+    Pester coverage for the storage cleanup behind Invoke-Groundskeeper.
+
+.DESCRIPTION
+    Every catalog here points at folders under TestDrive, so nothing real is read or removed.
+    Proves the preview removes nothing, -Apply -Force and -Apply -Confirm:$false empty only the
+    Safe to clean places that are ready, a link inside a place is removed without touching its
+    target, Your call places and places in use are left alone, a place that becomes busy between
+    the list and the delete is skipped, -WhatIf removes nothing, and -Force without -Apply
+    changes nothing.
+
+.EXAMPLE
+    Invoke-Pester -Path ./Tests/Invoke-Groundskeeper.StorageCleanup.Tests.ps1 -Output Detailed
+#>
+
+BeforeDiscovery {
+    $script:OnLinux = [bool]($IsLinux)
+}
+
+BeforeAll {
+    $script:ModuleRoot = Split-Path -Parent $PSScriptRoot
+    Remove-Module Groundskeeper -Force -ErrorAction SilentlyContinue
+    Import-Module (Join-Path $script:ModuleRoot 'Groundskeeper.psd1') -Force -ErrorAction Stop
+
+    function New-CleanupFixture {
+        param([string]$Name)
+        $base = Join-Path $TestDrive $Name
+        $cache = Join-Path $base 'cache'
+        $busy = Join-Path $base 'busy'
+        $models = Join-Path $base 'models'
+        $outside = Join-Path $base 'outside'
+        foreach ($folder in $cache, (Join-Path $cache 'nested/deeper'), $busy, $models, $outside) { $null = New-Item -ItemType Directory -Path $folder -Force }
+        [System.IO.File]::WriteAllBytes((Join-Path $cache 'a.bin'), [byte[]]::new(4000))
+        [System.IO.File]::WriteAllBytes((Join-Path $cache 'nested/deeper/b.bin'), [byte[]]::new(6000))
+        [System.IO.File]::WriteAllBytes((Join-Path $busy 'held.bin'), [byte[]]::new(3000))
+        [System.IO.File]::WriteAllBytes((Join-Path $models 'model.bin'), [byte[]]::new(9000))
+        [System.IO.File]::WriteAllBytes((Join-Path $outside 'keep.txt'), [byte[]]::new(500))
+        if ($IsLinux) { $null = New-Item -ItemType SymbolicLink -Path (Join-Path $cache 'to-outside') -Target $outside }
+        $catalog = Join-Path $base 'catalog.psd1'
+        $text = @"
+@{ Items = @(
+    @{ Id = 'Cache'; Name = 'Test cache'; Group = 'Safe'; Platform = 'Any'; Mode = 'Contents'; Path = @('$cache'); What = 'what cache'; IfGone = 'gone cache' }
+    @{ Id = 'Busy'; Name = 'Busy cache'; Group = 'Safe'; Platform = 'Any'; Mode = 'Contents'; Path = @('$busy'); What = 'what busy'; IfGone = 'gone busy' }
+    @{ Id = 'Models'; Name = 'Test models'; Group = 'YourCall'; Platform = 'Any'; Mode = 'None'; Path = @('$models'); What = 'what models'; IfGone = 'gone models' }
+) }
+"@
+        Set-Content -LiteralPath $catalog -Value $text
+        [pscustomobject]@{ Catalog = $catalog; Cache = $cache; Busy = $busy; Models = $models; Outside = $outside }
+    }
+
+    function Set-HeldPath {
+        param([string]$Path)
+        $body = [scriptblock]::Create("[pscustomobject]@{ Success = `$true; Paths = @('$Path'); Seats = @(); Holders = @(); ProcessCount = 1; Unreadable = 0; Reduced = `$false }")
+        Mock Get-KeeperActiveProcessPath -ModuleName Groundskeeper $body
+    }
+}
+
+Describe 'Invoke-Groundskeeper storage cleanup' {
+    It 'takes -Force' {
+        (Get-Command Invoke-Groundskeeper).Parameters.ContainsKey('Force') | Should -BeTrue
+    }
+
+    It 'shows the list and removes nothing without -Apply' {
+        $fixture = New-CleanupFixture -Name 'preview'
+        Set-HeldPath -Path (Join-Path $fixture.Busy 'held.bin')
+        $rows = @(Invoke-Groundskeeper -CatalogPath $fixture.Catalog -ItemId 'Cache', 'Busy', 'Models')
+        @($rows | Where-Object { $_.RecordType -eq 'StorageFinding' }).Count | Should -Be 3
+        @($rows | Where-Object { $_.RecordType -eq 'StorageTotal' }).Count | Should -Be 2
+        @($rows | Where-Object { $_.RecordType -eq 'CleanupTotal' }).Count | Should -Be 0
+        @($rows | Where-Object { $_.PSObject.TypeNames[0] -ne 'Groundskeeper.StorageRow' }).Count | Should -Be 0
+        Test-Path -LiteralPath (Join-Path $fixture.Cache 'a.bin') | Should -BeTrue
+        Test-Path -LiteralPath (Join-Path $fixture.Cache 'nested/deeper/b.bin') | Should -BeTrue
+    }
+
+    It 'changes nothing when -Force is given without -Apply' {
+        $fixture = New-CleanupFixture -Name 'forceonly'
+        Set-HeldPath -Path (Join-Path $fixture.Busy 'held.bin')
+        $rows = @(Invoke-Groundskeeper -Force -CatalogPath $fixture.Catalog)
+        @($rows | Where-Object { $_.RecordType -eq 'CleanupTotal' }).Count | Should -Be 0
+        Test-Path -LiteralPath (Join-Path $fixture.Cache 'a.bin') | Should -BeTrue
+    }
+
+    It 'empties only the ready safe place with -Apply -Force and leaves the folder, the busy place and Your call alone' {
+        $fixture = New-CleanupFixture -Name 'apply'
+        Set-HeldPath -Path (Join-Path $fixture.Busy 'held.bin')
+        $rows = @(Invoke-Groundskeeper -Apply -Force -CatalogPath $fixture.Catalog)
+        $cache = $rows | Where-Object { $_.Id -eq 'Cache' }
+        $busy = $rows | Where-Object { $_.Id -eq 'Busy' }
+        $models = $rows | Where-Object { $_.Id -eq 'Models' }
+        $cleanup = $rows | Where-Object { $_.RecordType -eq 'CleanupTotal' }
+        $cache.Status | Should -Be 'Removed'
+        $cache.FreedBytes | Should -BeGreaterOrEqual 10000
+        $busy.Status | Should -Be 'In use'
+        $models.Status | Should -Be 'Your call'
+        $cleanup.PlaceCount | Should -Be 1
+        $cleanup.SizeBytes | Should -Be $cache.FreedBytes
+        $cleanup.FailedCount | Should -Be 0
+        Test-Path -LiteralPath $fixture.Cache -PathType Container | Should -BeTrue
+        @(Get-ChildItem -LiteralPath $fixture.Cache -Force).Count | Should -Be 0
+        Test-Path -LiteralPath (Join-Path $fixture.Busy 'held.bin') | Should -BeTrue
+        Test-Path -LiteralPath (Join-Path $fixture.Models 'model.bin') | Should -BeTrue
+    }
+
+    It 'does the same with -Apply -Confirm:$false' {
+        $fixture = New-CleanupFixture -Name 'confirmoff'
+        Set-HeldPath -Path (Join-Path $fixture.Busy 'held.bin')
+        $rows = @(Invoke-Groundskeeper -Apply -Confirm:$false -CatalogPath $fixture.Catalog)
+        ($rows | Where-Object { $_.Id -eq 'Cache' }).Status | Should -Be 'Removed'
+        @(Get-ChildItem -LiteralPath $fixture.Cache -Force).Count | Should -Be 0
+    }
+
+    It 'removes a link inside a place without touching what it points to' -Skip:(-not $script:OnLinux) {
+        $fixture = New-CleanupFixture -Name 'linkinside'
+        Set-HeldPath -Path (Join-Path $fixture.Busy 'held.bin')
+        $null = Invoke-Groundskeeper -Apply -Force -CatalogPath $fixture.Catalog
+        Test-Path -LiteralPath (Join-Path $fixture.Cache 'to-outside') | Should -BeFalse
+        Test-Path -LiteralPath (Join-Path $fixture.Outside 'keep.txt') | Should -BeTrue
+    }
+
+    It 'removes nothing with -WhatIf and marks the place Preview' {
+        $fixture = New-CleanupFixture -Name 'whatif'
+        Set-HeldPath -Path (Join-Path $fixture.Busy 'held.bin')
+        $rows = @(Invoke-Groundskeeper -Apply -WhatIf -CatalogPath $fixture.Catalog)
+        ($rows | Where-Object { $_.Id -eq 'Cache' }).Status | Should -Be 'Preview'
+        Test-Path -LiteralPath (Join-Path $fixture.Cache 'a.bin') | Should -BeTrue
+    }
+
+    It 'skips a place that becomes busy between the list and the delete' {
+        $fixture = New-CleanupFixture -Name 'raced'
+        $held = Join-Path $fixture.Cache 'a.bin'
+        InModuleScope Groundskeeper { $script:holdCalls = 0 }
+        $body = [scriptblock]::Create("`$script:holdCalls++; `$paths = if (`$script:holdCalls -ge 2) { @('$held') } else { @() }; [pscustomobject]@{ Success = `$true; Paths = `$paths; Seats = @(); Holders = @(); ProcessCount = 1; Unreadable = 0; Reduced = `$false }")
+        Mock Get-KeeperActiveProcessPath -ModuleName Groundskeeper $body
+        $rows = @(Invoke-Groundskeeper -Apply -Force -CatalogPath $fixture.Catalog -ItemId 'Cache')
+        ($rows | Where-Object { $_.Id -eq 'Cache' }).Status | Should -Be 'In use'
+        ($rows | Where-Object { $_.RecordType -eq 'CleanupTotal' }).PlaceCount | Should -Be 0
+        Test-Path -LiteralPath $held | Should -BeTrue
+    }
+
+    It 'limits the cleanup to the ids asked for' {
+        $fixture = New-CleanupFixture -Name 'idfilter'
+        Set-HeldPath -Path (Join-Path $fixture.Busy 'held.bin')
+        $rows = @(Invoke-Groundskeeper -Apply -Force -CatalogPath $fixture.Catalog -ItemId 'Models')
+        @($rows | Where-Object { $_.RecordType -eq 'StorageFinding' }).Count | Should -Be 1
+        Test-Path -LiteralPath (Join-Path $fixture.Cache 'a.bin') | Should -BeTrue
+    }
+
+    It 'logs the start, the removal and the completion' {
+        $fixture = New-CleanupFixture -Name 'logging'
+        Set-HeldPath -Path (Join-Path $fixture.Busy 'held.bin')
+        Mock Write-Log -ModuleName Groundskeeper {}
+        $null = Invoke-Groundskeeper -Apply -Force -CatalogPath $fixture.Catalog
+        Should -Invoke Write-Log -ModuleName Groundskeeper -ParameterFilter { $Message -like 'Starting Invoke-Groundskeeper*' -and $Severity -eq 'Info' }
+        Should -Invoke Write-Log -ModuleName Groundskeeper -ParameterFilter { $Message -like 'StorageRemove succeeded on*' -and $Severity -eq 'Success' }
+        Should -Invoke Write-Log -ModuleName Groundskeeper -ParameterFilter { $Message -like 'Storage cleanup completed*' -and $Severity -eq 'Success' }
+    }
+}
+
+Describe 'Remove-KeeperStorageItem' {
+    BeforeEach {
+        Mock Get-KeeperActiveProcessPath -ModuleName Groundskeeper { [pscustomobject]@{ Success = $true; Paths = @(); Seats = @(); Holders = @(); ProcessCount = 1; Unreadable = 0; Reduced = $false } }
+    }
+
+    It 'refuses a Your call place even when asked by name' {
+        $fixture = New-CleanupFixture -Name 'refuse'
+        InModuleScope Groundskeeper -Parameters @{ Catalog = $fixture.Catalog; Models = $fixture.Models } {
+            param($Catalog, $Models)
+            $result = Remove-KeeperStorageItem -Finding ([pscustomobject]@{ Id = 'Models'; Name = 'Test models' }) -CatalogPath $Catalog
+            $result.Skipped | Should -BeTrue
+            $result.Reason | Should -Be 'NotSafeToClean'
+            $result.FreedBytes | Should -Be 0
+            Test-Path -LiteralPath (Join-Path $Models 'model.bin') | Should -BeTrue
+        }
+    }
+
+    It 'reports an unknown id as already empty and removes nothing' {
+        $fixture = New-CleanupFixture -Name 'unknown'
+        InModuleScope Groundskeeper -Parameters @{ Catalog = $fixture.Catalog; Cache = $fixture.Cache } {
+            param($Catalog, $Cache)
+            $result = Remove-KeeperStorageItem -Finding ([pscustomobject]@{ Id = 'NoSuchId'; Name = 'None' }) -CatalogPath $Catalog
+            $result.Success | Should -BeTrue
+            $result.Reason | Should -Be 'AlreadyEmpty'
+            Test-Path -LiteralPath (Join-Path $Cache 'a.bin') | Should -BeTrue
+        }
+    }
+}
