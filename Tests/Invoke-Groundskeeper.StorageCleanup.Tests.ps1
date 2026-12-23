@@ -7,7 +7,7 @@
     Every catalog here points at folders under TestDrive, so nothing real is read or removed.
     Proves the preview removes nothing, -Apply -Force and -Apply -Confirm:$false empty only the
     Safe to clean places that are ready, a link inside a place is removed without touching its
-    target, Your call places and places in use are left alone, a place that becomes busy between
+    target, Investigate places and places in use are left alone, a place that becomes busy between
     the list and the delete is skipped, -WhatIf removes nothing, and -Force without -Apply
     changes nothing.
 
@@ -43,7 +43,7 @@ BeforeAll {
 @{ Items = @(
     @{ Id = 'Cache'; Name = 'Test cache'; Group = 'Safe'; Platform = 'Any'; Mode = 'Contents'; Path = @('$cache'); What = 'what cache'; IfGone = 'gone cache' }
     @{ Id = 'Busy'; Name = 'Busy cache'; Group = 'Safe'; Platform = 'Any'; Mode = 'Contents'; Path = @('$busy'); What = 'what busy'; IfGone = 'gone busy' }
-    @{ Id = 'Models'; Name = 'Test models'; Group = 'YourCall'; Platform = 'Any'; Mode = 'None'; Path = @('$models'); What = 'what models'; IfGone = 'gone models' }
+    @{ Id = 'Models'; Name = 'Test models'; Group = 'Investigate'; Platform = 'Any'; Mode = 'None'; Path = @('$models'); What = 'what models'; IfGone = 'gone models' }
 ) }
 "@
         Set-Content -LiteralPath $catalog -Value $text
@@ -82,7 +82,7 @@ Describe 'Invoke-Groundskeeper storage cleanup' {
         Test-Path -LiteralPath (Join-Path $fixture.Cache 'a.bin') | Should -BeTrue
     }
 
-    It 'empties only the ready safe place with -Apply -Force and leaves the folder, the busy place and Your call alone' {
+    It 'empties only the ready safe place with -Apply -Force and leaves the folder, the busy place and Investigate alone' {
         $fixture = New-CleanupFixture -Name 'apply'
         Set-HeldPath -Path (Join-Path $fixture.Busy 'held.bin')
         $rows = @(Invoke-Groundskeeper -Apply -Force -CatalogPath $fixture.Catalog)
@@ -93,7 +93,7 @@ Describe 'Invoke-Groundskeeper storage cleanup' {
         $cache.Status | Should -Be 'Removed'
         $cache.FreedBytes | Should -BeGreaterOrEqual 10000
         $busy.Status | Should -Be 'In use'
-        $models.Status | Should -Be 'Your call'
+        $models.Status | Should -Be 'Investigate'
         $cleanup.PlaceCount | Should -Be 1
         $cleanup.SizeBytes | Should -Be $cache.FreedBytes
         $cleanup.FailedCount | Should -Be 0
@@ -163,7 +163,7 @@ Describe 'Remove-KeeperStorageItem' {
         Mock Get-KeeperActiveProcessPath -ModuleName Groundskeeper { [pscustomobject]@{ Success = $true; Paths = @(); Seats = @(); Holders = @(); ProcessCount = 1; Unreadable = 0; Reduced = $false } }
     }
 
-    It 'refuses a Your call place even when asked by name' {
+    It 'refuses an Investigate place even when asked by name' {
         $fixture = New-CleanupFixture -Name 'refuse'
         InModuleScope Groundskeeper -Parameters @{ Catalog = $fixture.Catalog; Models = $fixture.Models } {
             param($Catalog, $Models)

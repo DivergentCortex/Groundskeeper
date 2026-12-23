@@ -21,6 +21,14 @@ BeforeAll {
     Remove-Module Groundskeeper -Force -ErrorAction SilentlyContinue
     Import-Module (Join-Path $script:ModuleRoot 'Groundskeeper.psd1') -Force -ErrorAction Stop
 
+    function Get-ExpectedDiskBytes {
+        param([string]$Path, [string[]]$Exclude = @())
+        if (-not $IsLinux) { return $null }
+        $arguments = @('-x', '-B1', '-s') + @($Exclude | ForEach-Object { "--exclude=$_" }) + @($Path)
+        $text = & du @arguments 2>$null
+        [long](([string]($text | Select-Object -First 1)) -split '\s+')[0]
+    }
+
     function New-ScanFixture {
         param([string]$Base)
         $null = New-Item -ItemType Directory -Path (Join-Path $Base 'a/b/c/d/e/f') -Force
@@ -69,20 +77,23 @@ Describe 'Get-KeeperDirectoryScan' {
     It 'rolls sizes and file counts up across several waves' {
         $base = Join-Path $TestDrive 'rollup'
         New-ScanFixture -Base $base
-        InModuleScope Groundskeeper -Parameters @{ Base = $base } {
-            param($Base)
+        $expected = Get-ExpectedDiskBytes -Path $base
+        $expectedA = Get-ExpectedDiskBytes -Path (Join-Path $base 'a')
+        InModuleScope Groundskeeper -Parameters @{ Base = $base; Expected = $expected; ExpectedA = $expectedA } {
+            param($Base, $Expected, $ExpectedA)
             $scan = Get-KeeperDirectoryScan -Path $Base -Levels 2
             $scan.Success | Should -BeTrue
             $scan.Complete | Should -BeTrue
             $scan.WaveCount | Should -BeGreaterThan 1
             $scan.DirectoryCount | Should -Be 8
-            $scan.TotalBytes | Should -Be 2102752
+            if ($null -ne $Expected) { $scan.TotalBytes | Should -Be $Expected } else { $scan.TotalBytes | Should -BeGreaterOrEqual 2102752 }
+            $scan.FolderTotalLength[0] | Should -Be 2102752
             $scan.TotalFiles | Should -Be 5
             $scan.WorkerFailureCount | Should -Be 0
-            $scan.FolderTotalBytes[0] | Should -Be 2102752
+            $scan.FolderTotalBytes[0] | Should -Be $scan.TotalBytes
             $scan.FolderParent[0] | Should -Be -1
             $a = [array]::IndexOf($scan.FolderPath, (Join-Path $Base 'a'))
-            $scan.FolderTotalBytes[$a] | Should -Be 2102152
+            if ($null -ne $ExpectedA) { $scan.FolderTotalBytes[$a] | Should -Be $ExpectedA } else { $scan.FolderTotalBytes[$a] | Should -BeGreaterOrEqual 2102152 }
             $scan.FolderParent[$a] | Should -Be 0
             $scan.LargeFile[0].Bytes | Should -Be 2097152
             $scan.Extension['.log'][0] | Should -Be 3000
@@ -106,29 +117,35 @@ Describe 'Get-KeeperDirectoryScan' {
         $base = Join-Path $TestDrive 'links'
         New-ScanFixture -Base $base
         $null = New-Item -ItemType SymbolicLink -Path (Join-Path $base 'linkdir') -Target (Join-Path $base 'a')
-        InModuleScope Groundskeeper -Parameters @{ Base = $base } {
-            param($Base)
+        $expected = Get-ExpectedDiskBytes -Path $base
+        InModuleScope Groundskeeper -Parameters @{ Base = $base; Expected = $expected } {
+            param($Base, $Expected)
             $scan = Get-KeeperDirectoryScan -Path $Base -Levels 3
             $scan.LinkCount | Should -Be 1
             $scan.Link[0] | Should -Be (Join-Path $Base 'linkdir')
-            $scan.TotalBytes | Should -Be 2102752
+            $scan.FolderTotalLength[0] | Should -Be 2102752
+            if ($null -ne $Expected) { $scan.TotalBytes | Should -Be $Expected } else { $scan.TotalBytes | Should -BeGreaterOrEqual 2102752 }
         }
     }
 
     It 'lists a folder on another filesystem and does not enter it' {
         $base = Join-Path $TestDrive 'boundary'
         New-ScanFixture -Base $base
-        InModuleScope Groundskeeper -Parameters @{ Base = $base } {
-            param($Base)
+        $expectedStay = Get-ExpectedDiskBytes -Path $base -Exclude @('g')
+        $expectedEntered = Get-ExpectedDiskBytes -Path $base
+        InModuleScope Groundskeeper -Parameters @{ Base = $base; ExpectedStay = $expectedStay; ExpectedEntered = $expectedEntered } {
+            param($Base, $ExpectedStay, $ExpectedEntered)
             $other = Join-Path $Base 'g'
             Mock Get-KeeperMountPoint { @($other) }
             $scan = Get-KeeperDirectoryScan -Path $Base -Levels 4
             $scan.BoundaryCount | Should -Be 1
             $scan.Boundary[0] | Should -Be $other
-            $scan.TotalBytes | Should -Be 2102252
+            $scan.FolderTotalLength[0] | Should -Be 2102252
+            if ($null -ne $ExpectedStay) { $scan.TotalBytes | Should -Be $ExpectedStay } else { $scan.TotalBytes | Should -BeGreaterOrEqual 2102252 }
             $scan.FolderPath | Should -Not -Contain $other
             $entered = Get-KeeperDirectoryScan -Path $Base -Levels 4 -StayOnFilesystem $false
-            $entered.TotalBytes | Should -Be 2102752
+            $entered.FolderTotalLength[0] | Should -Be 2102752
+            if ($null -ne $ExpectedEntered) { $entered.TotalBytes | Should -Be $ExpectedEntered } else { $entered.TotalBytes | Should -BeGreaterOrEqual 2102752 }
             $entered.BoundaryCount | Should -Be 0
         }
     }
@@ -138,15 +155,17 @@ Describe 'Get-KeeperDirectoryScan' {
         New-ScanFixture -Base $base
         $locked = Join-Path $base 'g'
         [System.IO.File]::SetUnixFileMode($locked, [System.IO.UnixFileMode]::None)
+        $expected = Get-ExpectedDiskBytes -Path $base
         try {
-            InModuleScope Groundskeeper -Parameters @{ Base = $base; Locked = $locked } {
-                param($Base, $Locked)
+            InModuleScope Groundskeeper -Parameters @{ Base = $base; Locked = $locked; Expected = $expected } {
+                param($Base, $Locked, $Expected)
                 $scan = Get-KeeperDirectoryScan -Path $Base -Levels 4
                 $scan.Complete | Should -BeTrue
                 if ((id -u) -ne '0') {
                     $scan.UnreadableCount | Should -BeGreaterThan 0
                     @($scan.Unreadable | Where-Object { $_.Path -eq $Locked }).Count | Should -Be 1
-                    $scan.TotalBytes | Should -Be 2102252
+                    $scan.FolderTotalLength[0] | Should -Be 2102252
+                    if ($null -ne $Expected) { $scan.TotalBytes | Should -Be $Expected } else { $scan.TotalBytes | Should -BeGreaterOrEqual 2102252 }
                 }
             }
         }

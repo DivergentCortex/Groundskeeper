@@ -35,11 +35,16 @@ BeforeAll {
 @{ Items = @(
     @{ Id = 'Cache'; Name = 'Evil "name" <script>alert(1)</script>'; Group = 'Safe'; Platform = 'Any'; Mode = 'Contents'; Path = @('$p2'); What = 'what <b>cache</b>'; IfGone = 'gone cache' }
     @{ Id = 'Deep'; Name = 'Deep cache'; Group = 'Safe'; Platform = 'Any'; Mode = 'Contents'; Path = @('$deep'); What = 'what deep'; IfGone = 'gone deep' }
-    @{ Id = 'Models'; Name = 'Test models'; Group = 'YourCall'; Platform = 'Any'; Mode = 'None'; Path = @('$p1'); What = 'what models'; IfGone = 'gone models' }
+    @{ Id = 'Models'; Name = 'Test models'; Group = 'Investigate'; Platform = 'Any'; Mode = 'None'; Path = @('$p1'); What = 'what models'; IfGone = 'gone models' }
 ) }
 "@
     Set-Content -LiteralPath $script:Catalog -Value $text
     Mock Get-KeeperActiveProcessPath -ModuleName Groundskeeper { [pscustomobject]@{ Success = $true; Paths = @(); Seats = @(); Holders = @(); ProcessCount = 1; Unreadable = 0; Reduced = $false } }
+    $script:ExpectedRoot = $null
+    if ($IsLinux) {
+        $duText = @(& du -x -B1 -s $script:Base 2>$null)
+        $script:ExpectedRoot = [long](([string]($duText | Select-Object -Last 1)) -split '\s+')[0]
+    }
     $script:OutFile = Join-Path $TestDrive 'out/report.html'
     $script:Record = @(Get-Groundskeeper -Html -Path $script:Base -MaxDepth 0 -CatalogPath $script:Catalog -OutFile $script:OutFile)
     $script:Page = if (Test-Path -LiteralPath $script:OutFile) { Get-Content -LiteralPath $script:OutFile -Raw } else { '' }
@@ -59,7 +64,7 @@ Describe 'Get-Groundskeeper -Html' {
         Test-Path -LiteralPath $script:OutFile | Should -BeTrue
         $script:Record[0].SizeBytes | Should -Be ([System.IO.FileInfo]::new($script:OutFile)).Length
         $script:Record[0].CleanupPlaces | Should -Be 3
-        $script:Record[0].RootBytes | Should -Be 10489760
+        if ($null -ne $script:ExpectedRoot) { $script:Record[0].RootBytes | Should -Be $script:ExpectedRoot } else { $script:Record[0].RootBytes | Should -BeGreaterOrEqual 10489760 }
         $script:Record[0].Complete | Should -BeTrue
     }
 
@@ -90,7 +95,7 @@ Describe 'Get-Groundskeeper -Html' {
 
     It 'marks both groups and opens the folders above a cleanup place' {
         $script:Page | Should -Match '<span class="mark safe">Safe to clean</span>'
-        $script:Page | Should -Match '<span class="mark call">Your call</span>'
+        $script:Page | Should -Match '<span class="mark call">Investigate</span>'
         ([regex]::Matches($script:Page, '<details open>')).Count | Should -Be 3
     }
 
