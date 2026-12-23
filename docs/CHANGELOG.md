@@ -1,5 +1,45 @@
 # Changelog
 
+## [2026.12.23.069] - Storage-only takeout verified: import, module tests, boundary tests and the plugin search
+Storage-only takeout verified: import, module tests, boundary tests and the plugin search
+
+Proof run after the takeout. Import: the module loads and exports Get-Groundskeeper, Invoke-Groundskeeper, Show-Groundskeeper and SyncHash; Public plus Private scripts went from 68 (8 Public, 60 Private) to 29 (3 Public, 26 Private). The first import after the takeout failed because Groundskeeper.Format.ps1xml began with a blank line before the XML declaration; rewriting it without the blank line fixed it. Tests: Groundskeeper.Module.Tests.ps1 5 of 5 pass, Groundskeeper.TestBoundary.Tests.ps1 4 of 4 pass. The whole Tests folder ran 99 tests: 84 pass, 14 fail, 1 skipped. The 14 failures are expectations written for file lengths and the old group name, not takeout breakage: four Get-KeeperDirectoryScan and three map, HTML and live page size checks now see allocated on-disk sizes, three Get-KeeperStorageFinding checks still expect the previous catalog shape and group name, and four map and live page checks follow from those. They are fixed with the finder and group rename in the next change; no test has been edited to pass. Search: a content search of the project for plugin, marketplace, codex, gemini, grok, raven, retention, provider, ConfigPath, -Plugins, Clutter, the retired helper names and the retired config path finds only this changelog, the bundled Witness module, the PowerShell provider API in Get-KeeperHtmlReport and the runbook, and the Module test that asserts those switches are gone. Invoke-GroundskeeperTests.ps1 -PublicCommands now points at Groundskeeper.Module.Tests.ps1. Windows is not proven: nothing here ran on a Windows machine.
+
+## [2026.12.23.068] - README, architecture and index describe a storage tool only
+README, architecture and index describe a storage tool only
+
+README.md, docs/ARCHITECTURE.md and docs/INDEX.md are rewritten for the storage finder and cleaner: two groups (Investigate and Safe to clean), the catalog as knowledge, on-disk sizes, the map and HTML report, the live page, the pooled process scan and the module layout. The plugin, provider, health record, retention, clutter and scheduled-run sections and every file they listed are gone. INDEX now lists the three public commands, every helper and test that remains, and links docs/RUNBOOK.md. The runbook line that said import calls the removed pool registration helper now says the registration loop lives in Groundskeeper.psm1 and logs a failure at Error. The text now names the Investigate group; the finder, totals, report and tests still use the older group name in code and are renamed in the next change.
+
+## [2026.12.23.067] - Process helpers describe folders and running programs, not plugins
+Process helpers describe folders and running programs, not plugins
+
+Get-KeeperActiveProcessPath and Get-KeeperProcessReference keep their behavior, parameters and outputs; only their help text, example paths and the progress label (now "Scanning /proc for programs holding the folders") stopped naming plugin caches and versions. The Format view file was rewritten once more because it began with a blank line before the XML declaration, which made the module fail to import.
+
+## [2026.12.23.066] - Tests and manifest follow the storage-only module
+Tests and manifest follow the storage-only module
+
+The plugin, provider and health tests leave with the code they covered: the progress, scoping and module-level plugin test files are archived. A new Groundskeeper.Module.Tests.ps1 covers what remains of module loading: Write-Log comes from the bundled Witness manifest and is not exported, the module exports exactly the three commands and the SyncHash variable, Get-Groundskeeper and Invoke-Groundskeeper offer no plugin, cache, provider or config switches, and the shared pool functions register. The test boundary file no longer carries the cache version and plugin update cases, and its header names the one remaining deleting function. The manifest synopsis now reads as a storage finder and cleaner and the Groundskeeper view file holds only the storage row view. These tests were written but not yet run when this entry was recorded; the proof is in the next entry.
+
+## [2026.12.23.065] - Scan reads the space files really use on disk, reports name and marker hits, and the catalog is knowledge for any place
+Scan reads the space files really use on disk, reports name and marker hits, and the catalog is knowledge for any place
+Private/Initialize-KeeperDiskNative.ps1 is new. It compiles a small C# 5 helper once per process: on Linux it asks statx for the allocated blocks, link count, inode and device of each file; on Windows it uses GetCompressedFileSizeW for files of 1 MiB or more; anything it cannot read falls back to the length rounded up to 4096. Read-KeeperDirectoryWorker now returns allocated bytes beside the file length, names the hard links it met, and reports folders whose name is in a name set and files that match a marker set (a CACHEDIR.TAG counts only when its first 43 bytes carry the standard signature). Get-KeeperDirectoryScan passes the sets and the on-disk switch to the pool, counts each hard-linked inode once, keeps file length as a second set of totals (FolderOwnLength, FolderTotalLength), reports DiskSizeSource (OnDisk or FileLength), returns NameHit and MarkerHit, and no longer treats a mount that is itself a scan root as a boundary, so scanning / and /home together does not count twice.
+
+Config/StorageCatalog.psd1 is now a catalog of knowledge: fixed places, tool cache rules, name rules, marker rules and child rules, every entry with a Kind, What, IfGone and a Source, and only two group tokens, Safe and Investigate (an Investigate entry is never removed). Optional Volatility and Cleaner text fields were added by the catalog owner; Cleaner is display text and is never run.
+
+Groundskeeper.psd1 now describes a storage tool: the description and tags no longer mention plugins or providers.
+
+Proof is pending for this entry: the scan, worker, native helper and catalog changes have been written but not yet run against a fixture or compared with du, and the loader that reads the new catalog sections is not written yet. A later entry records the du comparison and the test run.
+
+## [2026.12.23.064] - Groundskeeper is storage only: the plugin, provider, cache retention and health code leaves the module
+Groundskeeper is storage only: the plugin, provider, cache retention and health code leaves the module
+The plugin update, provider inventory, cache version retention, clutter and health report code now lives in the PluginMaintenance module (a separate project that loads on its own and does not import Groundskeeper). Its files in this repository were archived with Axon, not deleted: 33 Private functions (plugin status and inventories for Codex, Gemini, Grok and Antigravity, provider update, cache version plan and removal, retention rules, disk threshold, clutter report, health rows, maintenance lock, native command runner, redacted tail, file set and cache candidate sizing, byte parsing and the pool registration function), 5 Public functions (Get-KeeperHealthReport, Get-KeeperPluginStatus, Invoke-KeeperCacheRetention, Invoke-KeeperMaintenance, Invoke-KeeperPluginMaintenance), 8 tests that covered them, Config/CacheRetentionRules.psd1, the deploy/systemd units and both scripts under scripts/. Before archiving, every file was compared with its PluginMaintenance copy: all were identical apart from the module name, and the one newer Groundskeeper change (a scheduled unit that previews by default and removes only when -Remove is added) was carried over to PluginMaintenance.
+
+Get-Groundskeeper lost -Plugins, -Cache, -Storage, -Clutter, -Provider and -ConfigPath, and Invoke-Groundskeeper lost -Plugins, -Cache, -Provider and -ConfigPath. Invoke-Groundskeeper now takes -Apply, -Force, -CatalogPath and -ItemId and runs the storage cleanup only. Both help texts say Investigate where they said Your call. Groundskeeper.Format.ps1xml keeps only the Groundskeeper.StorageRow view.
+
+Register-KeeperPoolWorker is gone. Groundskeeper.psm1 registers the five functions the pool needs (Get-WindowsErrorCode, Get-KeeperProcessStartTime, Get-KeeperProcessReference, Read-KeeperProcessWorker and Read-KeeperDirectoryWorker) with a short loop that calls Register-RunspaceFunction and logs a failed registration at Error. The cache sizing workers are not registered any more. The shared pool module is unchanged.
+
+Proof for this entry is the import and test run recorded in the next entry; this entry describes the files only.
+
 ## [2026.12.22.063] - Architecture and index cover the storage, map, HTML and live page features
 Architecture and index cover the storage, map, HTML and live page features
 

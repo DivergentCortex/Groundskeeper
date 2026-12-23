@@ -20,18 +20,18 @@ function Get-KeeperActiveProcessPath {
         folder as in use. Processes the user may not inspect are counted in Unreadable and
         reported once.
 
-        A seat is a running process whose program name is one of -SeatName. A seat holds no
-        file under the cache open, so the paths cannot show which version it loaded; its start
+        A seat is a running process whose program name is one of -SeatName. A seat may hold no
+        file under the folder open, so the paths alone cannot show what it loaded; its start
         time can, and each seat is returned with it. StartKnown is false for a seat whose start
-        time could not be read, and the caller must then keep every version.
+        time could not be read, and the caller must then treat the folder as in use.
     .PARAMETER RootPrefix
         Folder paths to look for in each process, in every spelling a process might use.
     .PARAMETER SeatName
-        Program names that count as a seat, such as claude.
+        Program names that count as a seat, such as tool.
     .EXAMPLE
-        Get-KeeperActiveProcessPath -RootPrefix '/home/me/.claude/plugins/cache' -SeatName claude
+        Get-KeeperActiveProcessPath -RootPrefix '/home/me/.cache/tool' -SeatName tool
 
-        Returns the process-held strings under that cache and each running claude with its start time.
+        Returns the process-held strings under that folder and each running tool with its start time.
     .OUTPUTS
         PSCustomObject with Success, Paths, Seats, Holders (ProcessId, ProgramName, AgentId, Path),
         ProcessCount, Unreadable, Reduced, Reason,
@@ -95,7 +95,7 @@ function Get-KeeperActiveProcessPath {
         $workerArgument = @{ RootPrefix = $RootPrefix; SeatName = $SeatName }
         if ($null -ne $bootTimeUtc) { $workerArgument['BootTimeUtc'] = $bootTimeUtc }
         $references = @(Invoke-RunspacePool -InputObject $processFolders -WorkerName 'Read-KeeperProcessWorker' -Argument $workerArgument `
-                -ProgressActivity 'Scanning /proc for plugin cache holders' -SyncHash $script:SyncHash)
+                -ProgressActivity 'Scanning /proc for programs holding the folders' -SyncHash $script:SyncHash)
         $workerFailures = @($script:SyncHash['InvokeRunspacePool_Errors'])
         $chunkStatus = @($script:SyncHash['InvokeRunspacePool_WorkerStatus'].Values)
         $chunksNotComplete = @($chunkStatus | Where-Object { $_ -ne 'Complete' }).Count

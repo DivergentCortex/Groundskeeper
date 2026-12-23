@@ -19,23 +19,22 @@ function Get-KeeperProcessReference {
         per process; the caller reports the totals.
 
         A process is also reported as a seat when its program name, taken from the last part of
-        argv[0] or of the executable link, is one of -SeatName. A seat keeps no path under the
-        cache open, because its plugin files are read into memory when it starts, so the paths
-        above cannot show which version it loaded. Its start time can: the version it loaded is
-        the one the cache held when it started. SeatStartKnown is false when the start time
-        could not be read.
+        argv[0] or of the executable link, is one of -SeatName. A seat may keep no path under the
+        folder open, because a program can read its files into memory when it starts, so the
+        paths above cannot show what it loaded. Its start time can: it loaded what the folder
+        held when it started. SeatStartKnown is false when the start time could not be read.
     .PARAMETER ProcDirectory
         The /proc/<pid> folder.
     .PARAMETER RootPrefix
         Folder paths to look for, in every spelling a process might use.
     .PARAMETER SeatName
-        Program names that count as a seat, such as claude.
+        Program names that count as a seat, such as tool.
     .PARAMETER BootTimeUtc
         When the machine booted; needed to turn a start tick count into a time.
     .EXAMPLE
-        Get-KeeperProcessReference -ProcDirectory /proc/1234 -RootPrefix '/home/me/.claude/plugins/cache'
+        Get-KeeperProcessReference -ProcDirectory /proc/1234 -RootPrefix '/home/me/.cache/tool'
 
-        Returns the paths process 1234 holds under that cache.
+        Returns the paths process 1234 holds under that folder.
     .OUTPUTS
         PSCustomObject with Paths, Unreadable, ProgramName, AgentId, SeatName, SeatStartKnown,
         SeatStartUtc and SeatStartReason. It never logs, because it also runs inside pool

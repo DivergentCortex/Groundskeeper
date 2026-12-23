@@ -239,8 +239,8 @@
             Source = 'https://docs.ollama.com/faq' }
         @{ Id = 'DockerData'; Name = 'Docker images and containers'; Group = 'Investigate'; Platform = 'Any'; Mode = 'None'; Kind = 'Containers'
             Path = @('~/.docker/desktop', '~/.local/share/docker', '/var/lib/docker')
-            What = 'The disk Docker keeps its images, containers and volumes in; a sparse virtual disk can look far larger than the space it uses.'
-            IfGone = 'Images are pulled again, and anything stored only in a container or volume is lost. docker system prune is information only, never a safe cleanup: it removes stopped containers, unused networks and images, and can delete things you still want.'
+            What = 'The disk Docker keeps its images, containers and volumes in; Docker Desktop stores it in a sparse virtual disk that can look far larger than the space it uses, while native Docker uses an ordinary folder (the data-root).'
+            IfGone = 'Images are pulled again, and anything stored only in a container or volume is lost. docker info --format "{{.DockerRootDir}}" shows the data folder. docker system prune is information only, never a safe cleanup: it removes stopped containers, unused networks and images, and can delete things you still want.'
             Volatility = 'grows with use'
             Cleaner = 'docker system prune'
             Source = 'https://docs.docker.com/engine/storage/' }

@@ -102,13 +102,13 @@ if ($parseErrors.Count) { $parseErrors; exit 1 }
 "parse OK under $($PSVersionTable.PSVersion)"
 ```
 
-2. Import under Windows PowerShell 5.1. Import calls `Register-KeeperPoolWorker`, so a missing or failing pool worker fails the import:
+2. Import under Windows PowerShell 5.1. Import registers the pool worker functions in `Groundskeeper.psm1`, and a refused or failed registration is logged at Error:
 
 ```powershell
 powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "Import-Module .\Groundskeeper.psd1 -Force -ErrorAction Stop; Get-Command -Module Groundskeeper | Select-Object Name; 'import OK under ' + $PSVersionTable.PSVersion"
 ```
 
-Check that the exported commands are `Get-Groundskeeper`, `Invoke-Groundskeeper` and `Show-Groundskeeper`, and that import reports no error.
+Check that the exported commands are `Get-Groundskeeper`, `Invoke-Groundskeeper` and `Show-Groundskeeper`, and that import prints no Error line.
 
 3. Run a read-only scan under Windows PowerShell 5.1:
 

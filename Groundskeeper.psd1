@@ -1,7 +1,7 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    Module manifest for Groundskeeper, a rule-driven cleaner for agent plugin caches.
+    Module manifest for Groundskeeper, a storage finder and cleaner.
 
 .NOTES
     =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
@@ -28,7 +28,7 @@
     Author            = 'Curtis Leggett'
     CompanyName       = 'Divergent Cortex'
     Copyright         = '(c) 2026 Curt Leggett. Licensed under the MIT License.'
-    Description       = 'Groundskeeper - manages custom-marketplace plugin lifecycles and prunes stale agent plugin caches. Preview by default. Linux, Windows and macOS.'
+    Description       = 'Groundskeeper - finds where a machine''s storage went, flags the folders worth investigating and cleans only places that are known to rebuild themselves. Preview by default. Linux and Windows.'
     PowerShellVersion = '5.1'
     CompatiblePSEditions = @('Desktop', 'Core')
     FunctionsToExport = @(
@@ -42,7 +42,7 @@
     VariablesToExport = @('SyncHash')
     PrivateData = @{
         PSData = @{
-            Tags = @('cache','retention','cleanup','plugins','claude','codex','gemini','grok','powershell','cross-platform')
+            Tags = @('storage','disk-space','cleanup','cache','powershell','cross-platform')
             ProjectUri = 'https://github.com/DivergentCortex/Groundskeeper'
         }
     }

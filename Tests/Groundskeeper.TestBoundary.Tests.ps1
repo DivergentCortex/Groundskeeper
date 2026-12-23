@@ -7,7 +7,7 @@
 .DESCRIPTION
     Proves the guard that every delete asks: a path inside TestDrive is allowed, any other path is
     refused, the storage cleanup refuses a catalog outside TestDrive before it scans anything, and
-    the two functions that delete files leave a folder outside TestDrive untouched.
+    the function that deletes files leaves a folder outside TestDrive untouched.
 
 .EXAMPLE
     Invoke-Pester -Path ./Tests/Groundskeeper.TestBoundary.Tests.ps1 -Output Detailed
@@ -84,63 +84,4 @@ Describe 'Storage cleanup under a test run' {
         }
     }
 
-    It 'refuses to delete a cache version folder outside TestDrive' {
-        $outside = New-OutsideFolder
-        try {
-            $version = Join-Path $outside 'm/p/v'
-            InModuleScope Groundskeeper -Parameters @{ Version = $version; Root = $outside } {
-                param($Version, $Root)
-                $result = Remove-KeeperCacheVersion -Path $Version -Root $Root
-                $result.Success | Should -BeFalse
-                $result.Reason | Should -Be 'TestBoundary'
-            }
-            Test-Path -LiteralPath (Join-Path $version 'keep.bin') | Should -BeTrue
-        }
-        finally {
-            [System.IO.Directory]::Delete($outside, $true)
-        }
-    }
-
-    It 'still deletes a cache version folder inside TestDrive' {
-        $root = Join-Path $TestDrive 'cache-root'
-        $version = Join-Path $root 'm/p/v'
-        $null = New-Item -ItemType Directory -Path $version -Force
-        [System.IO.File]::WriteAllBytes((Join-Path $version 'gone.bin'), [byte[]]::new(100))
-        InModuleScope Groundskeeper -Parameters @{ Version = $version; Root = $root } {
-            param($Version, $Root)
-            $result = Remove-KeeperCacheVersion -Path $Version -Root $Root
-            $result.Success | Should -BeTrue
-            $result.Removed | Should -BeTrue
-        }
-        Test-Path -LiteralPath $version | Should -BeFalse
-    }
-}
-
-Describe 'Plugin updates under a test run' {
-    It 'refuses to update a plugin whose provider home is outside TestDrive' {
-        Mock Get-Command -ModuleName Groundskeeper { [pscustomobject]@{ Source = '/nonexistent/provider-cli' } } -ParameterFilter { $Name -eq 'claude' }
-        Mock Get-KeeperProviderPluginStatus -ModuleName Groundskeeper { }
-        $plugin = [pscustomobject]@{ Id = 'tools@example'; Marketplace = 'example'; Provider = 'Claude'; Scope = 'user'; InstalledVersion = '1.0.0'; LatestVersion = '2.0.0'; Enabled = $true }
-        InModuleScope Groundskeeper -Parameters @{ Plugin = $plugin; RealHome = (Join-Path $HOME '.claude') } {
-            param($Plugin, $RealHome)
-            $result = Invoke-KeeperProviderPluginUpdate -Plugin $Plugin -ProviderHome $RealHome -Confirm:$false
-            $result.Success | Should -BeFalse
-            $result.Updated | Should -BeFalse
-            $result.Reason | Should -Be 'TestBoundary'
-        }
-        Should -Invoke Get-KeeperProviderPluginStatus -ModuleName Groundskeeper -Times 0 -Exactly
-    }
-
-    It 'refuses an Update run against the real provider homes of the shipped config' {
-        Mock Get-KeeperProviderPluginStatus -ModuleName Groundskeeper {
-            [pscustomobject]@{ Success = $true; Reason = $null; ExitCode = 0; Plugins = @([pscustomobject]@{ Id = 'tools@example'; Marketplace = 'example'; Provider = 'Claude'; UpdateAvailable = $true; InstalledVersion = '1.0.0'; LatestVersion = '2.0.0' }) }
-        }
-        Mock Invoke-KeeperProviderPluginUpdate -ModuleName Groundskeeper { }
-        InModuleScope Groundskeeper {
-            $result = Invoke-KeeperPluginMaintenance -Provider Claude -Update -Confirm:$false
-            $result.Success | Should -BeFalse
-            $result.FailureCount | Should -Be 1
-        }
-        Should -Invoke Invoke-KeeperProviderPluginUpdate -ModuleName Groundskeeper -Times 0 -Exactly
-    }
 }
