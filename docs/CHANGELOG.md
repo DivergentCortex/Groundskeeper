@@ -1,5 +1,50 @@
 # Changelog
 
+## [2026.12.23.078] - Rendered tree, summary and finder tests use on-disk sizes; empty places are judged by file count
+Rendered tree, summary and finder tests use on-disk sizes; empty places are judged by file count
+
+The tree line and summary tests expect the size of the fixture as du reports it, and the finder test expects the place size as du reports it for the folder. A place with no files is now left out of the finder result by its file count, because an empty folder still occupies one directory block on disk and its byte count is no longer zero. Not yet run.
+
+## [2026.12.23.077] - Tree node tests compare folded sizes with du
+Tree node tests compare folded sizes with du
+
+The folded smaller-folders line and the other-files line are now compared with what du reports for the same fixture folders (the other-files line includes the folder's own directory block, as du does). The rendered tree and summary tests follow next. Not yet run.
+
+## [2026.12.23.076] - Scan tests compare the on-disk size with du
+Scan tests compare the on-disk size with du
+
+The scan tests now expect the allocated size that du -x -B1 reports for the same fixture (read on Linux; elsewhere they check it is at least the file length) and separately check the summed file length. A separate fixture with a 1 GiB sparse file, a hard link pair and a small file gave the same numbers as du for every folder and for the root (3149824, 8192, 16384, 3170304 bytes): the sparse file counted as zero, the hard link once, a one-byte file as 4096. Not yet verified on Windows.
+
+## [2026.12.23.075] - HTML report and live page tests use the Investigate group
+HTML report and live page tests use the Investigate group
+
+Both test files build an Investigate catalog entry, and the report test expects the Investigate mark. Not yet run.
+
+## [2026.12.23.074] - Cleanup tests use the Investigate group
+Cleanup tests use the Investigate group
+
+The cleanup tests build an Investigate entry and expect its status and refusal under that name. Not yet run.
+
+## [2026.12.23.073] - Finder tests use the Investigate group and its order
+Finder tests use the Investigate group and its order
+
+The finder tests build Investigate entries, expect Investigate places first and then the largest Safe to clean place, and expect the Investigate total row by that name. Not yet run.
+
+## [2026.12.23.072] - Help text, report header and map tests follow the Investigate name
+Help text, report header and map tests follow the Investigate name
+
+Help text in the cleanup, live page and map functions says Investigate instead of the old group name, the HTML report column header reads Last used, and the map tests use the Investigate group and its bracket label. The finder tests are being moved to the new group name and Investigate-first order; the rest of the test files follow. Not yet run.
+
+## [2026.12.23.071] - Totals and HTML report use the Investigate group and LastUsed
+Totals and HTML report use the Investigate group and LastUsed
+
+Get-KeeperStorageTotal now returns the Investigate row first and the Safe to clean row second. ConvertTo-KeeperHtmlReport reads the Investigate total, labels the stat, legend, tile and table marks Investigate, and reads the LastUsed date. The tests for these still use the old names and are renamed next, so a test run before that shows failures.
+
+## [2026.12.23.070] - Storage finder: the group is now named Investigate
+Storage finder: the group is now named Investigate
+
+Get-KeeperStorageFinding reads the catalog group Investigate (it rejected every Investigate entry before, because it only accepted the old name), reports the group and status as Investigate, orders Investigate places before Safe to clean, and names the date column LastUsed. An Investigate entry must still have Mode None. Not yet run: the consumers (cleanup, totals, map, HTML report, views) and the tests still use the old name and are renamed next.
+
 ## [2026.12.23.069] - Storage-only takeout verified: import, module tests, boundary tests and the plugin search
 Storage-only takeout verified: import, module tests, boundary tests and the plugin search
 
