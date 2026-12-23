@@ -52,9 +52,34 @@ foreach ($file in @($Private + $Public)) {
     }
 }
 
-$workerRegistration = Register-KeeperPoolWorker
-if (-not $workerRegistration.Success) {
-    Write-Log "Pool worker registration failed ($($workerRegistration.Reason)); the process scan and the cache sizing report their failure instead of running" -Severity Error
+$readProcess = {
+    param($Item, $SyncHash, [string[]]$RootPrefix, [string[]]$SeatName = @(), $BootTimeUtc)
+    $parameters = @{ ProcDirectory = $Item; RootPrefix = $RootPrefix; SeatName = $SeatName }
+    if ($null -ne $BootTimeUtc) { $parameters['BootTimeUtc'] = $BootTimeUtc }
+    $reference = Get-KeeperProcessReference @parameters
+    $reference | Add-Member -NotePropertyName ProcessId -NotePropertyValue ([System.IO.Path]::GetFileName($Item)) -PassThru
+}
+# the pool runspaces see only registered functions; none of these call Write-Log
+$poolFunction = [ordered]@{
+    'Get-WindowsErrorCode'       = ${function:Get-WindowsErrorCode}
+    'Get-KeeperProcessStartTime' = ${function:Get-KeeperProcessStartTime}
+    'Get-KeeperProcessReference' = ${function:Get-KeeperProcessReference}
+    'Read-KeeperProcessWorker'   = $readProcess
+    'Read-KeeperDirectoryWorker' = ${function:Read-KeeperDirectoryWorker}
+}
+foreach ($name in $poolFunction.Keys) {
+    $record = $null
+    try {
+        $record = Register-RunspaceFunction -Name $name -ScriptBlock $poolFunction[$name] -ErrorAction Stop
+    }
+    catch {
+        Write-Log "RunspaceFunctionRegister failed for '$name': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Error
+        continue
+    }
+    if ($null -eq $record -or $record.Status -in 'Refused', 'Failed') {
+        $status = if ($null -eq $record) { 'no record' } else { $record.Status }
+        Write-Log "RunspaceFunctionRegister for '$name' did not register ($status), so the pool does not carry it" -Severity Error
+    }
 }
 
 Export-ModuleMember -Function Get-Groundskeeper, Invoke-Groundskeeper, Show-Groundskeeper -Variable SyncHash
