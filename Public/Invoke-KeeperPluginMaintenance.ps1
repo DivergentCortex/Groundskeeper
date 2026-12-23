@@ -78,6 +78,14 @@ function Invoke-KeeperPluginMaintenance {
             if ($store) { $stores[$store] = $name }
             $applyProvider = $mode -eq 'Update' -and -not $WhatIfPreference
             if ($applyProvider) {
+                $boundaryPath = if ($providerConfig.Home) { [string]$providerConfig.Home } else { $lockRoot }
+                $boundary = Test-KeeperTestBoundary -Path $boundaryPath
+                if (-not $boundary.Allowed) {
+                    Write-Log "Plugin maintenance refused provider '$name': a test run may only change files under '$($boundary.Root)' and '$boundaryPath' is outside it" -Severity Error
+                    $errors.Add([pscustomobject]@{ Provider = $name; Reason = 'TestBoundary'; ExitCode = 5 })
+                    $stateExit = [Math]::Max($stateExit, 5)
+                    continue
+                }
                 $seatNames = @($providerConfig.SeatProcessNames | Where-Object { -not [string]::IsNullOrWhiteSpace($_) })
                 if ([string]::IsNullOrWhiteSpace($providerConfig.CacheRoot) -or $seatNames.Count -eq 0) {
                     Write-Log "Plugin maintenance cannot protect provider '$name': configure CacheRoot and SeatProcessNames in '$ConfigPath'" -Severity Error

@@ -15,8 +15,8 @@ function Invoke-KeeperCacheRetention {
         =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
 
         Alias: Invoke-CacheRetention (opt-in via Enable-KeeperAliases)
-        Related: Measure-KeeperDirectory (per-folder freshness and size rows), Measure-KeeperDiskUsage
-        (what is eating the space under a folder)
+        Related: Get-Groundskeeper (the report that reads this function's rows), Measure-KeeperFileSet
+        (the single-pass file statistics used to size each cache version)
 
     .DESCRIPTION
         Reads the rule file (Config/CacheRetentionRules.psd1 by default) and applies each rule.
@@ -54,7 +54,7 @@ function Invoke-KeeperCacheRetention {
         rule's KeepTargetOf is never counted stale.
 
         Every version folder that is not a symlink is sized on the shared runspace pool, with the
-        same file statistics Measure-KeeperDirectory uses. Every decision and removal is logged
+        same file statistics Measure-KeeperFileSet gathers. Every decision and removal is logged
         through Write-Log, and the result carries an ExitCode built from the mapped Windows error codes:
         0 when nothing failed and no threshold was breached, otherwise the highest code among
         the failures (112, disk full, for a breached threshold).
@@ -67,6 +67,13 @@ function Invoke-KeeperCacheRetention {
 
     .PARAMETER RuleName
         Apply only the rules with these names.
+
+    .PARAMETER RuleType
+        Apply only the rules of these types: VersionedCache, DiskThreshold or Clutter. A run for
+        free space alone names DiskThreshold and so touches no cache folder and no clutter folder.
+
+    .PARAMETER CodexListCache
+        Run cache shared with plugin status, so Codex is asked for its plugin list once per run.
 
     .PARAMETER Remove
         Delete the folders marked Remove. Without it the run only reports.
@@ -105,6 +112,11 @@ function Invoke-KeeperCacheRetention {
         [string]$ConfigPath = (Join-Path (Join-Path $script:KeeperRoot 'Config') 'CacheRetentionRules.psd1'),
 
         [string[]]$RuleName,
+
+        [ValidateSet('VersionedCache', 'DiskThreshold', 'Clutter')]
+        [string[]]$RuleType,
+
+        [hashtable]$CodexListCache,
 
         [switch]$Remove,
 
@@ -237,7 +249,7 @@ function Invoke-KeeperCacheRetention {
     if (-not $loaded.Success) {
         & $note 'RuleLoad' $ConfigPath $loaded.ExceptionType "$($loaded.Reason): $($loaded.Message)" $loaded.ExitCode
     }
-    $rules = @($loaded.Rules | Where-Object { -not $RuleName -or $RuleName -contains $_.Name })
+    $rules = @($loaded.Rules | Where-Object { (-not $RuleName -or $RuleName -contains $_.Name) -and (-not $RuleType -or $RuleType -contains $_.Type) })
     foreach ($wanted in @($RuleName | Where-Object { $_ -and ($loaded.Rules.Name -notcontains $_) })) {
         Write-Log "Invoke-KeeperCacheRetention has no rule named '$wanted' in '$ConfigPath'" -Severity Warning
         & $note 'RuleName' $wanted $null 'no rule has this name' (Get-WindowsErrorCode -HResult 0x8007000D)
@@ -266,7 +278,7 @@ function Invoke-KeeperCacheRetention {
                 }
             }
             elseif ($rule.Provider -eq 'Codex') {
-                $manifest = Get-KeeperCodexInstalledCachePath -Rule $rule
+                $manifest = Get-KeeperCodexInstalledCachePath -Rule $rule -CodexListCache $CodexListCache
                 if (-not $manifest.Success) {
                     & $note 'InstalledInventory' $rule.Root $manifest.ExceptionType "$($manifest.Reason): $($manifest.Message)" $manifest.ExitCode
                 }

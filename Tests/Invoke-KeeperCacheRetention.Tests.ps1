@@ -48,7 +48,7 @@ BeforeAll {
     }
 
     $script:OnLinux = ($IsWindows -eq $false) -and ($IsMacOS -ne $true)
-    $script:Work = Join-Path ([System.IO.Path]::GetTempPath()) ("keeperretention_" + [guid]::NewGuid().ToString('N'))
+    $script:Work = Join-Path $TestDrive ("keeperretention_" + [guid]::NewGuid().ToString('N'))
     $null = New-Item -ItemType Directory -Path $script:Work -Force
     $script:Holders = [System.Collections.Generic.List[object]]::new()
 

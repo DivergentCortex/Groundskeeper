@@ -10,7 +10,8 @@ function Get-KeeperPluginStatus {
         [string[]]$Provider = @('All'),
         [string[]]$IncludeMarketplace,
         [string[]]$ExcludeMarketplace,
-        [string]$ConfigPath=(Join-Path (Join-Path $script:KeeperRoot 'Config') 'CacheRetentionRules.psd1')
+        [string]$ConfigPath=(Join-Path (Join-Path $script:KeeperRoot 'Config') 'CacheRetentionRules.psd1'),
+        [hashtable]$CodexListCache
     )
 
     Write-Log "Starting Get-KeeperPluginStatus (providers=$($Provider -join ','))" -Severity Info
@@ -33,6 +34,7 @@ function Get-KeeperPluginStatus {
     $stores = @{}
     $scanCount = 0
     $success = $true
+    $providerSuccess = @{}
     $providerList = @($providersToScan | Sort-Object -Unique)
     $statusActivity = 'Get-KeeperPluginStatus checking providers'
     $statusWatch = [System.Diagnostics.Stopwatch]::StartNew()
@@ -59,10 +61,11 @@ function Get-KeeperPluginStatus {
                 $sourceRegistry = Get-KeeperProviderPluginStatus -Provider Claude -ProviderHome $sourceConfig.Home -PluginRoot $sourceConfig.PluginRoot -IncludeMarketplace $includes.ToArray() -ExcludeMarketplace $excludes -Catalogs $catalogs
                 foreach ($market in $sourceRegistry.Marketplaces) { $registeredMarketplaces.Add($market) }
             }
-            $inventory = Get-KeeperProviderPluginStatus -Provider $name -ProviderHome $providerConfig.Home -PluginRoot $providerConfig.PluginRoot -IncludeMarketplace $includes.ToArray() -ExcludeMarketplace $excludes -Catalogs $catalogs -RegisteredMarketplace $registeredMarketplaces.ToArray()
+            $inventory = Get-KeeperProviderPluginStatus -Provider $name -ProviderHome $providerConfig.Home -PluginRoot $providerConfig.PluginRoot -IncludeMarketplace $includes.ToArray() -ExcludeMarketplace $excludes -Catalogs $catalogs -RegisteredMarketplace $registeredMarketplaces.ToArray() -CodexListCache $CodexListCache
             if ($store -and $inventory.Success) { $stores[$store] = $name }
             foreach ($market in $inventory.Marketplaces) { $registeredMarketplaces.Add($market) }
         }
+        $providerSuccess[[string]$name] = [bool]$inventory.Success
         if (-not $inventory.Success) {
             $success = $false
             $rows.Add([pscustomobject]@{
@@ -115,8 +118,9 @@ function Get-KeeperPluginStatus {
     if ($success) { Write-Log "Get-KeeperPluginStatus completed: $summary" -Severity Success }
     else { Write-Log "Get-KeeperPluginStatus finished with provider inventory failures: $summary" -Severity Warning }
     foreach ($row in $rows) {
-        $row.PSObject.Properties.Add([psnoteproperty]::new('Success',$success))
-        $row.PSObject.Properties.Add([psnoteproperty]::new('ExitCode',$(if ($success){0}else{13})))
+        $rowSuccess = if ($providerSuccess.ContainsKey([string]$row.Provider)) { $providerSuccess[[string]$row.Provider] } else { $success }
+        $row.PSObject.Properties.Add([psnoteproperty]::new('Success',$rowSuccess))
+        $row.PSObject.Properties.Add([psnoteproperty]::new('ExitCode',$(if ($rowSuccess){0}else{13})))
         $row.PSObject.Properties.Add([psnoteproperty]::new('PluginKey',([string]$row.Plugin).ToLowerInvariant()))
         $row.PSObject.Properties.Add([psnoteproperty]::new('MarketplaceKey',([string]$row.Marketplace).ToLowerInvariant()))
         if ($null -eq $row.PSObject.Properties['InventorySuccess']) {

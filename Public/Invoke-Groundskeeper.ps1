@@ -1,7 +1,51 @@
 function Invoke-Groundskeeper {
     <#
     .SYNOPSIS
-        Previews or applies Groundskeeper plugin and cache maintenance.
+        Shows what can be cleaned and, with -Apply, cleans what is judged safe.
+    .DESCRIPTION
+        With nothing after it, Invoke-Groundskeeper shows the same list as Get-Groundskeeper
+        and removes nothing. Add -Apply and every place in the Safe to clean group that is
+        ready is emptied, asking about each one first. Add -Force as well, or pass
+        -Confirm:$false, and it does not ask. Places in the Your call group are never touched,
+        a place a running program has open is skipped and named, and every place is checked
+        again right before its delete. Only the contents of known cleanup folders are removed;
+        the folders stay, links are removed without being followed, and models and downloads
+        are never in the Safe to clean group. Every removal is logged.
+
+        -Plugins and -Cache run the older plugin update and cache retention work instead of the
+        storage cleanup; -Apply and -Force work the same way there.
+    .PARAMETER Plugins
+        Runs plugin maintenance for the chosen providers instead of the storage cleanup.
+    .PARAMETER Cache
+        Runs cache retention for the configured rules instead of the storage cleanup.
+    .PARAMETER Apply
+        Changes things. Without it only a preview is shown.
+    .PARAMETER Force
+        With -Apply, skips the questions only. Without -Apply it changes nothing. A place in
+        use is still skipped and named, and nothing outside the known cleanup folders is touched.
+    .PARAMETER Provider
+        Providers for -Plugins.
+    .PARAMETER ConfigPath
+        The cache rule file for -Plugins and -Cache.
+    .PARAMETER CatalogPath
+        The storage catalog for the storage cleanup.
+    .PARAMETER ItemId
+        Limits the storage cleanup to these catalog ids.
+    .EXAMPLE
+        Invoke-Groundskeeper
+
+        Shows what could be cleaned, largest first, and removes nothing.
+    .EXAMPLE
+        Invoke-Groundskeeper -Apply
+
+        Cleans the Safe to clean places, asking before each one.
+    .EXAMPLE
+        Invoke-Groundskeeper -Apply -Force
+
+        Cleans the Safe to clean places without asking.
+    .OUTPUTS
+        Storage cleanup: rows with the Groundskeeper.StorageRow type name (places, totals, drives).
+        With -Plugins or -Cache: one Groundskeeper.MaintenanceSummary record.
     #>
     [CmdletBinding(SupportsShouldProcess=$true, ConfirmImpact='High')]
     [OutputType([pscustomobject])]
@@ -9,17 +53,26 @@ function Invoke-Groundskeeper {
         [switch]$Plugins,
         [switch]$Cache,
         [switch]$Apply,
+        [switch]$Force,
         [ValidateSet('Claude','Raven','Codex','Gemini','Grok','All')]
         [string[]]$Provider=@('All'),
-        [string]$ConfigPath=(Join-Path (Join-Path $script:KeeperRoot 'Config') 'CacheRetentionRules.psd1')
+        [string]$ConfigPath=(Join-Path (Join-Path $script:KeeperRoot 'Config') 'CacheRetentionRules.psd1'),
+        [string]$CatalogPath=(Join-Path (Join-Path $script:KeeperRoot 'Config') 'StorageCatalog.psd1'),
+        [string[]]$ItemId=@()
     )
 
-    Write-Log "Starting Invoke-Groundskeeper (providers=$($Provider -join ','), apply=$([bool]$Apply), config='$ConfigPath')" -Severity Info
+    Write-Log "Starting Invoke-Groundskeeper (providers=$($Provider -join ','), apply=$([bool]$Apply), force=$([bool]$Force), config='$ConfigPath')" -Severity Info
+    if ($Force -and $Apply -and -not $PSBoundParameters.ContainsKey('Confirm')) { $ConfirmPreference = 'None' }
+    if (-not ($Plugins -or $Cache)) {
+        Invoke-KeeperStorageCleanup -Apply:$Apply -Force:$Force -CatalogPath $CatalogPath -ItemId $ItemId
+        return
+    }
+
     $pluginResult = $null
     $cacheResult = $null
     $providerScoped = $Provider -notcontains 'All'
-    $runPlugins = $Plugins -or -not $Cache
-    $runCache = $Cache -or (-not $Plugins -and -not $providerScoped)
+    $runPlugins = [bool]$Plugins
+    $runCache = [bool]$Cache
     $invalidScope = $Cache -and $providerScoped
 
     if ($invalidScope) {
