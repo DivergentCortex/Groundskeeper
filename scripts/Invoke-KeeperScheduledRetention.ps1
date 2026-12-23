@@ -22,7 +22,7 @@ param(
 )
 
 $moduleRoot = Split-Path -Parent $PSScriptRoot
-Import-Module (Join-Path $moduleRoot '_modules/ps/DivergentCortex.Witness/DivergentCortex.Witness.psd1') -DisableNameChecking -ErrorAction Stop
+Import-Module (Join-Path $moduleRoot 'Modules/DivergentCortex.Witness/DivergentCortex.Witness.psd1') -DisableNameChecking -ErrorAction Stop
 . (Join-Path $moduleRoot 'Private/Get-WindowsErrorCode.ps1')
 
 $exitCode = 0

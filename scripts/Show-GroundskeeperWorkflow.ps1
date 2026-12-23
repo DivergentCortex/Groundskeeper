@@ -13,12 +13,12 @@ param(
 )
 
 $moduleRoot = Split-Path -Parent $PSScriptRoot
-Import-Module (Join-Path $moduleRoot '_modules/ps/DivergentCortex.Witness/DivergentCortex.Witness.psd1') -DisableNameChecking -ErrorAction Stop
+Import-Module (Join-Path $moduleRoot 'Modules/DivergentCortex.Witness/DivergentCortex.Witness.psd1') -DisableNameChecking -ErrorAction Stop
 . (Join-Path $moduleRoot 'Private/Get-WindowsErrorCode.ps1')
 
 if ($AssessInstalled -or $PreviewInstalled) {
     Import-Module (Join-Path $moduleRoot 'Groundskeeper.psd1') -ErrorAction Stop
-    if ($AssessInstalled) { Get-Groundskeeper }
+    if ($AssessInstalled) { Get-Groundskeeper -Plugins -Cache -Storage -Clutter }
     else {
         Invoke-Groundskeeper -Plugins |
             Select-Object Mode, Success, ExitCode, PluginProposedCount, PluginUpdatedCount |
@@ -98,7 +98,7 @@ if ($exitCode -eq 0) {
 
 if ($exitCode -eq 0) {
     $PSDefaultParameterValues = @{ 'Get-Groundskeeper:ConfigPath' = $rulesPath; 'Invoke-Groundskeeper:ConfigPath' = $rulesPath }
-    $assessment = @(Get-Groundskeeper)
+    $assessment = @(Get-Groundskeeper -Plugins -Cache -Storage -Clutter)
     $assessment | Select-Object Section, Rule, Metric, Value, Unit, Status | Format-Table -AutoSize
 
     $preview = Invoke-Groundskeeper -Cache
