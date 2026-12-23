@@ -2,7 +2,7 @@
 function Register-KeeperPoolWorker {
     <#
     .SYNOPSIS
-        Registers the functions that run inside the shared runspace pool: the /proc reader and the cache folder sizer.
+        Registers the functions that run inside the shared runspace pool: the /proc reader, the cache folder sizer and the folder lister of the storage scan.
     .NOTES
         =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
         -  Author:        Curtis Leggett                                  -
@@ -13,11 +13,12 @@ function Register-KeeperPoolWorker {
         -  it is not water they seek, but the truth beneath the trees     -
         =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
     .DESCRIPTION
-        The pool runs in separate runspaces that see only registered functions. Two workers are
+        The pool runs in separate runspaces that see only registered functions. Three workers are
         registered with the functions they call: Read-KeeperProcessWorker reads one /proc folder
-        through Get-KeeperProcessReference and Get-KeeperProcessStartTime, and
+        through Get-KeeperProcessReference and Get-KeeperProcessStartTime,
         Measure-KeeperCacheWorker sizes one cache version folder through
-        Measure-KeeperCacheCandidate and Measure-KeeperFileSet. Get-WindowsErrorCode is shared.
+        Measure-KeeperCacheCandidate and Measure-KeeperFileSet, and Read-KeeperDirectoryWorker
+        lists a folder and a few levels below it for the storage scan. Get-WindowsErrorCode is shared.
         None of them call Write-Log; they return what they found and the caller reports it.
         Registration is idempotent: an unchanged definition leaves the open pool as it is.
     .EXAMPLE
@@ -51,6 +52,7 @@ function Register-KeeperPoolWorker {
         'Measure-KeeperFileSet'        = ${function:Measure-KeeperFileSet}
         'Measure-KeeperCacheCandidate' = ${function:Measure-KeeperCacheCandidate}
         'Measure-KeeperCacheWorker'    = $sizeOne
+        'Read-KeeperDirectoryWorker'   = ${function:Read-KeeperDirectoryWorker}
     }
 
     $registered = [System.Collections.Generic.List[string]]::new()

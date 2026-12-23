@@ -25,6 +25,13 @@ function Invoke-KeeperProviderPluginUpdate {
         $folder = switch ($Plugin.Provider) { 'Codex' { '.codex' } 'Raven' { '.claude/ravens' } default { '.claude' } }
         $ProviderHome = Join-Path $HOME $folder
     }
+    if (-not $Preview) {
+        $boundary = Test-KeeperTestBoundary -Path $ProviderHome
+        if (-not $boundary.Allowed) {
+            Write-Log "PluginUpdate refused '$($Plugin.Id)' for provider '$($Plugin.Provider)': a test run may only change files under '$($boundary.Root)' and '$ProviderHome' is outside it" -Severity Error
+            return [pscustomobject]@{ Success=$false; Plugin=$Plugin.Id; Marketplace=$Plugin.Marketplace; PreviousVersion=$Plugin.InstalledVersion; InstalledVersion=$null; Refreshed=$false; Updated=$false; Reason='TestBoundary'; ExitCode=(Get-WindowsErrorCode -HResult 0x80070005) }
+        }
+    }
     if ($Plugin.Provider -eq 'Codex') { $env:CODEX_HOME = $ProviderHome }
     elseif ($Plugin.Provider -eq 'Claude' -and $ProviderHome -eq (Join-Path $HOME '.claude')) { $env:CLAUDE_CONFIG_DIR = $null }
     else { $env:CLAUDE_CONFIG_DIR = $ProviderHome }

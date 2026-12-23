@@ -13,10 +13,8 @@ function Measure-KeeperCacheCandidate {
         =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
     .DESCRIPTION
         Lists every file under the folder once, without following symlinked folders, and totals
-        them with Measure-KeeperFileSet, the same single-pass statistics Measure-KeeperDirectory
-        uses. The public command is not called here because it logs an Info start and end pair
-        per call, and a run sizes many folders. A path that cannot be listed returns Success
-        false and the folder is treated as unmeasured, never as small. The function never calls
+        them with Measure-KeeperFileSet, the single-pass file statistics. A path that cannot be
+        listed returns Success false and the folder is treated as unmeasured, never as small. The function never calls
         Write-Log because it also runs inside the shared runspace pool; the caller reports the
         result.
     .PARAMETER Path

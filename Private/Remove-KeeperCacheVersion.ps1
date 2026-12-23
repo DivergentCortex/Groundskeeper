@@ -64,6 +64,12 @@ function Remove-KeeperCacheVersion {
         return (& $outcome $false $false 'OutsideRuleRoot' $null (Get-WindowsErrorCode -HResult 0x8007007B))
     }
 
+    $boundary = Test-KeeperTestBoundary -Path $Path
+    if (-not $boundary.Allowed) {
+        Write-Log "CacheVersionRemove refused '$Path': a test run may only change files under '$($boundary.Root)'" -Severity Error
+        return (& $outcome $false $false 'TestBoundary' $null (Get-WindowsErrorCode -HResult 0x80070005))
+    }
+
     $info = $null
     try {
         $info = [System.IO.DirectoryInfo]::new($Path)

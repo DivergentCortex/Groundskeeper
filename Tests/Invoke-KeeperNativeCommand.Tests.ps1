@@ -52,6 +52,13 @@ Describe 'Invoke-KeeperNativeCommand' -Skip:($IsWindows -eq $true) {
         $result.TimedOut | Should -BeFalse
     }
 
+    It 'gives the program a closed standard input so one that reads it does not wait on the terminal' {
+        $result = & $script:Run 'cat >/dev/null; printf eof' -Timeout 5
+        $result.Success | Should -BeTrue
+        $result.StandardOutput | Should -Be 'eof'
+        $result.TimedOut | Should -BeFalse
+    }
+
     It 'passes each argument to the program unsplit' {
         $result = & $script:Run 'printf "%s|" "$@"' -Arguments @('plugin', 'two words', '--json')
         $result.StandardOutput | Should -Be 'plugin|two words|--json|'
@@ -96,7 +103,43 @@ Describe 'Invoke-KeeperNativeCommand' -Skip:($IsWindows -eq $true) {
             $Severity -eq 'Info' -and $Message -match "was ended after \d+ ms$"
         }
         Should -Invoke Write-Log -ModuleName Groundskeeper -Times 1 -Exactly -ParameterFilter {
-            $Severity -eq 'Warning' -and $Message -match 'gave up after \d+ ms and the program was ended$'
+            $Severity -eq 'Warning' -and $Message -match 'gave up after \d+ ms and the program was ended; it had written no output$'
+        }
+    }
+
+    It 'keeps what a program wrote before it hung and shows the tail of its standard error' {
+        Mock Write-Log -ModuleName Groundskeeper {}
+        $result = & $script:Run "printf '%s' 'half'; printf '%s' 'starting up then waiting' 1>&2; exec sleep 30" -Timeout 1
+        $result.TimedOut | Should -BeTrue
+        $result.StandardOutput | Should -Be 'half'
+        $result.StandardError | Should -Be 'starting up then waiting'
+        Should -Invoke Write-Log -ModuleName Groundskeeper -Times 1 -Exactly -ParameterFilter {
+            $Severity -eq 'Warning' -and $Message -match "stderr tail: 'starting up then waiting'$"
+        }
+    }
+
+    It 'falls back to the tail of standard output when a hung program wrote nothing to standard error' {
+        Mock Write-Log -ModuleName Groundskeeper {}
+        $null = & $script:Run "printf '%s' 'only stdout'; exec sleep 30" -Timeout 1
+        Should -Invoke Write-Log -ModuleName Groundskeeper -Times 1 -Exactly -ParameterFilter {
+            $Severity -eq 'Warning' -and $Message -match "stderr was empty, stdout tail: 'only stdout'$"
+        }
+    }
+
+    It 'leaves credentials out of the logged tail while the result keeps the raw text' {
+        Mock Write-Log -ModuleName Groundskeeper {}
+        $result = & $script:Run "printf '%s' 'login api_key=hunter2hunter2 Bearer abc.def.ghi' 1>&2; exec sleep 30" -Timeout 1
+        $result.StandardError | Should -Match 'hunter2hunter2'
+        Should -Invoke Write-Log -ModuleName Groundskeeper -Times 1 -Exactly -ParameterFilter {
+            $Severity -eq 'Warning' -and $Message -match 'api_key=<redacted>' -and $Message -match 'Bearer <redacted>' -and $Message -notmatch 'hunter2hunter2'
+        }
+    }
+
+    It 'shows the standard error tail when a program exits with a failure' {
+        Mock Write-Log -ModuleName Groundskeeper {}
+        $null = & $script:Run "printf '%s' 'plugin store is locked' 1>&2; exit 3" -Timeout 5
+        Should -Invoke Write-Log -ModuleName Groundskeeper -Times 1 -Exactly -ParameterFilter {
+            $Severity -eq 'Warning' -and $Message -match "exited with 3 after \d+ ms; stderr tail: 'plugin store is locked'$"
         }
     }
 
