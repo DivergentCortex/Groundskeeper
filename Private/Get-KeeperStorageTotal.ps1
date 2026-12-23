@@ -1,7 +1,7 @@
 function Get-KeeperStorageTotal {
     <#
     .SYNOPSIS
-        Builds the two group total rows (Safe to clean, Your call) for a list of storage findings.
+        Builds the two group total rows (Investigate, Safe to clean) for a list of storage findings.
     .NOTES
         =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
         -  Author:        Curtis Leggett                                  -
@@ -19,7 +19,7 @@ function Get-KeeperStorageTotal {
     .EXAMPLE
         Get-KeeperStorageTotal -Finding $found.Finding
 
-        Returns the Safe to clean row and the Your call row.
+        Returns the Investigate row and the Safe to clean row.
     .OUTPUTS
         PSCustomObject rows with RecordType StorageTotal.
     #>
@@ -30,7 +30,7 @@ function Get-KeeperStorageTotal {
         [object[]]$Finding = @()
     )
 
-    foreach ($group in 'Safe to clean', 'Your call') {
+    foreach ($group in 'Investigate', 'Safe to clean') {
         $member = @($Finding | Where-Object { $_.Group -eq $group })
         $ready = [long]0
         $size = [long]0

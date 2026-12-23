@@ -15,7 +15,7 @@ function Invoke-KeeperStorageCleanup {
         Without Apply it returns the same rows as Get-Groundskeeper and removes nothing. With
         Apply every Safe to clean place that is Ready is offered one at a time through
         ShouldProcess, so each one is asked about unless the caller passed -Confirm:$false. A
-        Your call place, a place in use, and a place whose check failed are never removed. Each
+        Investigate place, a place in use, and a place whose check failed are never removed. Each
         removal re-checks the place right before the delete (Remove-KeeperStorageItem). The rows
         come back with Status set to what happened (Removed, Declined, In use, Failed), then one
         CleanupTotal row, then the drives measured after the work.

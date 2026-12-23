@@ -19,9 +19,9 @@ function Get-KeeperStorageFinding {
         root or a folder that holds the home folder. Every remaining folder is sized in one scan on
         the shared pool. Each removable entry is then checked against the running processes; an
         entry a process holds a file in is In use, and when the process list cannot be read the
-        entry is Not checked, so it is never offered for removal. Entries in the Your call group
+        entry is Not checked, so it is never offered for removal. Entries in the Investigate group
         are only measured. Empty folders are left out. The records come largest first inside each
-        group, Safe to clean before Your call.
+        group, Investigate before Safe to clean.
     .PARAMETER CatalogPath
         The catalog file.
     .PARAMETER ItemId
@@ -56,7 +56,7 @@ function Get-KeeperStorageFinding {
         }
     }
     $separator = [System.IO.Path]::DirectorySeparatorChar
-    $groupText = @{ Safe = 'Safe to clean'; YourCall = 'Your call' }
+    $groupText = @{ Safe = 'Safe to clean'; Investigate = 'Investigate' }
     $platform = if ($IsLinux) { 'Linux' } elseif ($IsWindows) { 'Windows' } else { 'Other' }
 
     Write-Log "StorageFinding starting from '$CatalogPath' for $platform" -Severity Info
@@ -88,9 +88,9 @@ function Get-KeeperStorageFinding {
         if ($id -notmatch '^[A-Za-z0-9]+$') { $problem = 'Id must be letters and digits' }
         elseif (-not $seen.Add($id)) { $problem = 'Id is used twice' }
         elseif ([string]::IsNullOrWhiteSpace([string]$item.Name)) { $problem = 'Name is missing' }
-        elseif ($item.Group -notin @('Safe', 'YourCall')) { $problem = 'Group must be Safe or YourCall' }
+        elseif ($item.Group -notin @('Safe', 'Investigate')) { $problem = 'Group must be Safe or Investigate' }
         elseif ($item.Mode -notin @('Contents', 'None')) { $problem = 'Mode must be Contents or None' }
-        elseif ($item.Group -eq 'YourCall' -and $item.Mode -ne 'None') { $problem = 'a YourCall entry must have Mode None' }
+        elseif ($item.Group -eq 'Investigate' -and $item.Mode -ne 'None') { $problem = 'an Investigate entry must have Mode None' }
         elseif ($item.Platform -notin @('Linux', 'Windows', 'Any')) { $problem = 'Platform must be Linux, Windows or Any' }
         elseif (@($item.Path | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) }).Count -eq 0) { $problem = 'Path is missing' }
         if ($problem) {
@@ -174,11 +174,11 @@ function Get-KeeperStorageFinding {
                 if ($scan.FolderNewestTicks[$position] -gt $newest) { $newest = $scan.FolderNewestTicks[$position] }
             }
         }
-        if ($bytes -eq 0) { continue }
+        if ($files -eq 0) { continue }
         $newestDate = if ($newest -gt 0) { [datetime]::new($newest, [System.DateTimeKind]::Utc).ToLocalTime() } else { $null }
         $ageDays = if ($newest -gt 0) { [int][math]::Floor(($reference - [datetime]::new($newest, [System.DateTimeKind]::Utc)).TotalDays) } else { $null }
         $inUse = $false
-        $status = 'Your call'
+        $status = 'Investigate'
         if ($item.Group -eq $groupText['Safe'] -and $item.Mode -eq 'Contents') {
             if (-not $holdKnown) { $inUse = $true; $status = 'Not checked' }
             else {
@@ -195,7 +195,7 @@ function Get-KeeperStorageFinding {
             IfGone         = $item.IfGone
             SizeBytes      = $bytes
             FileCount      = $files
-            NewestFileDate = $newestDate
+            LastUsed       = $newestDate
             AgeDays        = $ageDays
             Status         = $status
             InUse          = $inUse
@@ -208,7 +208,7 @@ function Get-KeeperStorageFinding {
         $finding.Add($record)
         Write-Log "StorageFinding '$($item.Id)' $($item.Group): $bytes bytes in $files file(s), status $status" -Severity Verbose
     }
-    $ordered = @($finding | Sort-Object @{ Expression = { if ($_.Group -eq $groupText['Safe']) { 0 } else { 1 } } }, @{ Expression = 'SizeBytes'; Descending = $true })
+    $ordered = @($finding | Sort-Object @{ Expression = { if ($_.Group -eq $groupText['Investigate']) { 0 } else { 1 } } }, @{ Expression = 'SizeBytes'; Descending = $true })
     $safeBytes = [long]0
     foreach ($row in $ordered) { if ($row.CanClean) { $safeBytes += $row.SizeBytes } }
     Write-Log "StorageFinding completed: $($ordered.Count) place(s) with data, $safeBytes byte(s) ready to clean, $($rejected.Count) entry(ies) rejected, scan $($scan.Seconds) s" -Severity Success

@@ -87,8 +87,8 @@ function ConvertTo-KeeperHtmlReport {
     $invariant = [System.Globalization.CultureInfo]::InvariantCulture
     $enc = { param($text) [System.Net.WebUtility]::HtmlEncode([string]$text) }
     $percent = { param($part, $whole) if ($whole -gt 0) { [Math]::Min(100.0, [Math]::Max(0.0, 100.0 * $part / $whole)).ToString('F1', $invariant) } else { '0.0' } }
-    $tagClass = { param($text) switch ($text) { 'safe to clean' { 'safe' } 'your call' { 'call' } default { '' } } }
-    $markText = { param($text) switch ($text) { 'safe' { 'Safe to clean' } 'call' { 'Your call' } default { '' } } }
+    $tagClass = { param($text) switch ($text) { 'safe to clean' { 'safe' } 'investigate' { 'call' } default { '' } } }
+    $markText = { param($text) switch ($text) { 'safe' { 'Safe to clean' } 'call' { 'Investigate' } default { '' } } }
     $ageText = {
         param($ticks)
         if ([long]$ticks -gt 0) { Format-KeeperAge -Timestamp ([datetime]::new([long]$ticks, [System.DateTimeKind]::Utc).ToLocalTime()) -Now $GeneratedAt } else { '' }
@@ -111,7 +111,7 @@ function ConvertTo-KeeperHtmlReport {
         $null = $html.AppendLine('</style></head><body><main>')
 
         $safeTotal = @($Total | Where-Object { $_.Group -eq 'Safe to clean' })[0]
-        $callTotal = @($Total | Where-Object { $_.Group -eq 'Your call' })[0]
+        $callTotal = @($Total | Where-Object { $_.Group -eq 'Investigate' })[0]
         $safeReady = if ($safeTotal) { [long]$safeTotal.ReadyBytes } else { [long]0 }
         $callBytes = if ($callTotal) { [long]$callTotal.SizeBytes } else { [long]0 }
         $null = $html.AppendLine('<section><h1>Groundskeeper storage report</h1>')
@@ -125,18 +125,18 @@ function ConvertTo-KeeperHtmlReport {
                 @('Folders', ('{0:N0}' -f [long]$scan.DirectoryCount)),
                 @('Files', ('{0:N0}' -f [long]$scan.TotalFiles)),
                 @('Safe to clean, ready', (Format-KeeperSize -DataValue $safeReady)),
-                @('Your call', (Format-KeeperSize -DataValue $callBytes)))) {
+                @('Investigate', (Format-KeeperSize -DataValue $callBytes)))) {
             $null = $html.AppendLine("<div class=""stat""><span class=""muted"">$(& $enc $stat[0])</span><b>$(& $enc $stat[1])</b></div>")
         }
         $null = $html.AppendLine('</div></section>')
 
         $null = $html.AppendLine('<section><h2>Cleanup list</h2>')
-        $null = $html.AppendLine('<p class="muted">Safe to clean places are rebuilt or downloaded again by the program that owns them. Your call places are never cleaned by Groundskeeper.</p>')
-        $null = $html.AppendLine('<table><thead><tr><th><input type="checkbox" id="pickall" title="Tick every place that can be cleaned"></th><th>Group</th><th>Place</th><th>If it goes</th><th class="num">Size</th><th class="num">Files</th><th class="num">Newest file</th><th>Status</th></tr></thead><tbody>')
+        $null = $html.AppendLine('<p class="muted">Safe to clean places are rebuilt or downloaded again by the program that owns them. Investigate places are never cleaned by Groundskeeper.</p>')
+        $null = $html.AppendLine('<table><thead><tr><th><input type="checkbox" id="pickall" title="Tick every place that can be cleaned"></th><th>Group</th><th>Place</th><th>If it goes</th><th class="num">Size</th><th class="num">Files</th><th class="num">Last used</th><th>Status</th></tr></thead><tbody>')
         foreach ($item in @($Model.Finding)) {
             $itemClass = if ($item.Group -eq 'Safe to clean') { 'safe' } else { 'call' }
             $box = if ($item.CanClean) { "<input type=""checkbox"" class=""pick"" data-id=""$(& $enc $item.Id)"" data-bytes=""$([long]$item.SizeBytes)"">" } else { '' }
-            $age = if ($null -ne $item.NewestFileDate) { Format-KeeperAge -Timestamp ([datetime]$item.NewestFileDate) -Now $GeneratedAt } else { '' }
+            $age = if ($null -ne $item.LastUsed) { Format-KeeperAge -Timestamp ([datetime]$item.LastUsed) -Now $GeneratedAt } else { '' }
             $null = $html.AppendLine("<tr class=""$itemClass""><td>$box</td><td><span class=""mark $itemClass"">$(& $enc $item.Group)</span></td><td><b>$(& $enc $item.Name)</b><br><span class=""muted"">$(& $enc $item.What)</span></td><td>$(& $enc $item.IfGone)</td><td class=""num"">$(& $enc (Format-KeeperSize -DataValue $item.SizeBytes))</td><td class=""num"">$(& $enc ('{0:N0}' -f [long]$item.FileCount))</td><td class=""num"">$(& $enc $age)</td><td>$(& $enc $item.Status)</td></tr>")
         }
         if (@($Model.Finding).Count -eq 0) {
@@ -175,7 +175,7 @@ function ConvertTo-KeeperHtmlReport {
             $position = 'left:{0}%;top:{1}%;width:{2}%;height:{3}%' -f $tile.X.ToString('F3', $invariant), $tile.Y.ToString('F3', $invariant), $tile.Width.ToString('F3', $invariant), $tile.Height.ToString('F3', $invariant)
             $null = $html.AppendLine("<a class=""$class""$href style=""$position"" title=""$(& $enc $node.Name): $(& $enc (Format-KeeperSize -DataValue $node.Bytes))"">$label</a>")
         }
-        $null = $html.AppendLine('</div><div class="legend muted"><span class="mark safe">Safe to clean</span> <span class="mark call">Your call</span> Click a tile to open it in the tree.</div></section>')
+        $null = $html.AppendLine('</div><div class="legend muted"><span class="mark safe">Safe to clean</span> <span class="mark call">Investigate</span> Click a tile to open it in the tree.</div></section>')
 
         $carry = New-Object 'bool[]' ($nodeList.Count + 3)
         $hasTag = New-Object 'bool[]' ([Math]::Max(1, $nodeList.Count))

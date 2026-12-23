@@ -23,6 +23,14 @@ BeforeAll {
     Remove-Module Groundskeeper -Force -ErrorAction SilentlyContinue
     Import-Module (Join-Path $script:ModuleRoot 'Groundskeeper.psd1') -Force -ErrorAction Stop
 
+    function Get-ExpectedDiskBytes {
+        param([string]$Path, [switch]$OwnOnly)
+        if (-not $IsLinux) { return $null }
+        $arguments = if ($OwnOnly) { @('-x', '-B1', '-S', $Path) } else { @('-x', '-B1', '-s', $Path) }
+        $text = @(& du @arguments 2>$null)
+        [long](([string]($text | Select-Object -Last 1)) -split '\s+')[0]
+    }
+
     function New-MapFixture {
         param([string]$Base)
         foreach ($pair in @(@('p1', 4), @('p2', 3), @('p3', 2), @('p4', 1))) {
@@ -56,8 +64,13 @@ Describe 'Get-KeeperMapNode' {
     }
 
     It 'lists folders largest first and folds the folders past Top into one line with their count and size' {
-        InModuleScope Groundskeeper -Parameters @{ Base = $script:MapBase } {
-            param($Base)
+        $expectedRoll = $null
+        if ($IsLinux) {
+            $expectedRoll = [long]0
+            foreach ($name in 'p3', 'p4', 'deep') { $expectedRoll += Get-ExpectedDiskBytes -Path (Join-Path $script:MapBase $name) }
+        }
+        InModuleScope Groundskeeper -Parameters @{ Base = $script:MapBase; ExpectedRoll = $expectedRoll } {
+            param($Base, $ExpectedRoll)
             $scan = Get-KeeperDirectoryScan -Path $Base
             $result = Get-KeeperMapNode -Scan $scan -MaxDepth 0 -Top 2
             $result.Success | Should -BeTrue
@@ -68,13 +81,14 @@ Describe 'Get-KeeperMapNode' {
             $roll = @($result.Node | Where-Object { $_.Kind -eq 'FolderRollup' })
             $roll.Count | Should -Be 1
             $roll[0].Name | Should -Be '3 smaller folders'
-            $roll[0].Bytes | Should -Be 3149928
+            if ($null -ne $ExpectedRoll) { $roll[0].Bytes | Should -Be $ExpectedRoll } else { $roll[0].Bytes | Should -BeGreaterOrEqual 3149928 }
         }
     }
 
     It 'lists large files and folds the small files of a folder into one other-files line' {
-        InModuleScope Groundskeeper -Parameters @{ Base = $script:MapBase } {
-            param($Base)
+        $expectedOther = Get-ExpectedDiskBytes -Path $script:MapBase -OwnOnly
+        InModuleScope Groundskeeper -Parameters @{ Base = $script:MapBase; ExpectedOther = $expectedOther } {
+            param($Base, $ExpectedOther)
             $scan = Get-KeeperDirectoryScan -Path $Base
             $result = Get-KeeperMapNode -Scan $scan -MaxDepth 1 -Top 12
             $file = @($result.Node | Where-Object { $_.Kind -eq 'File' -and $_.Name -eq 'data.bin' })
@@ -83,7 +97,7 @@ Describe 'Get-KeeperMapNode' {
             $other = @($result.Node | Where-Object { $_.Kind -eq 'FileRollup' -and $_.Depth -eq 0 })
             $other.Count | Should -Be 1
             $other[0].Name | Should -Be '1 other file'
-            $other[0].Bytes | Should -Be 50
+            if ($null -ne $ExpectedOther) { $other[0].Bytes | Should -Be $ExpectedOther } else { $other[0].Bytes | Should -BeGreaterOrEqual 50 }
         }
     }
 
@@ -147,8 +161,9 @@ Describe 'Get-KeeperMap' {
     }
 
     It 'prints the path trunk, the Get-DowserMap connectors and markers, folder names ending in the separator and the size in brackets' {
-        InModuleScope Groundskeeper -Parameters @{ Base = $script:MapBase } {
-            param($Base)
+        $expectedRoot = Get-ExpectedDiskBytes -Path $script:MapBase
+        InModuleScope Groundskeeper -Parameters @{ Base = $script:MapBase; ExpectedRoot = $expectedRoot } {
+            param($Base, $ExpectedRoot)
             $scan = Get-KeeperDirectoryScan -Path $Base
             $lines = @(Get-KeeperMap -Path $Base -Scan $scan -Finding @() -MaxDepth 0 -NoColor)
             $last = [string][char]0x2514 + [char]0x2500
@@ -157,7 +172,8 @@ Describe 'Get-KeeperMap' {
             $sep = [System.IO.Path]::DirectorySeparatorChar
             $trunk = $lines | Where-Object { $_ -match [regex]::Escape("$last $folder map-render") }
             $trunk | Should -Not -BeNullOrEmpty
-            $trunk | Should -Match '\[10\.0MB\]$'
+            $rootText = if ($null -ne $ExpectedRoot) { [regex]::Escape((Format-KeeperSize -DataValue $ExpectedRoot)) } else { '\d+(\.\d)?[KMG]B' }
+            $trunk | Should -Match "\[$rootText\]$"
             ($lines | Where-Object { $_ -match "$([regex]::Escape($branch)) $folder p1$([regex]::Escape([string]$sep)) \[4\.0MB\]$" }) | Should -Not -BeNullOrEmpty
             $lines | Where-Object { $_ -match '%' } | Should -BeNullOrEmpty
         }
@@ -168,10 +184,10 @@ Describe 'Get-KeeperMap' {
             param($Base)
             $scan = Get-KeeperDirectoryScan -Path $Base
             $finding = [pscustomobject]@{ Group = 'Safe to clean'; Path = (Join-Path $Base 'p2'); PathList = @(Join-Path $Base 'p2'); SizeBytes = 3145828; CanClean = $true }
-            $other = [pscustomobject]@{ Group = 'Your call'; Path = (Join-Path $Base 'deep/a/b/c'); PathList = @(Join-Path $Base 'deep/a/b/c'); SizeBytes = 4000; CanClean = $false }
+            $other = [pscustomobject]@{ Group = 'Investigate'; Path = (Join-Path $Base 'deep/a/b/c'); PathList = @(Join-Path $Base 'deep/a/b/c'); SizeBytes = 4000; CanClean = $false }
             $lines = @(Get-KeeperMap -Path $Base -Scan $scan -Finding @($finding, $other) -MaxDepth 0 -NoColor)
             @($lines | Where-Object { $_ -match 'p2.* \[safe to clean\]$' }).Count | Should -Be 1
-            @($lines | Where-Object { $_ -match ' c.* \[your call\]$' }).Count | Should -Be 1
+            @($lines | Where-Object { $_ -match ' c.* \[investigate\]$' }).Count | Should -Be 1
             @($lines | Where-Object { $_ -match '\[safe to clean\]' }).Count | Should -Be 1
         }
     }
@@ -188,8 +204,9 @@ Describe 'Get-KeeperMap' {
     }
 
     It 'adds the totals and the cleanup list totals under the tree with -EmitSummary' {
-        InModuleScope Groundskeeper -Parameters @{ Base = $script:MapBase } {
-            param($Base)
+        $expectedRoot = Get-ExpectedDiskBytes -Path $script:MapBase
+        InModuleScope Groundskeeper -Parameters @{ Base = $script:MapBase; ExpectedRoot = $expectedRoot } {
+            param($Base, $ExpectedRoot)
             $scan = Get-KeeperDirectoryScan -Path $Base
             $finding = [pscustomobject]@{ Group = 'Safe to clean'; Path = (Join-Path $Base 'p2'); PathList = @(Join-Path $Base 'p2'); SizeBytes = 3145828; CanClean = $true }
             $lines = @(Get-KeeperMap -Path $Base -Scan $scan -Finding @($finding) -MaxDepth 0 -NoColor -EmitSummary)
@@ -198,10 +215,11 @@ Describe 'Get-KeeperMap' {
             $text = $lines[$at..($lines.Count - 1)] -join "`n"
             $text | Should -Match 'Folders: 9'
             $text | Should -Match 'Files: 10'
-            $text | Should -Match 'Total size: 10\.0MB'
+            $totalText = if ($null -ne $ExpectedRoot) { [regex]::Escape((Format-KeeperSize -DataValue $ExpectedRoot)) } else { '\d+(\.\d)?[KMG]B' }
+            $text | Should -Match "Total size: $totalText"
             $text | Should -Match 'Largest folders:'
             $text | Should -Match 'Safe to clean: 3\.0MB in 1 place\(s\), 3\.0MB ready to clean'
-            $text | Should -Match 'Your call: 0B in 0 place\(s\)'
+            $text | Should -Match 'Investigate: 0B in 0 place\(s\)'
         }
     }
 

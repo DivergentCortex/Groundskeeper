@@ -20,7 +20,7 @@ function Get-KeeperMap {
         a bracket after the name with the size, file count or age chosen with -Show. Groundskeeper
         changes the order to largest first at every level, colours the size by its share of the
         mapped folder when the console can show colour, and adds a bracket at the end of each line
-        for a place on the cleanup list: [safe to clean] or [your call]. Those places are always
+        for a place on the cleanup list: [safe to clean] or [investigate]. Those places are always
         listed, however deep. Nothing is left out without a line: a level shows its largest folders and
         folds the rest into one line with their count and size, files below one MiB are folded into
         one "other files" line per folder, and links and folders on other filesystems are listed and

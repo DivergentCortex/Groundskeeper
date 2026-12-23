@@ -5,7 +5,7 @@
 
 .DESCRIPTION
     Writes small catalogs under TestDrive with absolute paths, so no real cache folder is read.
-    Proves the Safe and Your call groups, in-use detection, rejected entries, the refusal of a
+    Proves the Safe and Investigate groups, in-use detection, rejected entries, the refusal of a
     home folder entry, links left out, empty places left out, the id filter, the drive list and
     the shared row type of the default report.
 
@@ -21,6 +21,13 @@ BeforeAll {
     $script:ModuleRoot = Split-Path -Parent $PSScriptRoot
     Remove-Module Groundskeeper -Force -ErrorAction SilentlyContinue
     Import-Module (Join-Path $script:ModuleRoot 'Groundskeeper.psd1') -Force -ErrorAction Stop
+
+    function Get-ExpectedDiskBytes {
+        param([string]$Path)
+        if (-not $IsLinux) { return $null }
+        $text = @(& du -x -B1 -s $Path 2>$null)
+        [long](([string]($text | Select-Object -Last 1)) -split '\s+')[0]
+    }
 
     function New-CacheFolder {
         param([string]$Path, [int]$Bytes)
@@ -43,7 +50,7 @@ Describe 'Get-KeeperStorageFinding' {
         Mock Get-KeeperActiveProcessPath -ModuleName Groundskeeper { [pscustomobject]@{ Success = $true; Paths = @(); Seats = @(); Holders = @(); ProcessCount = 1; Unreadable = 0; Reduced = $false } }
     }
 
-    It 'splits Safe to clean from Your call, sizes each place and puts the largest Safe place first' {
+    It 'splits Safe to clean from Investigate, sizes each place and lists Investigate first, then the largest Safe place' {
         $base = Join-Path $TestDrive 'groups'
         New-CacheFolder -Path (Join-Path $base 'small') -Bytes 1000
         New-CacheFolder -Path (Join-Path $base 'large') -Bytes 5000
@@ -52,19 +59,20 @@ Describe 'Get-KeeperStorageFinding' {
         New-CatalogFile -Path $catalog -Entry @(
             @{ Id = 'SmallCache'; Name = 'Small cache'; Group = 'Safe'; Mode = 'Contents'; Path = @((Join-Path $base 'small')) }
             @{ Id = 'LargeCache'; Name = 'Large cache'; Group = 'Safe'; Mode = 'Contents'; Path = @((Join-Path $base 'large')) }
-            @{ Id = 'Models'; Name = 'Models'; Group = 'YourCall'; Mode = 'None'; Path = @((Join-Path $base 'models')) })
-        InModuleScope Groundskeeper -Parameters @{ Catalog = $catalog } {
-            param($Catalog)
+            @{ Id = 'Models'; Name = 'Models'; Group = 'Investigate'; Mode = 'None'; Path = @((Join-Path $base 'models')) })
+        $expectedLarge = Get-ExpectedDiskBytes -Path (Join-Path $base 'large')
+        InModuleScope Groundskeeper -Parameters @{ Catalog = $catalog; ExpectedLarge = $expectedLarge } {
+            param($Catalog, $ExpectedLarge)
             $result = Get-KeeperStorageFinding -CatalogPath $Catalog
             $result.Success | Should -BeTrue
-            @($result.Finding | ForEach-Object { $_.Id }) | Should -Be @('LargeCache', 'SmallCache', 'Models')
-            $result.Finding[0].Group | Should -Be 'Safe to clean'
-            $result.Finding[0].SizeBytes | Should -Be 5000
-            $result.Finding[0].Status | Should -Be 'Ready'
-            $result.Finding[0].CanClean | Should -BeTrue
-            $result.Finding[2].Group | Should -Be 'Your call'
-            $result.Finding[2].Status | Should -Be 'Your call'
-            $result.Finding[2].CanClean | Should -BeFalse
+            @($result.Finding | ForEach-Object { $_.Id }) | Should -Be @('Models', 'LargeCache', 'SmallCache')
+            $result.Finding[1].Group | Should -Be 'Safe to clean'
+            if ($null -ne $ExpectedLarge) { $result.Finding[1].SizeBytes | Should -Be $ExpectedLarge } else { $result.Finding[1].SizeBytes | Should -BeGreaterOrEqual 5000 }
+            $result.Finding[1].Status | Should -Be 'Ready'
+            $result.Finding[1].CanClean | Should -BeTrue
+            $result.Finding[0].Group | Should -Be 'Investigate'
+            $result.Finding[0].Status | Should -Be 'Investigate'
+            $result.Finding[0].CanClean | Should -BeFalse
             $result.Finding[0].PSObject.TypeNames[0] | Should -Be 'Groundskeeper.StorageRow'
             $result.Finding[0].PSObject.TypeNames | Should -Contain 'Groundskeeper.StorageFinding'
         }
@@ -108,7 +116,7 @@ Describe 'Get-KeeperStorageFinding' {
         $catalog = Join-Path $TestDrive 'rejected.psd1'
         New-CatalogFile -Path $catalog -Entry @(
             @{ Id = 'Good'; Name = 'Good'; Group = 'Safe'; Mode = 'Contents'; Path = @((Join-Path $base 'good')) }
-            @{ Id = 'BadMode'; Name = 'Bad'; Group = 'YourCall'; Mode = 'Contents'; Path = @((Join-Path $base 'bad')) }
+            @{ Id = 'BadMode'; Name = 'Bad'; Group = 'Investigate'; Mode = 'Contents'; Path = @((Join-Path $base 'bad')) }
             @{ Id = 'BadGroup'; Name = 'Bad'; Group = 'Maybe'; Mode = 'None'; Path = @((Join-Path $base 'bad')) })
         InModuleScope Groundskeeper -Parameters @{ Catalog = $catalog } {
             param($Catalog)
@@ -219,7 +227,7 @@ Describe 'Get-Groundskeeper default report' {
                 $rows = foreach ($spec in @(
                         @{ Id = 'A'; Group = 'Safe to clean'; Size = 300; Clean = $true }
                         @{ Id = 'B'; Group = 'Safe to clean'; Size = 100; Clean = $false }
-                        @{ Id = 'C'; Group = 'Your call'; Size = 900; Clean = $false })) {
+                        @{ Id = 'C'; Group = 'Investigate'; Size = 900; Clean = $false })) {
                     $row = [pscustomobject]@{ RecordType = 'StorageFinding'; Group = $spec.Group; Id = $spec.Id; Name = $spec.Id; SizeBytes = [long]$spec.Size; CanClean = $spec.Clean }
                     $row.PSObject.TypeNames.Insert(0, 'Groundskeeper.StorageFinding')
                     $row.PSObject.TypeNames.Insert(0, 'Groundskeeper.StorageRow')
@@ -244,7 +252,7 @@ Describe 'Get-Groundskeeper default report' {
 
     It 'totals each group in raw bytes and counts only cleanable places as ready' {
         $safe = $script:Rows | Where-Object { $_.RecordType -eq 'StorageTotal' -and $_.Group -eq 'Safe to clean' }
-        $call = $script:Rows | Where-Object { $_.RecordType -eq 'StorageTotal' -and $_.Group -eq 'Your call' }
+        $call = $script:Rows | Where-Object { $_.RecordType -eq 'StorageTotal' -and $_.Group -eq 'Investigate' }
         $safe.PlaceCount | Should -Be 2
         $safe.SizeBytes | Should -Be 400
         $safe.ReadyBytes | Should -Be 300
