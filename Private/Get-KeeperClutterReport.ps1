@@ -21,7 +21,8 @@ function Get-KeeperClutterReport {
         Returns the entry, stale and byte totals for the rule.
     .OUTPUTS
         PSCustomObject with Success, Rule, Path, MinAgeDays, TotalEntries, StaleEntries,
-        StaleBytes, ProtectedEntries, Reason, ExceptionType, Message, ExitCode.
+        StaleBytes, OldestStaleDays (age in whole days of the oldest stale entry, 0 when none),
+        ProtectedEntries, Reason, ExceptionType, Message, ExitCode.
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
@@ -32,7 +33,7 @@ function Get-KeeperClutterReport {
     )
 
     $outcome = {
-        param($success, $total, $stale, $bytes, $protectedCount, $reason, $exception, $code)
+        param($success, $total, $stale, $bytes, $protectedCount, $reason, $exception, $code, $oldestDays = 0)
         [pscustomobject]@{
             Success          = $success
             Rule             = $Rule.Name
@@ -41,6 +42,7 @@ function Get-KeeperClutterReport {
             TotalEntries     = [int]$total
             StaleEntries     = [int]$stale
             StaleBytes       = [long]$bytes
+            OldestStaleDays  = [int]$oldestDays
             ProtectedEntries = [int]$protectedCount
             Reason           = $reason
             ExceptionType    = if ($exception) { $exception.Exception.GetType().Name } else { $null }
@@ -100,6 +102,7 @@ function Get-KeeperClutterReport {
 
     $staleEntries = 0
     $staleBytes = [long]0
+    $oldestStale = [datetime]::MaxValue
     $protectedCount = 0
     try {
         Write-Log "Attempting ClutterMeasure on $($entries.Count) entries under '$($Rule.Path)'" -Severity Verbose
@@ -131,6 +134,7 @@ function Get-KeeperClutterReport {
             if ($newest -lt $cutoff) {
                 $staleEntries++
                 $staleBytes += $size
+                if ($newest -lt $oldestStale) { $oldestStale = $newest }
             }
         }
         Write-Log "ClutterMeasure succeeded on rule '$($Rule.Name)': $($entries.Count) entries, $staleEntries stale, $staleBytes bytes, $protectedCount protected" -Severity Verbose
@@ -140,5 +144,6 @@ function Get-KeeperClutterReport {
         return (& $outcome $false $entries.Count 0 0 $protectedCount 'ClutterMeasureFailed' $_ (Get-WindowsErrorCode -Exception $_))
     }
 
-    return (& $outcome $true $entries.Count $staleEntries $staleBytes $protectedCount $null $null 0)
+    $oldestDays = if ($staleEntries -gt 0) { [int][Math]::Floor(((Get-Date) - $oldestStale).TotalDays) } else { 0 }
+    return (& $outcome $true $entries.Count $staleEntries $staleBytes $protectedCount $null $null 0 $oldestDays)
 }

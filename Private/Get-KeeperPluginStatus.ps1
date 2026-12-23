@@ -17,7 +17,9 @@ function Get-KeeperProviderPluginStatus {
 
         [hashtable]$Catalogs = @{},
 
-        [object[]]$RegisteredMarketplace = @()
+        [object[]]$RegisteredMarketplace = @(),
+
+        [hashtable]$CodexListCache
     )
 
     if ($Provider -eq 'Gemini') {
@@ -48,8 +50,12 @@ function Get-KeeperProviderPluginStatus {
         $result.Reason = $query + 'InventoryUnavailable'
         $result.ExitCode = 13
         if ($isCodex) {
-            $nativeArgs = if ($query -eq 'Marketplaces') { @('plugin', 'marketplace', 'list', '--json') } else { @('plugin', 'list', '--json') }
-            $native = Invoke-KeeperNativeCommand -FilePath $cli.Source -ArgumentList $nativeArgs -Environment @{ CODEX_HOME = $ProviderHome } -Label "codex $($nativeArgs[0..($nativeArgs.Count - 2)] -join ' ')"
+            if ($query -eq 'Marketplaces') {
+                $native = Invoke-KeeperNativeCommand -FilePath $cli.Source -ArgumentList 'plugin', 'marketplace', 'list', '--json' -Environment @{ CODEX_HOME = $ProviderHome } -Label 'codex plugin marketplace list'
+            }
+            else {
+                $native = Get-KeeperCodexPluginList -ProviderHome $ProviderHome -Cache $CodexListCache
+            }
             if (-not $native.Success) {
                 $result.ExitCode = $native.ExitCode
                 return $result

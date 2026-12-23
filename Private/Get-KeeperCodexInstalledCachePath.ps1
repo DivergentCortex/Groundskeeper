@@ -25,6 +25,8 @@ function Get-KeeperCodexInstalledCachePath {
         ExcludeMarketplaces select the installed plugins that count.
     .PARAMETER ProviderHome
         Codex home folder. Defaults to .codex under the user's home.
+    .PARAMETER CodexListCache
+        Run cache shared with plugin status, so Codex is asked for its plugin list once per run.
     .EXAMPLE
         Get-KeeperCodexInstalledCachePath -Rule $rule
 
@@ -39,7 +41,9 @@ function Get-KeeperCodexInstalledCachePath {
         [pscustomobject]$Rule,
 
         [AllowEmptyString()]
-        [string]$ProviderHome
+        [string]$ProviderHome,
+
+        [hashtable]$CodexListCache
     )
 
     $outcome = {
@@ -54,16 +58,11 @@ function Get-KeeperCodexInstalledCachePath {
         }
     }
 
-    if (-not $ProviderHome) { $ProviderHome = Join-Path $HOME '.codex' }
-    $cli = Get-Command codex -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
-    if (-not $cli) {
-        Write-Log "CodexInstalledRead cannot find the 'codex' executable for rule '$($Rule.Name)'" -Severity Warning
-        return (& $outcome $false @() 'ProviderExecutableMissing' $null (Get-WindowsErrorCode -HResult 0x80070002))
-    }
-
-    $native = Invoke-KeeperNativeCommand -FilePath $cli.Source -ArgumentList 'plugin', 'list', '--json' -Environment @{ CODEX_HOME = $ProviderHome } -Label "codex plugin list for rule '$($Rule.Name)'"
+    $native = Get-KeeperCodexPluginList -ProviderHome $ProviderHome -Cache $CodexListCache
     if (-not $native.Success) {
-        return (& $outcome $false @() 'InstalledInventoryUnavailable' $null $native.ExitCode)
+        $unavailable = if ($native.Reason -eq 'ProviderExecutableMissing') { 'ProviderExecutableMissing' } else { 'InstalledInventoryUnavailable' }
+        Write-Log "CodexInstalledRead has no installed plugin list for rule '$($Rule.Name)': $unavailable" -Severity Warning
+        return (& $outcome $false @() $unavailable $null $native.ExitCode)
     }
     $json = $native.StandardOutput
 

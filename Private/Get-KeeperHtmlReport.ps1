@@ -1,0 +1,137 @@
+
+function Get-KeeperHtmlReport {
+    <#
+    .SYNOPSIS
+        Scans a folder, builds the HTML storage report and writes it to a file.
+    .NOTES
+        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+        -  Author:        Curtis Leggett                                  -
+        =  Copyright:     2026 Divergent Cortex                           =
+        -  Organization:  Divergent Cortex                                -
+        =  Version:       See docs/CHANGELOG.md                           =
+        =-=-                       =-=-=-=-=-=-=-=                     -=-=
+        -  it is not water they seek, but the truth beneath the trees     -
+        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+    .DESCRIPTION
+        Checks the file name first, then builds the page with Get-KeeperHtmlPage and writes it as UTF-8
+        without a byte order mark. The file name must end in .html or .htm, so the report can never
+        replace some other kind of file. The parent folder is created when it is missing. Without
+        -OutFile the report goes to a time-stamped file in the temporary folder.
+    .PARAMETER Path
+        The folder to map. The default is the home folder.
+    .PARAMETER MaxDepth
+        The deepest level of the tree; places on the cleanup list are always shown.
+    .PARAMETER Top
+        The most folders, and the most large files, listed in one folder before the roll-up line.
+    .PARAMETER OutFile
+        The report file to write.
+    .PARAMETER CatalogPath
+        The storage catalog that names the cleanup list places.
+    .PARAMETER Scan
+        A model already returned by Get-KeeperDirectoryScan.
+    .PARAMETER Finding
+        Cleanup list records already returned by Get-KeeperStorageFinding.
+    .EXAMPLE
+        Get-KeeperHtmlReport -Path $HOME -MaxDepth 3 -OutFile ~/keeper.html
+
+        Writes the report and returns Success and the report record.
+    .OUTPUTS
+        PSCustomObject with Success, Report, Reason, ExceptionType, Message, ExitCode. Report has
+        Path, SizeBytes, RootPath, RootBytes, Folders, Files, CleanupPlaces, ReadyBytes, Complete,
+        GeneratedAt.
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [ValidateNotNullOrEmpty()]
+        [string]$Path = $HOME,
+
+        [ValidateRange(0, 64)]
+        [int]$MaxDepth = 3,
+
+        [ValidateRange(1, 100000)]
+        [int]$Top = 12,
+
+        [string]$OutFile,
+
+        [ValidateNotNullOrEmpty()]
+        [string]$CatalogPath = (Join-Path (Join-Path $script:KeeperRoot 'Config') 'StorageCatalog.psd1'),
+
+        [pscustomobject]$Scan,
+
+        [pscustomobject[]]$Finding
+    )
+
+    $outcome = {
+        param($success, $report, $reason, $exception, $code)
+        [pscustomobject]@{
+            Success       = $success
+            Report        = $report
+            Reason        = $reason
+            ExceptionType = if ($exception) { $exception.Exception.GetType().Name } else { $null }
+            Message       = if ($exception) { $exception.Exception.Message } else { $reason }
+            ExitCode      = $code
+        }
+    }
+    if ([string]::IsNullOrWhiteSpace($OutFile)) {
+        $OutFile = Join-Path ([System.IO.Path]::GetTempPath()) ('Groundskeeper-{0}.html' -f (Get-Date).ToString('yyyyMMdd-HHmmss'))
+    }
+    $full = $OutFile
+    try {
+        $full = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutFile)
+    }
+    catch {
+        Write-Log "HtmlReport could not resolve '$OutFile': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Error
+        return (& $outcome $false $null 'OutFileUnresolved' $_ (Get-WindowsErrorCode -Exception $_))
+    }
+    if ([System.IO.Path]::GetExtension($full) -notin '.html', '.htm') {
+        Write-Log "HtmlReport refused '$full': the report file name must end in .html or .htm" -Severity Error
+        return (& $outcome $false $null 'OutFileNotHtml' $null (Get-WindowsErrorCode -HResult 0x80070057))
+    }
+    $boundary = Test-KeeperTestBoundary -Path $full
+    if (-not $boundary.Allowed) {
+        Write-Log "HtmlReport refused '$full': a test run may only write under its TestDrive" -Severity Error
+        return (& $outcome $false $null 'TestBoundary' $null (Get-WindowsErrorCode -HResult 0x80070005))
+    }
+
+    $pageArgument = @{ Path = $Path; MaxDepth = $MaxDepth; Top = $Top; CatalogPath = $CatalogPath }
+    if ($PSBoundParameters.ContainsKey('Scan')) { $pageArgument.Scan = $Scan }
+    if ($PSBoundParameters.ContainsKey('Finding')) { $pageArgument.Finding = $Finding }
+    $page = Get-KeeperHtmlPage @pageArgument
+    if (-not $page.Success) {
+        return (& $outcome $false $null $page.Reason $null $page.ExitCode)
+    }
+    $model = $page.Model
+
+    $size = [long]0
+    try {
+        Write-Log "Attempting HtmlReport write to '$full'" -Severity Verbose
+        $folder = [System.IO.Path]::GetDirectoryName($full)
+        if (-not [System.IO.Directory]::Exists($folder)) { $null = [System.IO.Directory]::CreateDirectory($folder) }
+        [System.IO.File]::WriteAllText($full, $page.Html, [System.Text.UTF8Encoding]::new($false))
+        $size = ([System.IO.FileInfo]::new($full)).Length
+    }
+    catch {
+        Write-Log "HtmlReport write failed on '$full': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Error
+        return (& $outcome $false $null 'WriteFailed' $_ (Get-WindowsErrorCode -Exception $_))
+    }
+
+    $ready = [long]0
+    foreach ($row in $page.Total) { $ready += [long]$row.ReadyBytes }
+    $report = [pscustomobject]@{
+        RecordType    = 'HtmlReport'
+        Path          = $full
+        SizeBytes     = $size
+        RootPath      = $model.RootPath
+        RootBytes     = [long]$model.RootBytes
+        Folders       = [long]$model.Scan.DirectoryCount
+        Files         = [long]$model.Scan.TotalFiles
+        CleanupPlaces = @($model.Finding).Count
+        ReadyBytes    = $ready
+        Complete      = [bool]$model.Scan.Complete
+        GeneratedAt   = $page.GeneratedAt
+    }
+    $report.PSObject.TypeNames.Insert(0, 'Groundskeeper.HtmlReport')
+    Write-Log "HtmlReport wrote '$full' ($size bytes) for '$($model.RootPath)': $($report.Folders) folder(s), $($report.CleanupPlaces) cleanup place(s)" -Severity Info
+    return (& $outcome $true $report '' $null 0)
+}
