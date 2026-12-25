@@ -16,7 +16,8 @@ function Get-KeeperHtmlReport {
         Checks the file name first, then builds the page with Get-KeeperHtmlPage and writes it as UTF-8
         without a byte order mark. The file name must end in .html or .htm, so the report can never
         replace some other kind of file. The parent folder is created when it is missing. Without
-        -OutFile the report goes to a time-stamped file in the temporary folder.
+        -OutFile the report goes to a time-stamped file in the ReportFolder named in Config/Settings.psd1
+        (reports inside the Groundskeeper folder by default).
     .PARAMETER Path
         The folder to map. The default is the home folder.
     .PARAMETER MaxDepth
@@ -31,6 +32,8 @@ function Get-KeeperHtmlReport {
         A model already returned by Get-KeeperDirectoryScan.
     .PARAMETER Finding
         Cleanup list records already returned by Get-KeeperStorageFinding.
+    .PARAMETER SettingsPath
+        The settings file that names the default report folder.
     .EXAMPLE
         Get-KeeperHtmlReport -Path $HOME -MaxDepth 3 -OutFile ~/keeper.html
 
@@ -59,7 +62,10 @@ function Get-KeeperHtmlReport {
 
         [pscustomobject]$Scan,
 
-        [pscustomobject[]]$Finding
+        [pscustomobject[]]$Finding,
+
+        [ValidateNotNullOrEmpty()]
+        [string]$SettingsPath
     )
 
     $outcome = {
@@ -74,7 +80,14 @@ function Get-KeeperHtmlReport {
         }
     }
     if ([string]::IsNullOrWhiteSpace($OutFile)) {
-        $OutFile = Join-Path ([System.IO.Path]::GetTempPath()) ('Groundskeeper-{0}.html' -f (Get-Date).ToString('yyyyMMdd-HHmmss'))
+        $settingArgument = @{}
+        if ($PSBoundParameters.ContainsKey('SettingsPath')) { $settingArgument.SettingsPath = $SettingsPath }
+        $folderName = [string](Get-KeeperSetting @settingArgument).Setting.ReportFolder
+        if ($folderName -eq '~' -or $folderName -like '~/*' -or $folderName -like '~\*') {
+            $folderName = Join-Path $HOME $folderName.Substring(1).TrimStart('/', '\')
+        }
+        $reportFolder = if ([System.IO.Path]::IsPathRooted($folderName)) { $folderName } else { Join-Path $script:KeeperRoot $folderName }
+        $OutFile = Join-Path $reportFolder ('Groundskeeper-{0}.html' -f (Get-Date).ToString('yyyyMMdd-HHmmss'))
     }
     $full = $OutFile
     try {

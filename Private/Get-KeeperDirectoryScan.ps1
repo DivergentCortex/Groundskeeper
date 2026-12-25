@@ -39,6 +39,10 @@ function Get-KeeperDirectoryScan {
         Folder names to report wherever they occur (NameHit), matched without case.
     .PARAMETER MarkerSet
         File names that mark their folder (MarkerHit); a CACHEDIR.TAG counts only with a valid signature.
+    .PARAMETER ExpectedBytes
+        The bytes the scan is expected to find, such as the used space of the drive. When above zero the
+        main thread shows one progress bar for the whole scan with the percent found and the time left;
+        it stays below 100 percent until the scan ends.
     .PARAMETER OnDisk
         Sizes are the space the files really use on disk, with hard links counted once. When the native
         reader cannot load, or this is false, sizes are file lengths and DiskSizeSource says so.
@@ -74,10 +78,15 @@ function Get-KeeperDirectoryScan {
 
         [string[]]$MarkerSet = @(),
 
-        [bool]$OnDisk = $true
+        [bool]$OnDisk = $true,
+
+        [ValidateRange(0, 9223372036854775807)]
+        [long]$ExpectedBytes = 0
     )
 
     $maxWaveCount = 512
+    $scannedSoFar = [long]0
+    $overallShown = $false
     $keptListCap = 5000
     $keptLargeFileCap = 500
     $timer = [System.Diagnostics.Stopwatch]::StartNew()
@@ -198,6 +207,7 @@ function Get-KeeperDirectoryScan {
                             $folderPath.Add([string]$item)
                             $folderParent.Add($parentIndex)
                             $ownBytes.Add([long]$record.DirectBytes[$position])
+                            $scannedSoFar += [long]$record.DirectBytes[$position]
                             $ownLength.Add([long]$record.DirectLength[$position])
                             $ownFiles.Add([int]$record.DirectFiles[$position])
                             $ownNewest.Add([long]$record.DirectNewest[$position])
@@ -236,6 +246,19 @@ function Get-KeeperDirectoryScan {
                 }
                 Write-Log "DirectoryWave $waveCount read $($wave.Count) folder(s), $($nextWave.Count) more queued, $($folderPath.Count) folder(s) in the model" -Severity Verbose
                 $wave = @($nextWave)
+                if ($ExpectedBytes -gt 0) {
+                    try {
+                        $percent = [int][math]::Min(99, [math]::Floor(100.0 * $scannedSoFar / $ExpectedBytes))
+                        $remaining = if ($percent -gt 0) { [int][math]::Max(0, $timer.Elapsed.TotalSeconds * (100 - $percent) / $percent) } else { -1 }
+                        $status = "$($folderPath.Count) folders, $(Format-KeeperSize -DataValue $scannedSoFar) found of about $(Format-KeeperSize -DataValue $ExpectedBytes) in use"
+                        Write-Progress -Id 1 -Activity "$ProgressActivity, whole drive" -Status $status -PercentComplete $percent -SecondsRemaining $remaining -ErrorAction Stop
+                        $overallShown = $true
+                    }
+                    catch {
+                        $ExpectedBytes = 0
+                        Write-Log "DirectoryScan overall progress stopped: $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
+                    }
+                }
             }
             catch {
                 $reason = 'WaveFailed'
@@ -243,6 +266,10 @@ function Get-KeeperDirectoryScan {
             }
         }
         if ($reason -eq '') { $complete = $true }
+        if ($overallShown) {
+            try { Write-Progress -Id 1 -Activity "$ProgressActivity, whole drive" -Completed -ErrorAction Stop }
+            catch { Write-Log "DirectoryScan could not close the overall progress bar: $($_.Exception.Message)" -Severity Warning }
+        }
     }
 
     $count = $folderPath.Count

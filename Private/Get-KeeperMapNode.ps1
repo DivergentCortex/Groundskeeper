@@ -29,6 +29,9 @@ function Get-KeeperMapNode {
         The deepest level listed; 0 lists only the root's immediate contents.
     .PARAMETER Top
         The most sub-folders, and the most large files, listed in one folder before the roll-up line.
+    .PARAMETER NameShare
+        The share of the root's total size at or above which a folder is always listed by name, even
+        past Top, so a large folder never hides inside a roll-up line. 0 turns it off.
     .PARAMETER TagByPath
         Folder path to the short tag shown at the end of its line.
     .EXAMPLE
@@ -54,6 +57,9 @@ function Get-KeeperMapNode {
 
         [ValidateRange(1, 100000)]
         [int]$Top = 12,
+
+        [ValidateRange(0.0, 1.0)]
+        [double]$NameShare = 0.01,
 
         [hashtable]$TagByPath = @{}
     )
@@ -93,6 +99,7 @@ function Get-KeeperMapNode {
     $folderPath = $Scan.FolderPath
     $folderParent = $Scan.FolderParent
     $totalBytes = $Scan.FolderTotalBytes
+    $nameBytes = if ($NameShare -gt 0) { [long][math]::Ceiling([double]$totalBytes[$start] * $NameShare) } else { [long]::MaxValue }
     $totalFiles = $Scan.FolderTotalFiles
     $newestTicks = $Scan.FolderNewestTicks
     $ownBytes = $Scan.FolderOwnBytes
@@ -118,7 +125,8 @@ function Get-KeeperMapNode {
             $rolledFiles = [long]0
             foreach ($at in $ordered) {
                 $isForced = $forced.Contains($at)
-                if ($isForced -or ($depth -le $MaxDepth -and $shown -lt $Top)) {
+                $isLarge = $depth -le $MaxDepth -and [long]$totalBytes[$at] -ge $nameBytes
+                if ($isForced -or $isLarge -or ($depth -le $MaxDepth -and $shown -lt $Top)) {
                     if (-not $isForced) { $shown++ }
                     $tagText = $null
                     if (-not $tag.TryGetValue($folderPath[$at], [ref]$tagText)) { $tagText = '' }

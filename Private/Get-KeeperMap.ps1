@@ -28,7 +28,8 @@ function Get-KeeperMap {
     .PARAMETER Path
         The folder to map. The default is the home folder.
     .PARAMETER MaxDepth
-        The deepest level listed; 0 lists only the folder's immediate contents.
+        The deepest level listed; 0 lists only the folder's immediate contents. The default is 2, so
+        a home folder fits on a screen; folders at or above 1 percent of the total are named at any level shown.
     .PARAMETER Top
         The most folders, and the most large files, listed in one folder before the roll-up line.
     .PARAMETER Show
@@ -61,7 +62,7 @@ function Get-KeeperMap {
 
         [Alias('Max')]
         [ValidateRange(0, 64)]
-        [int]$MaxDepth = 3,
+        [int]$MaxDepth = 2,
 
         [ValidateRange(1, 100000)]
         [int]$Top = 12,

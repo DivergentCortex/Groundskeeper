@@ -88,7 +88,7 @@ function Get-KeeperMapModel {
     }
 
     if (-not $PSBoundParameters.ContainsKey('Finding')) {
-        $found = Get-KeeperStorageFinding -CatalogPath $CatalogPath
+        $found = Get-KeeperStorageFinding -CatalogPath $CatalogPath -CatalogOnly
         if ($found.Success) { $Finding = @($found.Finding) }
         else {
             $Finding = @()

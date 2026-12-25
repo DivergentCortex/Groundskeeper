@@ -3,7 +3,7 @@
 function Get-KeeperStorageFinding {
     <#
     .SYNOPSIS
-        Measures the places in the storage catalog and judges which are safe to clean.
+        Finds the places on this machine that hold cleanable or reviewable storage, measures each one and judges which are safe to clean.
     .NOTES
         =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
         -  Author:        Curtis Leggett                                  -
@@ -14,24 +14,31 @@ function Get-KeeperStorageFinding {
         -  it is not water they seek, but the truth beneath the trees     -
         =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
     .DESCRIPTION
-        Reads the catalog, keeps the entries for this operating system, expands each path, drops
-        paths that do not exist, are links, or (for a removable entry) are the home folder, a drive
-        root or a folder that holds the home folder. Every remaining folder is sized in one scan on
-        the shared pool. Each removable entry is then checked against the running processes; an
-        entry a process holds a file in is In use, and when the process list cannot be read the
-        entry is Not checked, so it is never offered for removal. Entries in the Investigate group
-        are only measured. Empty folders are left out. The records come largest first inside each
-        group, Investigate before Safe to clean.
+        Reads the catalog, turns its items, tool rules and child rules into folders that exist on
+        this machine, then scans every local fixed drive in one pass on the shared pool with the
+        folder names and marker files of the name and marker rules. What the scan finds becomes
+        places too, and every place is measured from that one scan. Each removable entry is then
+        checked against the running processes; an entry a process holds a file in is In use, and
+        when the process list cannot be read the entry is Not checked, so it is never offered for
+        removal. Only a catalog item or tool rule that is Safe to clean and ready can be cleaned by
+        Invoke-Groundskeeper; a place the scan found is listed as Safe to clean but is shown, not
+        removed. Entries in the Investigate group are only measured. Empty folders are left out.
+        The records come largest first inside each group, Investigate before Safe to clean.
     .PARAMETER CatalogPath
         The catalog file.
     .PARAMETER ItemId
-        Limits the result to these catalog ids.
+        Limits the result to these catalog ids and measures only those folders.
+    .PARAMETER CatalogOnly
+        Measures only the folders the catalog names and scans nothing else.
+    .PARAMETER ScanRoot
+        The folders to scan instead of every local fixed drive. A catalog folder outside them is
+        measured as well.
     .EXAMPLE
         Get-KeeperStorageFinding
 
         Returns Success and the findings for this machine.
     .OUTPUTS
-        PSCustomObject with Success, Finding, Rejected, Reason, ScanSeconds, ExceptionType, Message, ExitCode.
+        PSCustomObject with Success, Finding, Rejected, Reason, UsedBytes (the used space of the scanned drives), ScanSeconds, Scan, ExceptionType, Message, ExitCode.
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
@@ -39,122 +46,122 @@ function Get-KeeperStorageFinding {
         [ValidateNotNullOrEmpty()]
         [string]$CatalogPath = (Join-Path (Join-Path $script:KeeperRoot 'Config') 'StorageCatalog.psd1'),
 
-        [string[]]$ItemId = @()
+        [string[]]$ItemId = @(),
+
+        [switch]$CatalogOnly,
+
+        [string[]]$ScanRoot = @()
     )
 
     $outcome = {
-        param($success, $finding, $rejected, $reason, $seconds, $exception, $code)
+        param($success, $finding, $rejected, $reason, $seconds, $exceptionType, $message, $code, $scan, $used)
         [pscustomobject]@{
+            UsedBytes     = [long]$used
             Success       = $success
             Finding       = @($finding)
             Rejected      = @($rejected)
             Reason        = $reason
             ScanSeconds   = $seconds
-            ExceptionType = if ($exception) { $exception.Exception.GetType().Name } else { $null }
-            Message       = if ($exception) { $exception.Exception.Message } else { $reason }
+            Scan          = $scan
+            ExceptionType = $exceptionType
+            Message       = $message
             ExitCode      = $code
         }
     }
     $separator = [System.IO.Path]::DirectorySeparatorChar
+    $comparison = if ($IsLinux -or $IsMacOS) { [System.StringComparison]::Ordinal } else { [System.StringComparison]::OrdinalIgnoreCase }
     $groupText = @{ Safe = 'Safe to clean'; Investigate = 'Investigate' }
     $platform = if ($IsLinux) { 'Linux' } elseif ($IsWindows) { 'Windows' } else { 'Other' }
-
-    Write-Log "StorageFinding starting from '$CatalogPath' for $platform" -Severity Info
-    $data = $null
-    if (-not (Test-Path -LiteralPath $CatalogPath -PathType Leaf)) {
-        Write-Log "CatalogRead found no catalog at '$CatalogPath'" -Severity Error
-        return (& $outcome $false @() @() 'CatalogMissing' 0 $null (Get-WindowsErrorCode -HResult 0x80070002))
-    }
-    try {
-        Write-Log "Attempting CatalogRead on '$CatalogPath'" -Severity Verbose
-        $data = Import-PowerShellDataFile -LiteralPath $CatalogPath -ErrorAction Stop
-    }
-    catch {
-        Write-Log "CatalogRead failed on '$CatalogPath': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Error
-        return (& $outcome $false @() @() 'CatalogUnreadable' 0 $_ (Get-WindowsErrorCode -Exception $_))
-    }
-    if ($null -eq $data -or -not $data.ContainsKey('Items')) {
-        Write-Log "CatalogRead found no Items entry in '$CatalogPath'" -Severity Error
-        return (& $outcome $false @() @() 'NoItems' 0 $null (Get-WindowsErrorCode -HResult 0x8007000D))
+    # a Pester run never scans the real drives unless it names the folders to scan
+    $testRun = (Test-KeeperTestBoundary -Path $HOME).UnderTest -and @($ScanRoot).Count -eq 0
+    $catalogOnlyRun = $CatalogOnly.IsPresent -or @($ItemId).Count -gt 0 -or $testRun
+    $underRoot = {
+        param($folder, $rootList)
+        foreach ($candidate in $rootList) {
+            $trimmed = $candidate.TrimEnd([char[]]@('/', '\'))
+            if ($folder.Equals($trimmed, $comparison) -or $folder.StartsWith($trimmed + $separator, $comparison)) { return $true }
+        }
+        return $false
     }
 
-    $homeFull = [System.IO.Path]::GetFullPath($HOME).TrimEnd([char[]]@('/', '\'))
-    $entry = [System.Collections.Generic.List[object]]::new()
-    $rejected = [System.Collections.Generic.List[string]]::new()
-    $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
-    foreach ($item in @($data.Items)) {
-        $id = [string]$item.Id
-        $problem = $null
-        if ($id -notmatch '^[A-Za-z0-9]+$') { $problem = 'Id must be letters and digits' }
-        elseif (-not $seen.Add($id)) { $problem = 'Id is used twice' }
-        elseif ([string]::IsNullOrWhiteSpace([string]$item.Name)) { $problem = 'Name is missing' }
-        elseif ($item.Group -notin @('Safe', 'Investigate')) { $problem = 'Group must be Safe or Investigate' }
-        elseif ($item.Mode -notin @('Contents', 'None')) { $problem = 'Mode must be Contents or None' }
-        elseif ($item.Group -eq 'Investigate' -and $item.Mode -ne 'None') { $problem = 'an Investigate entry must have Mode None' }
-        elseif ($item.Platform -notin @('Linux', 'Windows', 'Any')) { $problem = 'Platform must be Linux, Windows or Any' }
-        elseif (@($item.Path | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) }).Count -eq 0) { $problem = 'Path is missing' }
-        if ($problem) {
-            $rejected.Add($id)
-            Write-Log "CatalogRead rejected entry '$id' in '$CatalogPath': $problem" -Severity Warning
-            continue
-        }
-        if ($item.Platform -ne 'Any' -and $item.Platform -ne $platform) { continue }
-        if (@($ItemId).Count -gt 0 -and $ItemId -notcontains $id) { continue }
-
-        $folders = [System.Collections.Generic.List[string]]::new()
-        foreach ($text in @($item.Path)) {
-            try {
-                $expanded = [System.Environment]::ExpandEnvironmentVariables([string]$text)
-                if ($expanded -eq '~' -or $expanded -like '~/*' -or $expanded -like '~\*') {
-                    $expanded = Join-Path $HOME $expanded.Substring(1).TrimStart('/', '\')
-                }
-                if ($expanded.Contains('%')) {
-                    Write-Log "CatalogRead left out '$text' of '$id': it names an environment variable that is not set" -Severity Verbose
-                    continue
-                }
-                $full = [System.IO.Path]::GetFullPath($expanded)
-                $trimmed = $full.TrimEnd([char[]]@('/', '\'))
-                $full = if ($trimmed.Length -eq 0 -or $trimmed.EndsWith(':')) { $full } else { $trimmed }
-                if ($item.Group -eq 'Safe') {
-                    $isRoot = [System.IO.Path]::GetPathRoot($full).TrimEnd([char[]]@('/', '\')) -eq $full.TrimEnd([char[]]@('/', '\'))
-                    $holdsHome = ($homeFull + $separator).StartsWith($full.TrimEnd([char[]]@('/', '\')) + $separator, [System.StringComparison]::OrdinalIgnoreCase)
-                    if ($isRoot -or $holdsHome) {
-                        Write-Log "CatalogRead refused '$full' of '$id': a removable entry may not be a drive root, the home folder or a folder that holds it" -Severity Warning
-                        continue
-                    }
-                }
-                if (-not [System.IO.Directory]::Exists($full)) { continue }
-                if ([System.IO.DirectoryInfo]::new($full).Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
-                    Write-Log "CatalogRead left out '$full' of '$id': it is a link" -Severity Verbose
-                    continue
-                }
-                if (-not $folders.Contains($full)) { $folders.Add($full) }
-            }
-            catch {
-                Write-Log "CatalogRead failed on path '$text' of '$id': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
-            }
-        }
-        if ($folders.Count -gt 0) {
-            $entry.Add([pscustomobject]@{ Id = $id; Name = [string]$item.Name; Group = [string]$groupText[[string]$item.Group]; Mode = [string]$item.Mode; What = [string]$item.What; IfGone = [string]$item.IfGone; Folder = $folders.ToArray() })
-        }
+    Write-Log "StorageFinding starting from '$CatalogPath' for $platform, $(if ($catalogOnlyRun) { 'catalog places only' } else { 'every local drive' })" -Severity Info
+    $catalog = Read-KeeperCatalog -CatalogPath $CatalogPath
+    if (-not $catalog.Success -and $catalog.Reason -ne 'EntryRejected') {
+        return (& $outcome $false @() @() $catalog.Reason 0 $catalog.ExceptionType $catalog.Message $catalog.ExitCode $null)
     }
-    if ($entry.Count -eq 0) {
+    $rejected = @($catalog.Rejected)
+    $rejectedReason = if ($rejected.Count -gt 0) { 'EntryRejected' } else { $null }
+    $rejectedCode = if ($rejected.Count -gt 0) { Get-WindowsErrorCode -HResult 0x8007000D } else { 0 }
+
+    $place = [System.Collections.Generic.List[object]]::new()
+    foreach ($item in @(Get-KeeperCatalogPlace -Catalog $catalog -ItemId $ItemId -Platform $platform)) {
+        $item | Add-Member -NotePropertyName Origin -NotePropertyValue 'Catalog'
+        $place.Add($item)
+    }
+    if ($place.Count -eq 0 -and $catalogOnlyRun) {
         Write-Log "StorageFinding completed: none of the catalog entries for $platform exist on this machine, $($rejected.Count) entry(ies) rejected" -Severity Success
-        return (& $outcome ($rejected.Count -eq 0) @() $rejected.ToArray() $(if ($rejected.Count -gt 0) { 'EntryRejected' } else { $null }) 0 $null $(if ($rejected.Count -gt 0) { Get-WindowsErrorCode -HResult 0x8007000D } else { 0 }))
+        return (& $outcome ($rejected.Count -eq 0) @() $rejected $rejectedReason 0 $null $rejectedReason $rejectedCode $null)
     }
 
-    $allFolder = @($entry | ForEach-Object { $_.Folder })
-    $scan = Get-KeeperDirectoryScan -Path $allFolder -Levels 4 -ProgressActivity 'Measuring known cleanup places'
-    if (-not $scan.Success) {
-        Write-Log "StorageFinding cannot size the catalog places: scan ended with $($scan.Reason)" -Severity Warning
-        return (& $outcome $false @() $rejected.ToArray() "ScanIncomplete:$($scan.Reason)" $scan.Seconds $null (Get-WindowsErrorCode -HResult 0x8007001F))
+    $root = [System.Collections.Generic.List[string]]::new()
+    $nameSet = @()
+    $markerSet = @()
+    $activity = 'Measuring known cleanup places'
+    $usedBytes = [long]0
+    $scanOption = @{}
+    if ($catalogOnlyRun) {
+        foreach ($item in $place) { foreach ($folder in $item.Folder) { if (-not $root.Contains($folder)) { $root.Add($folder) } } }
     }
-    $at = @{}
-    for ($i = 0; $i -lt $scan.RootPath.Count; $i++) { $at[$scan.RootPath[$i]] = $scan.RootIndex[$i] }
+    else {
+        $activity = 'Scanning drives'
+        $written = @($ScanRoot)
+        if ($written.Count -eq 0) {
+            $space = Get-KeeperDriveSpace
+            $written = @($space.Drive | ForEach-Object { $_.Mount })
+            foreach ($drive in @($space.Drive)) { $usedBytes += [long]$drive.UsedBytes }
+        }
+        foreach ($text in $written) {
+            $expanded = Expand-KeeperCatalogPath -Text ([string]$text)
+            if ($expanded.Success -and [System.IO.Directory]::Exists($expanded.Path) -and -not $root.Contains($expanded.Path)) { $root.Add($expanded.Path) }
+        }
+        if ($root.Count -eq 0) {
+            Write-Log 'StorageFinding found no drive or folder to scan' -Severity Warning
+            return (& $outcome $false @() $rejected 'NoScanRoot' 0 $null 'no local drive or scan folder could be read' (Get-WindowsErrorCode -HResult 0x80070003) $null)
+        }
+        $scanned = @($root)
+        foreach ($item in $place) {
+            foreach ($folder in $item.Folder) {
+                if (-not (& $underRoot $folder $scanned) -and -not (& $underRoot $folder @($root | Where-Object { $scanned -notcontains $_ }))) { $root.Add($folder) }
+            }
+        }
+        $nameSet = @($catalog.NameRule | ForEach-Object { $_['Names'] } | Where-Object { $_ } | Sort-Object -Unique)
+        $markerSet = @($catalog.MarkerRule | ForEach-Object { $_['Marker'] } | Where-Object { $_ } | Sort-Object -Unique)
+        $scanOption['LargeFileBytes'] = [long]$catalog.Review['LargeFileListBytes']
+        if ($usedBytes -gt 0) { $scanOption['ExpectedBytes'] = $usedBytes }
+    }
+
+    $scan = Get-KeeperDirectoryScan -Path $root.ToArray() -Levels 4 -NameSet $nameSet -MarkerSet $markerSet -ProgressActivity $activity @scanOption
+    if (-not $scan.Success) {
+        Write-Log "StorageFinding cannot size the places: scan ended with $($scan.Reason)" -Severity Warning
+        return (& $outcome $false @() $rejected "ScanIncomplete:$($scan.Reason)" $scan.Seconds $null "ScanIncomplete:$($scan.Reason)" (Get-WindowsErrorCode -HResult 0x8007001F) $scan)
+    }
+    if (-not $catalogOnlyRun) {
+        $claimedFolder = @($place | ForEach-Object { $_.Folder })
+        $claimedGroup = @($place | ForEach-Object { $group = $_.Group; foreach ($folder in $_.Folder) { $group } })
+        foreach ($item in @(Get-KeeperHitPlace -Catalog $catalog -Scan $scan -ClaimedFolder $claimedFolder -ClaimedGroup $claimedGroup)) {
+            $item | Add-Member -NotePropertyName Origin -NotePropertyValue 'Scan'
+            $place.Add($item)
+        }
+        $claimedFolder = @($place | ForEach-Object { $_.Folder })
+        foreach ($item in @(Get-KeeperFoundPlace -Catalog $catalog -Scan $scan -ClaimedFolder $claimedFolder -UsedBytes $usedBytes)) {
+            $item | Add-Member -NotePropertyName Origin -NotePropertyValue 'Scan'
+            $place.Add($item)
+        }
+    }
 
     $held = @()
     $holdKnown = $true
-    $removable = @($entry | Where-Object { $_.Group -eq $groupText['Safe'] -and $_.Mode -eq 'Contents' })
+    $removable = @($place | Where-Object { $_.Origin -eq 'Catalog' -and $_.Group -eq 'Safe' -and $_.Mode -eq 'Contents' })
     if ($removable.Count -gt 0) {
         $holders = Get-KeeperActiveProcessPath -RootPrefix @($removable | ForEach-Object { $_.Folder })
         if ($holders.Success) { $held = @($holders.Paths) } else { $holdKnown = $false }
@@ -162,55 +169,72 @@ function Get-KeeperStorageFinding {
 
     $finding = [System.Collections.Generic.List[object]]::new()
     $reference = [datetime]::UtcNow
-    foreach ($item in $entry) {
+    foreach ($item in $place) {
         $bytes = [long]0
+        $length = [long]0
         $files = [long]0
         $newest = [long]0
-        foreach ($folder in $item.Folder) {
-            $position = $at[$folder]
-            if ($null -ne $position -and $position -ge 0) {
-                $bytes += $scan.FolderTotalBytes[$position]
-                $files += $scan.FolderTotalFiles[$position]
-                if ($scan.FolderNewestTicks[$position] -gt $newest) { $newest = $scan.FolderNewestTicks[$position] }
+        if ($item.PSObject.Properties['Measured'] -and $item.Measured) {
+            $bytes = [long]$item.Measured['Bytes']
+            $length = [long]$item.Measured['Length']
+            $files = [long]$item.Measured['Files']
+            $newest = [long]$item.Measured['NewestTicks']
+        }
+        else {
+            foreach ($folder in $item.Folder) {
+                $position = -1
+                if ($scan.Index.TryGetValue($folder, [ref]$position) -and $position -ge 0) {
+                    $bytes += $scan.FolderTotalBytes[$position]
+                    $length += $scan.FolderTotalLength[$position]
+                    $files += $scan.FolderTotalFiles[$position]
+                    if ($scan.FolderNewestTicks[$position] -gt $newest) { $newest = $scan.FolderNewestTicks[$position] }
+                }
             }
         }
         if ($files -eq 0) { continue }
         $newestDate = if ($newest -gt 0) { [datetime]::new($newest, [System.DateTimeKind]::Utc).ToLocalTime() } else { $null }
         $ageDays = if ($newest -gt 0) { [int][math]::Floor(($reference - [datetime]::new($newest, [System.DateTimeKind]::Utc)).TotalDays) } else { $null }
+        $isSafe = $item.Group -eq 'Safe' -and $item.Mode -eq 'Contents'
         $inUse = $false
         $status = 'Investigate'
-        if ($item.Group -eq $groupText['Safe'] -and $item.Mode -eq 'Contents') {
+        if ($isSafe -and $item.Origin -ne 'Catalog') { $status = 'Found' }
+        elseif ($isSafe) {
             if (-not $holdKnown) { $inUse = $true; $status = 'Not checked' }
             else {
                 $inUse = @($held | Where-Object { $text = $_; @($item.Folder | Where-Object { $text.IndexOf($_, [System.StringComparison]::OrdinalIgnoreCase) -ge 0 }).Count -gt 0 }).Count -gt 0
-                $status = if ($inUse) { 'In use' } else { 'Ready' }
+                $status = if ($inUse) { 'In use' } elseif ($item.Origin -eq 'Catalog') { 'Ready' } else { 'Found' }
             }
         }
         $record = [pscustomobject]@{
             RecordType     = 'StorageFinding'
-            Group          = $item.Group
+            Group          = $groupText[$item.Group]
             Id             = $item.Id
             Name           = $item.Name
+            Kind           = $item.Kind
+            Why            = ("$($item.What) $($item.IfGone)").Trim()
             What           = $item.What
             IfGone         = $item.IfGone
+            Volatility     = $item.Volatility
+            Cleaner        = $item.Cleaner
             SizeBytes      = $bytes
+            LengthBytes    = $length
             FileCount      = $files
             LastUsed       = $newestDate
             AgeDays        = $ageDays
             Status         = $status
             InUse          = $inUse
-            CanClean       = ($item.Group -eq $groupText['Safe'] -and $item.Mode -eq 'Contents' -and -not $inUse)
-            Path           = ($item.Folder -join '; ')
+            CanClean       = ($isSafe -and -not $inUse -and $item.Origin -eq 'Catalog')
+            Path           = if (@($item.Folder).Count -gt 3) { "$(@($item.Folder)[0]) and $(@($item.Folder).Count - 1) more" } else { ($item.Folder -join '; ') }
             PathList       = $item.Folder
         }
         $record.PSObject.TypeNames.Insert(0, 'Groundskeeper.StorageFinding')
         $record.PSObject.TypeNames.Insert(0, 'Groundskeeper.StorageRow')
         $finding.Add($record)
-        Write-Log "StorageFinding '$($item.Id)' $($item.Group): $bytes bytes in $files file(s), status $status" -Severity Verbose
+        Write-Log "StorageFinding '$($item.Id)' $($record.Group): $bytes bytes in $files file(s), status $status" -Severity Verbose
     }
     $ordered = @($finding | Sort-Object @{ Expression = { if ($_.Group -eq $groupText['Investigate']) { 0 } else { 1 } } }, @{ Expression = 'SizeBytes'; Descending = $true })
     $safeBytes = [long]0
     foreach ($row in $ordered) { if ($row.CanClean) { $safeBytes += $row.SizeBytes } }
     Write-Log "StorageFinding completed: $($ordered.Count) place(s) with data, $safeBytes byte(s) ready to clean, $($rejected.Count) entry(ies) rejected, scan $($scan.Seconds) s" -Severity Success
-    return (& $outcome ($rejected.Count -eq 0) $ordered $rejected.ToArray() $(if ($rejected.Count -gt 0) { 'EntryRejected' } else { $null }) $scan.Seconds $null $(if ($rejected.Count -gt 0) { Get-WindowsErrorCode -HResult 0x8007000D } else { 0 }))
+    return (& $outcome ($rejected.Count -eq 0) $ordered $rejected $rejectedReason $scan.Seconds $null $rejectedReason $rejectedCode $scan $usedBytes)
 }
