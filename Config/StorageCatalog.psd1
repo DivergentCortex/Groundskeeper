@@ -230,6 +230,25 @@
             Volatility = 'grows on downloads'
             Cleaner = 'hf cache prune'
             Source = 'https://huggingface.co/docs/huggingface_hub/guides/manage-cache' }
+        @{ Id = 'ModelScopeModels'; Name = 'ModelScope models'; Group = 'Investigate'; Platform = 'Any'; Mode = 'None'; Kind = 'AI models'
+            Path = @('~/.cache/modelscope')
+            What = 'AI models and datasets downloaded by ModelScope tools; Groundskeeper never removes them.'
+            IfGone = 'They download again when used, which can be slow, and a model that is no longer published cannot be fetched at all.'
+            Volatility = 'grows on downloads'
+            Source = 'https://modelscope.cn/docs/models/download' }
+        @{ Id = 'PlaywrightBrowsers'; Name = 'Playwright browsers'; Group = 'Investigate'; Platform = 'Any'; Mode = 'None'; Kind = 'Test browsers'
+            Path = @('~/.cache/ms-playwright', '%LOCALAPPDATA%\ms-playwright')
+            What = 'The browser builds Playwright downloads for automation; a program may be using one right now.'
+            IfGone = 'Playwright downloads the builds again with playwright install, and automation that needs one fails until then.'
+            Volatility = 'grows on updates'
+            Cleaner = 'npx playwright uninstall'
+            Source = 'https://playwright.dev/docs/browsers' }
+        @{ Id = 'PuppeteerBrowsers'; Name = 'Puppeteer browsers'; Group = 'Investigate'; Platform = 'Any'; Mode = 'None'; Kind = 'Test browsers'
+            Path = @('~/.cache/puppeteer', '%USERPROFILE%\.cache\puppeteer')
+            What = 'The Chrome builds Puppeteer downloads for automation; a program may be using one right now.'
+            IfGone = 'Puppeteer downloads the build again on install, and automation that needs one fails until then.'
+            Volatility = 'grows on updates'
+            Source = 'https://pptr.dev/browsers-api' }
         @{ Id = 'OllamaModels'; Name = 'Ollama models'; Group = 'Investigate'; Platform = 'Any'; Mode = 'None'; Kind = 'AI models'
             Path = @('~/.ollama/models')
             What = 'Language models pulled for Ollama; Groundskeeper never removes them.'
@@ -444,6 +463,10 @@
         CopyMinimumBytes        = 1073741824
         ContainerShare          = 0.5
         FoundPlaceMinimumBytes  = 52428800
+        SmallPlaceBytes         = 10485760
+        LargeFileListBytes      = 268435456
         LargestFileCount        = 15
+        ManySmallFilesCount     = 100000
+        SmallFileAverageBytes   = 65536
     }
 }
