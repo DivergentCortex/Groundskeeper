@@ -28,14 +28,36 @@ With nothing after it, `Get-Groundskeeper` measures the places the storage catal
 
 Each place shows what it is, what happens if it goes, its size, how old its newest file is and its status. Nothing is changed.
 
+On top of the catalog, the default report scans the whole drive and adds places the catalog does not name:
+
+- **Large folders and files**: any folder over 5 percent of the used space (at least 2 GiB) and any file over 5 GiB, so a stray backup or a huge log folder shows up as Investigate.
+- **Many small files**: a folder holding at least 100000 files that average under 64 KiB.
+- **Large old files by kind**: big files nobody has touched for 180 days, grouped by extension into one row per kind, such as `Old .gguf files`.
+- **Fastest growers**: each scan is saved to `scans.json` (the last 5 scans, in the user state folder or `%LOCALAPPDATA%\Groundskeeper`, or the file named by `-HistoryPath`). From the second scan the places that grew most show their change, percent and days.
+- **Accounted for**: a line says what share of the used space the list explains, how much is unaccounted for and how many places could not be read.
+
+AI models, git working trees, browser profiles and system-managed stores are never listed as Safe to clean. Progress shows a bar per scan wave and a whole-drive bar with an estimated time left.
+
+```powershell
+Get-Groundskeeper -Investigate ~/Downloads
+Get-Groundskeeper -Investigate Downloads
+```
+
+`-Investigate` takes a catalog name or a path and lists what makes that place big: its largest folders and files and the reason each one is flagged.
+
 ## Map a folder
 
 ```powershell
 Get-Groundskeeper -Tree -MaxDepth 2
+Get-Groundskeeper -Html
 Get-Groundskeeper -Html -OutFile ~/keeper.html
 ```
 
 `-Tree` prints the folder largest first at every level with the cleanup places marked `[safe to clean]` or `[investigate]`. `-Html` writes one self-contained page: header totals, the cleanup list with a checkbox on every place that can be cleaned, a box that builds the `Invoke-Groundskeeper` command from the ticked places with a Copy button, a treemap, the collapsible folder tree, the drives and a note for everything the scan skipped. The page loads nothing from outside and runs nothing by itself.
+
+Without `-OutFile` the report is a time-stamped file in the `reports` folder inside the Groundskeeper folder, created when missing, and the command prints the full path of the file and a link to it. The folder is the `ReportFolder` setting in `Config/Settings.psd1`: a relative name is taken from the Groundskeeper folder, and `~` or a full path also work. `-SettingsPath` reads a different settings file. `reports/` is ignored by git because a report lists real folders of the machine.
+
+The same file holds `ConsoleLog`. It is `Off` by default: log lines go to the log file only and the screen shows results and progress. Set it to `On` to echo the log lines on screen too.
 
 The scan reads each folder once on the shared pool. It does not follow links, stays on one filesystem by default and reports every link, other-filesystem folder and unreadable place it left out. `-Path` chooses the folder (the home folder by default), `-MaxDepth` the tree depth and `-Top` how many folders and large files each level lists before the rest fold into one line. `-CatalogPath` reads a different catalog file.
 

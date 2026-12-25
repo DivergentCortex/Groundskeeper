@@ -1,5 +1,111 @@
 # Changelog
 
+## [2026.12.23.096] - Module manifest version follows the changelog slot
+Module manifest version follows the changelog slot
+
+ModuleVersion is set to 2026.12.23.095, the slot of the latest entry. The full Pester suite passes: 156 tests, 155 passed, 0 failed, 1 skipped. Windows is not yet proven.
+
+## [2026.12.23.095] - Found-place wording and docs for the new finder features
+Found-place wording and docs for the new finder features
+
+The old-large-file rows are labelled by kind (for example "Old .gguf files") and drop the trailing "at least N days ago" text. A backup or snapshot place no longer gets the old-data reason repeated as a second sentence. INDEX.md lists the catalog, finder, hit, coverage, investigate, history and settings helpers and their tests. ARCHITECTURE.md gains a section on finding places across the drives and a logging note on the ConsoleLog setting. README.md describes the whole-drive report: large folders and files, many small files, large old files by kind, fastest growers from saved scans, the accounted-for line, `-Investigate`, `-HistoryPath`, whole-drive progress and the quiet console default. Windows is not yet proven for any of this.
+
+## [2026.12.23.094] - Many-small-files folders, old large files by kind and whole-drive scan progress
+Many-small-files folders, old large files by kind and whole-drive scan progress
+
+The default report now names two more kinds of place and shows one progress bar with a time estimate for the drive scan.
+
+- Get-KeeperFoundPlace names a folder that holds at least ManySmallFilesCount files (default 100000) averaging under SmallFileAverageBytes (default 64 KiB), counting only the files not already listed in a place inside it, so no file is counted twice. The two keys are in the catalog Review block and in the built-in defaults.
+- Get-KeeperFoundPlace also groups large files (at least LargeFileListBytes) that nothing has written to for StaleDays by kind (disk image, archive, video, database dump, database, or the extension) into one Investigate row per kind with the count, total size and file list. Files already listed by a place, a claimed folder or the huge-file list are left out.
+- Get-KeeperDirectoryScan gained ExpectedBytes. With it the main thread shows one progress bar for the whole scan: percent of the expected bytes found, folders read and the time left, closed when the scan ends. Get-KeeperStorageFinding passes the used space of the drives. The progress call has its own boundary and stops after a failure.
+- Get-KeeperStorageFinding help names UsedBytes in its output and Get-Groundskeeper help gained a -Investigate example.
+- Tests added to Tests/Get-KeeperFoundPlace.Tests.ps1 for both new place kinds. Windows is not yet proven.
+
+## [2026.12.23.093] - Log lines stay off the screen by default
+Log lines stay off the screen by default
+
+Get-Groundskeeper, Show-Groundskeeper and Invoke-Groundskeeper no longer print Write-Log lines on screen; they still go to the log file.
+
+- Groundskeeper.psm1 reads the new ConsoleLog setting after the private functions load and, unless it is On, sets the Write-Log WriteBackToHost default to false in the module scope and in the pool module scope (the pool module logs from its own scope). No Witness or pool module file changed.
+- Config/Settings.psd1 and Get-KeeperSetting gained ConsoleLog (default Off); setting it to On prints the log lines again.
+- Tests/Groundskeeper.Module.Tests.ps1 checks both scope defaults and that the setting file value is read.
+
+## [2026.12.23.092] - Saved scan history and fastest growers
+Saved scan history and fastest growers
+
+The default Get-Groundskeeper now remembers its last five scans and names the places that grew since the previous one.
+
+- Resolve-KeeperHistoryPath names the history file: scans.json under XDG_STATE_HOME or .local/state in the home folder, LOCALAPPDATA on Windows, or a path passed with -HistoryPath. A Pester run may only use a file inside its test drive, so the real history is never read or rewritten by a test.
+- Get-KeeperScanHistory reads the snapshots (a missing file is an empty history, a broken one is reported); Save-KeeperScanHistory adds the new scan (time, used and scanned bytes, the 300 largest places), keeps the newest five and writes through a temporary file.
+- Get-KeeperGrowth compares each place with the newest snapshot and returns the places that gained at least 1 MiB, fastest per day first, with the change in bytes, the change in percent and the days between the scans (Group Growing, typed Groundskeeper.Growth and Groundskeeper.StorageRow).
+- Get-Groundskeeper gained -HistoryPath and emits the growth rows after the coverage line and before the drives.
+- Tests/Get-KeeperScanHistory.Tests.ps1 covers the path boundary, the five-snapshot cut, missing and broken files, the growth rules and a two-scan run of Get-Groundskeeper. Windows is not yet proven.
+
+## [2026.12.23.091] - Get-Groundskeeper -Investigate looks inside one place
+Get-Groundskeeper -Investigate looks inside one place
+
+Get-Groundskeeper -Investigate takes a folder path or words from the name, id or path of a place in the list and returns an overview, the largest sub-folders, the files sitting directly in the folder, its largest files and its biggest kinds of file, with raw sizes and the age of the newest file. A path to a file is read as its folder. Nothing is changed. The earlier entry that said the function was not reachable is superseded by this one. Tests/Get-KeeperInvestigation.Tests.ps1 builds a small folder tree and checks the overview, the sub-folder order, the direct files, the large files with their kind, the biggest kinds, a place found by name from supplied records and the no-match answer. Windows is unproven.
+
+## [2026.12.23.090] - Coverage line, fewer small places, and a function that looks inside a place
+Coverage line, fewer small places, and a function that looks inside a place
+
+Get-Groundskeeper now ends its list with one Coverage row that states how much of the used drive space the scan accounted for and, when it is under 99 percent, what can hold the rest: places the scan could not open (the first few named), file system overhead, and files deleted while still held open. It comes from the new Private/Get-KeeperScanCoverage.ps1 and the finder now returns UsedBytes for it. The table view shows the Why text of a found place in its last column. The smallest removable place that is listed on its own is now 10 MiB instead of 1 MiB, so thousands of tiny compiled-file folders fold into one line per rule. New Private/Get-KeeperInvestigation.ps1 reads one folder, or the places whose name, id or path match some text, and returns an overview, the largest sub-folders, the files directly in it, its largest files and its biggest kinds of file; it is not reachable from Get-Groundskeeper yet. Tests/Get-KeeperScanCoverage.Tests.ps1 covers the coverage record. Windows is unproven.
+
+## [2026.12.23.089] - Finder lists large and named places on the whole drive, with no double counting
+Finder lists large and named places on the whole drive, with no double counting
+
+The storage finder now passes its scan to Get-KeeperFoundPlace, so large, old, backup-like and log folders and huge files appear as Investigate beside the places the catalog rules find, measured from the same scan. Only catalog places that can be cleaned are checked against running processes; places the scan found are shown with Status Found and are never offered for removal, which removes a 90 s process scan over tens of thousands of folders. A folder an Investigate rule claims is never also listed as Safe to clean, a folder that holds an existing place is skipped, and a place with many folders shows the first folder and a count in Path. Fixed a cast failure that stopped found places on drives over 2 GiB, covered by a test that passes a drive size above 2 GiB. New Tests/Get-KeeperFoundPlace.Tests.ps1 covers huge files, backup and log folders, container suppression and the leftover part of a partly listed folder; Tests/Get-KeeperHitPlace.Tests.ps1 covers the Investigate-over-Safe rule. Windows is unproven.
+
+## [2026.12.23.088] - Found places: large, old, backup-like, log and copy folders and huge files named as Investigate
+Found places: large, old, backup-like, log and copy folders and huge files named as Investigate
+
+Added Private/Get-KeeperFoundPlace.ps1, which reads one scan and lists as Investigate every folder that is large (a share of the drive's used space), old and big, named like a backup or snapshot, a big log folder or a copy, plus single files over the huge-file limit. A folder is left out when the places listed inside it already hold ContainerShare of its size, and a listed folder shows only the part those places do not hold. The catalog Review block gained LargeFileListBytes, the smallest file the scan keeps for the ranked list. Get-KeeperMapModel now asks the finder for catalog places only, a Pester run of the finder never scans the real drives unless a scan root is named, and Tests/Get-KeeperHitPlace.Tests.ps1 covers the name, marker and child rules on a synthetic folder tree. The new function is not wired into the finder yet and has no tests yet. Windows is unproven.
+
+## [2026.12.23.087] - Finder reads every catalog rule and scans the drives for places
+Finder reads every catalog rule and scans the drives for places
+
+Get-KeeperStorageFinding now loads the catalog through Read-KeeperCatalog and builds places from the Items, the ToolRules (the package tool is asked for its cache folder) and the ChildRules (every folder directly inside ~/.cache is a place of its own to investigate). Unless told to measure the catalog only, it scans every local fixed drive in one pass on the shared pool with the folder names and marker files of the NameRules and MarkerRules, and Get-KeeperHitPlace turns the hits into places: a valid CACHEDIR.TAG or a cache folder under an app config root is Safe to clean, a node_modules, .git, browser profile or virtual environment is Investigate. Hits inside a place already listed or inside another hit are counted once, a Safe hit that holds the home folder or an Investigate place is refused, and small hits fold into one line per rule. A place the scan found is listed as Safe to clean with status Found and CanClean false: Invoke-Groundskeeper still cleans only catalog items and tool rules, which it re-checks by id. Records now also carry Kind, Why, LengthBytes, Volatility and Cleaner. A Pester run never scans the real drives unless it names ScanRoot. The catalog gains the Review setting SmallPlaceBytes. Not yet covered by tests; the existing finder tests are updated next.
+
+## [2026.12.23.086] - Catalog rule groundwork: tool folder lookup, catalog loader, command runner
+Catalog rule groundwork: tool folder lookup, catalog loader, command runner
+
+Added Resolve-KeeperToolFolder, which finds a package tool's cache folder by asking the tool, then its environment variable, then its default folder, and adds the rule's suffix. It uses the restored Invoke-KeeperNativeCommand (time-limited, input closed) and Get-KeeperRedactedTail, and the new Expand-KeeperCatalogPath, which expands ~ and %NAME% and reports an unset variable instead of guessing. Added Read-KeeperCatalog, which validates every catalog section (Items, ToolRules, NameRules, MarkerRules, ChildRules): Group must be Safe or Investigate, an Investigate entry must have Mode None, optional Volatility and Cleaner (and Kind, What, IfGone, Source) must be strings, and Review numbers fall back to defaults. Read-KeeperCatalog is not wired into the finder yet. Tests/Resolve-KeeperToolFolder.Tests.ps1 covers the expander and the tool lookup (6 passed on Linux; Windows not run).
+
+## [2026.12.23.085] - Tree view lists two levels by default
+Tree view lists two levels by default
+
+Get-KeeperMap now defaults MaxDepth to 2 instead of 3, so a home folder fits on a screen; large folders are still named at every level shown by the name share. Observed full run: 104 tests, 103 passed, 0 failed, 1 skipped.
+
+## [2026.12.23.084] - Tree names every large folder instead of folding it into a smaller-folders line
+Tree names every large folder instead of folding it into a smaller-folders line
+
+Get-KeeperMapNode gets NameShare (default 0.01): a folder whose total is at least that share of the root is always listed by name, even past Top, so a large folder never hides inside a roll-up line. NameShare 0 turns it off. One new test checks the count and size of the named folders against the scan; the roll-up test passes NameShare 0. Observed run of the map test file: 14 of 14 passed.
+
+## [2026.12.23.083] - Catalog names the ModelScope, Playwright and Puppeteer download folders
+Catalog names the ModelScope, Playwright and Puppeteer download folders
+
+Three more places are listed by name as Investigate with Mode None and a plain reason each: ModelScope models, Playwright browsers and Puppeteer browsers. They were found only as unnamed folders in the user cache before. None is ever removed by Groundskeeper.
+
+## [2026.12.23.082] - Docs for the report folder; live page and extension tests use on-disk sizes
+Docs for the report folder; live page and extension tests use on-disk sizes
+
+README and ARCHITECTURE describe the default report folder, the ReportFolder setting, -SettingsPath and the printed path. The live page tests expect the place size as du reports it for the plan and the freed total, and the scan test expects the extension total to be at least the file length with its file count. Run result before this change: 99 of 103 passed, with these three expectations failing.
+
+## [2026.12.23.081] - Get-Groundskeeper -Html prints where the report is and gets a -SettingsPath
+Get-Groundskeeper -Html prints where the report is and gets a -SettingsPath
+
+After writing the report, Get-Groundskeeper -Html prints the full path of the file and a file link to it on screen, in addition to the record and the log line. A new -SettingsPath parameter points at another settings file; -OutFile still wins over the setting. The reports folder is ignored by git because a report lists real folders of the machine. New tests cover the default folder from the settings (created when missing, time-stamped name, path printed), -OutFile ahead of the setting, the shipped default and the fall back for a missing or invalid file, and a relative folder resolving under the Groundskeeper folder. Not yet run.
+
+## [2026.12.23.080] - HTML report default folder is a setting
+HTML report default folder is a setting
+
+A new Config/Settings.psd1 holds ReportFolder (default reports, taken from the Groundskeeper folder; a full path or ~ also works). Get-KeeperSetting reads it, fills defaults for anything missing and warns on a value that is not text, so a bad file never stops a report. Get-KeeperHtmlReport writes to a time-stamped file in that folder when -OutFile is not given (it used to write to the temp folder) and creates the folder when missing; -OutFile still wins. Not yet run.
+
+## [2026.12.23.079] - HTML report test compares the root size with du
+HTML report test compares the root size with du
+
+The report record test expects the root size that du reports for the fixture on Linux and a length floor elsewhere. Not yet run.
+
 ## [2026.12.23.078] - Rendered tree, summary and finder tests use on-disk sizes; empty places are judged by file count
 Rendered tree, summary and finder tests use on-disk sizes; empty places are judged by file count
 
