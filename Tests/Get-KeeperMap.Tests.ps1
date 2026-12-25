@@ -72,7 +72,7 @@ Describe 'Get-KeeperMapNode' {
         InModuleScope Groundskeeper -Parameters @{ Base = $script:MapBase; ExpectedRoll = $expectedRoll } {
             param($Base, $ExpectedRoll)
             $scan = Get-KeeperDirectoryScan -Path $Base
-            $result = Get-KeeperMapNode -Scan $scan -MaxDepth 0 -Top 2
+            $result = Get-KeeperMapNode -Scan $scan -MaxDepth 0 -Top 2 -NameShare 0
             $result.Success | Should -BeTrue
             $folder = @($result.Node | Where-Object { $_.Kind -eq 'Folder' })
             $folder.Count | Should -Be 2
@@ -82,6 +82,21 @@ Describe 'Get-KeeperMapNode' {
             $roll.Count | Should -Be 1
             $roll[0].Name | Should -Be '3 smaller folders'
             if ($null -ne $ExpectedRoll) { $roll[0].Bytes | Should -Be $ExpectedRoll } else { $roll[0].Bytes | Should -BeGreaterOrEqual 3149928 }
+        }
+    }
+
+    It 'names every folder at or above the name share of the root even past Top' {
+        InModuleScope Groundskeeper -Parameters @{ Base = $script:MapBase } {
+            param($Base)
+            $scan = Get-KeeperDirectoryScan -Path $Base
+            $rootBytes = [long]$scan.FolderTotalBytes[0]
+            $limit = [long][math]::Ceiling($rootBytes * 0.05)
+            $expected = @(0..($scan.FolderPath.Count - 1) | Where-Object { $scan.FolderParent[$_] -eq 0 -and [long]$scan.FolderTotalBytes[$_] -ge $limit })
+            $expected.Count | Should -BeGreaterThan 2
+            $result = Get-KeeperMapNode -Scan $scan -MaxDepth 0 -Top 1 -NameShare 0.05
+            $result.Success | Should -BeTrue
+            @($result.Node | Where-Object { $_.Kind -eq 'Folder' }).Count | Should -Be $expected.Count
+            foreach ($node in @($result.Node | Where-Object { $_.Kind -eq 'Folder' })) { $node.Bytes | Should -BeGreaterOrEqual $limit }
         }
     }
 

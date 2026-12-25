@@ -1,0 +1,94 @@
+
+
+function Save-KeeperScanHistory {
+    <#
+    .SYNOPSIS
+        Adds this scan to the saved history and keeps only the most recent snapshots.
+    .NOTES
+        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+        -  Author:        Curtis Leggett                                  -
+        =  Copyright:     2026 Divergent Cortex                           =
+        -  Organization:  Divergent Cortex                                -
+        =  Version:       See docs/CHANGELOG.md                           =
+        =-=-                       =-=-=-=-=-=-=-=                     -=-=
+        -  it is not water they seek, but the truth beneath the trees     -
+        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+    .DESCRIPTION
+        Builds one snapshot from the findings of a scan: the UTC time, the used and scanned bytes
+        and the largest places by Id, name and size. The snapshot is appended to the snapshots
+        already read, the list is cut to the newest Keep entries, and the file is replaced through
+        a temporary file so a failed write leaves the old history in place.
+    .PARAMETER Path
+        The history file from Resolve-KeeperHistoryPath.
+    .PARAMETER Snapshot
+        The snapshots read before this scan.
+    .PARAMETER Finding
+        The finding records of this scan.
+    .PARAMETER UsedBytes
+        The used space the drives report.
+    .PARAMETER ScannedBytes
+        The bytes the scan found.
+    .PARAMETER Keep
+        How many snapshots stay in the file.
+    .PARAMETER PlaceLimit
+        How many of the largest places one snapshot keeps.
+    .EXAMPLE
+        Save-KeeperScanHistory -Path $file -Snapshot $past -Finding $finding -UsedBytes $used -ScannedBytes $scanned
+
+        Writes the history with this scan added.
+    .OUTPUTS
+        PSCustomObject with Success, Reason, Message, Path and Count (snapshots in the file).
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [Parameter(Mandatory = $true)]
+        [ValidateNotNullOrEmpty()]
+        [string]$Path,
+
+        [AllowEmptyCollection()]
+        [object[]]$Snapshot = @(),
+
+        [Parameter(Mandatory = $true)]
+        [AllowEmptyCollection()]
+        [object[]]$Finding,
+
+        [ValidateRange(0, 9223372036854775807)]
+        [long]$UsedBytes = 0,
+
+        [ValidateRange(0, 9223372036854775807)]
+        [long]$ScannedBytes = 0,
+
+        [ValidateRange(1, 50)]
+        [int]$Keep = 5,
+
+        [ValidateRange(1, 5000)]
+        [int]$PlaceLimit = 300
+    )
+
+    $outcome = [pscustomobject]@{ Success = $false; Reason = ''; Message = ''; Path = $Path; Count = 0 }
+    $temporary = "$Path.tmp"
+    try {
+        $place = @($Finding | Where-Object { $_.Id -and $_.SizeBytes -gt 0 } | Sort-Object { [long]$_.SizeBytes } -Descending | Select-Object -First $PlaceLimit |
+                ForEach-Object { [ordered]@{ Id = [string]$_.Id; Name = [string]$_.Name; SizeBytes = [long]$_.SizeBytes } })
+        $current = [ordered]@{ Ticks = [datetime]::UtcNow.Ticks; UsedBytes = $UsedBytes; ScannedBytes = $ScannedBytes; Place = $place }
+        $kept = @(@($Snapshot) + @($current)) | Select-Object -Last $Keep
+        $document = [ordered]@{ Version = 1; Snapshot = @($kept) }
+        $folder = [System.IO.Path]::GetDirectoryName($Path)
+        if ($folder) { [void][System.IO.Directory]::CreateDirectory($folder) }
+        $json = ConvertTo-Json -InputObject $document -Depth 6
+        [System.IO.File]::WriteAllText($temporary, $json, [System.Text.UTF8Encoding]::new($false))
+        Move-Item -LiteralPath $temporary -Destination $Path -Force -ErrorAction Stop
+        $outcome.Success = $true
+        $outcome.Count = @($kept).Count
+        Write-Log "ScanHistory saved $($outcome.Count) snapshot(s) with $(@($place).Count) place(s) to '$Path'" -Severity Info
+    }
+    catch {
+        $outcome.Reason = 'HistoryWriteFailed'
+        $outcome.Message = $_.Exception.Message
+        Write-Log "ScanHistory could not save '$Path': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
+        try { if (Test-Path -LiteralPath $temporary) { Remove-Item -LiteralPath $temporary -Force -ErrorAction Stop } }
+        catch { Write-Log "ScanHistory could not remove the temporary file '$temporary': $($_.Exception.Message)" -Severity Warning }
+    }
+    return $outcome
+}

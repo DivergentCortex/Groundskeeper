@@ -147,3 +147,59 @@ Describe 'Get-KeeperHtmlReport refusals' {
         }
     }
 }
+
+Describe 'Report folder setting' {
+    It 'writes the default report into the folder named in the settings, creates it and prints where it is' {
+        $folder = Join-Path $TestDrive 'reports-default'
+        $settings = Join-Path $TestDrive 'settings-default.psd1'
+        Set-Content -LiteralPath $settings -Value "@{ ReportFolder = '$folder' }"
+        $out = @(Get-Groundskeeper -Html -Path $script:Base -MaxDepth 0 -CatalogPath $script:Catalog -SettingsPath $settings 6>&1)
+        $record = @($out | Where-Object { $_.PSObject.TypeNames -contains 'Groundskeeper.HtmlReport' })
+        $record.Count | Should -Be 1
+        Test-Path -LiteralPath $folder -PathType Container | Should -BeTrue
+        (Split-Path -Parent $record[0].Path) | Should -Be $folder
+        (Split-Path -Leaf $record[0].Path) | Should -Match '^Groundskeeper-\d{8}-\d{6}\.html$'
+        Test-Path -LiteralPath $record[0].Path | Should -BeTrue
+        $message = @($out | Where-Object { $_ -is [System.Management.Automation.InformationRecord] } | ForEach-Object { [string]$_.MessageData })
+        $message | Should -Contain "Report saved to: $($record[0].Path)"
+    }
+
+    It 'keeps -OutFile ahead of the setting' {
+        $folder = Join-Path $TestDrive 'reports-ignored'
+        $settings = Join-Path $TestDrive 'settings-ignored.psd1'
+        Set-Content -LiteralPath $settings -Value "@{ ReportFolder = '$folder' }"
+        $target = Join-Path $TestDrive 'chosen/own.html'
+        $record = @(Get-Groundskeeper -Html -Path $script:Base -MaxDepth 0 -CatalogPath $script:Catalog -SettingsPath $settings -OutFile $target 6>$null)
+        $record[0].Path | Should -Be $target
+        Test-Path -LiteralPath $folder | Should -BeFalse
+    }
+
+    It 'ships reports as the default folder and falls back to it for a missing or invalid file' {
+        InModuleScope Groundskeeper {
+            $shipped = Get-KeeperSetting
+            $shipped.Success | Should -BeTrue
+            $shipped.Source | Should -Be 'File'
+            $shipped.Setting.ReportFolder | Should -Be 'reports'
+            $missing = Get-KeeperSetting -SettingsPath (Join-Path $TestDrive 'no-settings.psd1')
+            $missing.Source | Should -Be 'Default'
+            $missing.Setting.ReportFolder | Should -Be 'reports'
+            $bad = Join-Path $TestDrive 'bad-settings.psd1'
+            Set-Content -LiteralPath $bad -Value '@{ ReportFolder = 5 }'
+            $invalid = Get-KeeperSetting -SettingsPath $bad
+            $invalid.Success | Should -BeFalse
+            $invalid.Reason | Should -Be 'SettingInvalid'
+            $invalid.Setting.ReportFolder | Should -Be 'reports'
+        }
+    }
+
+    It 'resolves a relative folder under the Groundskeeper folder, where a test run may not write' {
+        InModuleScope Groundskeeper -Parameters @{ Base = $script:Base; Catalog = $script:Catalog } {
+            param($Base, $Catalog)
+            $settings = Join-Path $TestDrive 'settings-relative.psd1'
+            Set-Content -LiteralPath $settings -Value "@{ ReportFolder = 'reports' }"
+            $result = Get-KeeperHtmlReport -Path $Base -CatalogPath $Catalog -SettingsPath $settings
+            $result.Success | Should -BeFalse
+            $result.Reason | Should -Be 'TestBoundary'
+        }
+    }
+}

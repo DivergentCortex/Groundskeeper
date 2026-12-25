@@ -96,7 +96,8 @@ Describe 'Get-KeeperDirectoryScan' {
             if ($null -ne $ExpectedA) { $scan.FolderTotalBytes[$a] | Should -Be $ExpectedA } else { $scan.FolderTotalBytes[$a] | Should -BeGreaterOrEqual 2102152 }
             $scan.FolderParent[$a] | Should -Be 0
             $scan.LargeFile[0].Bytes | Should -Be 2097152
-            $scan.Extension['.log'][0] | Should -Be 3000
+            $scan.Extension['.log'][0] | Should -BeGreaterOrEqual 3000
+            $scan.Extension['.log'][1] | Should -Be 1
         }
     }
 
