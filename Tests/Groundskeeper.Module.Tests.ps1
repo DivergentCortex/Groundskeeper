@@ -52,6 +52,24 @@ Describe 'Storage-only command surface' {
     }
 }
 
+Describe 'Console log echo' {
+    It 'keeps log lines off the screen in the module and in the pool module by default' {
+        $module = InModuleScope Groundskeeper { $PSDefaultParameterValues['Write-Log:WriteBackToHost'] }
+        $pool = InModuleScope Groundskeeper { & (Get-Module -Name 'DivergentCortex.Invoke-Runspaces') { $PSDefaultParameterValues['Write-Log:WriteBackToHost'] } }
+        $module | Should -BeFalse
+        $pool | Should -BeFalse
+    }
+
+    It 'reads the console setting from the settings file and defaults it to Off' {
+        $file = Join-Path $TestDrive 'Settings.psd1'
+        [System.IO.File]::WriteAllText($file, "@{ ConsoleLog = 'On' }")
+        $on = InModuleScope Groundskeeper -Parameters @{ File = $file } { (Get-KeeperSetting -SettingsPath $File).Setting.ConsoleLog }
+        $off = InModuleScope Groundskeeper -Parameters @{ File = (Join-Path $TestDrive 'none.psd1') } { (Get-KeeperSetting -SettingsPath $File).Setting.ConsoleLog }
+        $on | Should -Be 'On'
+        $off | Should -Be 'Off'
+    }
+}
+
 Describe 'Pool function registration' {
     It 'registers the process readers and the directory worker on the shared pool' {
         $record = InModuleScope Groundskeeper {

@@ -52,6 +52,14 @@ foreach ($file in @($Private + $Public)) {
     }
 }
 
+$consoleLog = Get-KeeperSetting
+# log lines go to the file only unless Settings.psd1 turns the console echo on
+if ($consoleLog.Setting.ConsoleLog -ne 'On') {
+    $PSDefaultParameterValues['Write-Log:WriteBackToHost'] = $false
+    # the pool module logs from its own scope, so its default is set there too
+    & (Get-Module -Name 'DivergentCortex.Invoke-Runspaces') { $PSDefaultParameterValues['Write-Log:WriteBackToHost'] = $false }
+}
+
 $readProcess = {
     param($Item, $SyncHash, [string[]]$RootPrefix, [string[]]$SeatName = @(), $BootTimeUtc)
     $parameters = @{ ProcDirectory = $Item; RootPrefix = $RootPrefix; SeatName = $SeatName }

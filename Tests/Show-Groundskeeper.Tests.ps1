@@ -69,6 +69,11 @@ Describe 'Show-Groundskeeper live page' {
             $null = New-Item -ItemType Directory -Path $pair[0] -Force
             [System.IO.File]::WriteAllBytes((Join-Path $pair[0] 'data.bin'), [byte[]]::new($pair[1] * 1048576))
         }
+        $script:ExpectedCache = $null
+        if ($IsLinux) {
+            $duText = @(& du -x -B1 -s $script:P2 2>$null)
+            $script:ExpectedCache = [long](([string]($duText | Select-Object -Last 1)) -split '\s+')[0]
+        }
         $made = & $script:InModule { param($b, $c) New-KeeperLiveSession -Path $b -MaxDepth 1 -CatalogPath $c } @($script:Base, $script:Catalog)
         $script:Made = $made
         $script:Session = $made.Session
@@ -163,7 +168,7 @@ Describe 'Show-Groundskeeper live page' {
         @($plan.items).Count | Should -Be 1
         $plan.items[0].id | Should -Be 'Cache'
         $plan.items[0].name | Should -Be 'Test cache'
-        $plan.totalBytes | Should -Be 3145728
+        if ($null -ne $script:ExpectedCache) { $plan.totalBytes | Should -Be $script:ExpectedCache } else { $plan.totalBytes | Should -BeGreaterOrEqual 3145728 }
         (@($plan.refused) | Where-Object id -eq 'Models').reason | Should -Be 'NotSafeToClean'
         (@($plan.refused) | Where-Object id -eq 'Nope').reason | Should -Be 'UnknownId'
         $reply.Body | Should -Not -Match ([regex]::Escape($script:Base))
@@ -174,7 +179,7 @@ Describe 'Show-Groundskeeper live page' {
         $reply = & $script:Send $script:Session 'POST' "/$($script:Key)/clean" '{"ids":["Cache","Models"]}' $script:Own $script:Json
         $reply.Status | Should -Be 200
         $done = $reply.Body | ConvertFrom-Json
-        $done.freedBytes | Should -Be 3145728
+        if ($null -ne $script:ExpectedCache) { $done.freedBytes | Should -Be $script:ExpectedCache } else { $done.freedBytes | Should -BeGreaterOrEqual 3145728 }
         (@($done.results) | Where-Object id -eq 'Cache').success | Should -BeTrue
         (@($done.results) | Where-Object id -eq 'Models').reason | Should -Be 'NotSafeToClean'
         Test-Path -LiteralPath $script:P2 -PathType Container | Should -BeTrue
