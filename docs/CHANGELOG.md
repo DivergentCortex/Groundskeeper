@@ -1,5 +1,15 @@
 # Changelog
 
+## [2026.12.30.103] - Docs match the drive checks, and the module is ready to try
+Docs match the drive checks, and the module is ready to try
+
+- README, RUNBOOK and ARCHITECTURE say that whole-disk scans and most health reports need administrator rights, that the module asks for them itself, and that running the whole module under sudo leaves log files owned by root.
+- The runbook covers the system log check, ConnectionUnstable, CacheBypassed, the empty lost+found rule and what to do when administrator access is refused.
+- ARCHITECTURE describes the shared result records, the administrator read path, the split capacity test and the cleanup refusals. INDEX lists the four new test files.
+- The manifest description mentions the drive checks, a license link is included, and ModuleVersion moves to this entry's version.
+- scripts/remove_unused_files.sh is no longer tracked and is ignored. The local file stays.
+- Test suite: 243 passed, 0 failed, 1 skipped on Linux. A real sudo prompt, a full scan of a real disk and Windows are not yet tested.
+
 ## [2026.12.30.102] - Log completed reads and document the test runner
 Log completed reads and document the test runner
 
