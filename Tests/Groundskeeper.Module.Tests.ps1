@@ -29,6 +29,30 @@ Describe 'Groundskeeper module initialization' {
         @($script:Module.ExportedFunctions.Keys | Sort-Object) | Should -Be @('Get-Groundskeeper', 'Get-GroundskeeperDriveHealth', 'Invoke-Groundskeeper', 'Show-Groundskeeper', 'Test-GroundskeeperDrive')
     }
 
+    It 'renders usable full help for every exported command and its declared parameters' {
+        foreach ($command in $script:Module.ExportedFunctions.Values) {
+            $help = Get-Help -Name $command.Name -Full -ErrorAction Stop
+            $help.Synopsis | Should -Not -BeNullOrEmpty -Because $command.Name
+            $help.Description.Text | Should -Not -BeNullOrEmpty -Because $command.Name
+            @($help.Examples.Example).Count | Should -BeGreaterThan 1 -Because $command.Name
+            foreach ($example in $help.Examples.Example) {
+                $example.Code | Should -Match $command.Name
+                $example.Remarks.Text | Should -Not -BeNullOrEmpty -Because $command.Name
+            }
+            $help.InputTypes.InputType.Type.Name | Should -Not -BeNullOrEmpty -Because $command.Name
+            $help.ReturnValues.ReturnValue.Type.Name | Should -Not -BeNullOrEmpty -Because $command.Name
+            $declared = $command.ScriptBlock.Ast.Body.ParamBlock.Parameters
+            if ($command.Name -ne 'Get-GroundskeeperDriveHealth') {
+                $declared.Count | Should -BeGreaterThan 0 -Because $command.Name
+            }
+            foreach ($parameter in $declared) {
+                $name = $parameter.Name.VariablePath.UserPath
+                $entry = $help.Parameters.Parameter | Where-Object Name -EQ $name
+                $entry.Description.Text | Should -Not -BeNullOrEmpty -Because "$($command.Name) -$name"
+            }
+        }
+    }
+
     It 'loads private functions from their feature folders' {
         $filesAtRoot = @(Get-ChildItem -LiteralPath (Join-Path $script:ModuleRoot 'Private') -Filter '*.ps1' -File)
         @($filesAtRoot.Count) | Should -Be 0

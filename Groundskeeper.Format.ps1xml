@@ -27,5 +27,81 @@
         </TableRowEntries>
       </TableControl>
     </View>
+    <View>
+      <Name>Groundskeeper.Drive</Name>
+      <ViewSelectedBy><TypeName>Groundskeeper.Drive</TypeName></ViewSelectedBy>
+      <TableControl>
+        <TableHeaders>
+          <TableColumnHeader><Label>Device</Label><Width>20</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Model</Label><Width>32</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Connection</Label><Width>10</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Size</Label><Width>12</Width><Alignment>Right</Alignment></TableColumnHeader>
+        </TableHeaders>
+        <TableRowEntries>
+          <TableRowEntry>
+            <TableColumnItems>
+              <TableColumnItem><PropertyName>Device</PropertyName></TableColumnItem>
+              <TableColumnItem><ScriptBlock>if ($_.Model) { $_.Model } else { $_.Name }</ScriptBlock></TableColumnItem>
+              <TableColumnItem><PropertyName>BusType</PropertyName></TableColumnItem>
+              <TableColumnItem><ScriptBlock>if ($_.SizeBytes -gt 0) { '{0:N1} GiB' -f ($_.SizeBytes / 1GB) } else { 'unknown' }</ScriptBlock></TableColumnItem>
+            </TableColumnItems>
+          </TableRowEntry>
+        </TableRowEntries>
+      </TableControl>
+    </View>
+    <View>
+      <Name>Groundskeeper.DriveHealth</Name>
+      <ViewSelectedBy><TypeName>Groundskeeper.DriveHealth</TypeName></ViewSelectedBy>
+      <TableControl>
+        <TableHeaders>
+          <TableColumnHeader><Label>Device</Label><Width>14</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Model</Label><Width>24</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Size</Label><Width>12</Width><Alignment>Right</Alignment></TableColumnHeader>
+          <TableColumnHeader><Label>Health</Label><Width>9</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Temp</Label><Width>6</Width><Alignment>Right</Alignment></TableColumnHeader>
+          <TableColumnHeader><Label>Hours on</Label><Width>8</Width><Alignment>Right</Alignment></TableColumnHeader>
+          <TableColumnHeader><Label>What it means</Label></TableColumnHeader>
+        </TableHeaders>
+        <TableRowEntries>
+          <TableRowEntry>
+            <Wrap />
+            <TableColumnItems>
+              <TableColumnItem><PropertyName>Device</PropertyName></TableColumnItem>
+              <TableColumnItem><ScriptBlock>if ($_.Model) { $_.Model } else { $_.Name }</ScriptBlock></TableColumnItem>
+              <TableColumnItem><ScriptBlock>if ($_.SizeBytes -gt 0) { '{0:N1} GiB' -f ($_.SizeBytes / 1GB) } else { 'unknown' }</ScriptBlock></TableColumnItem>
+              <TableColumnItem><PropertyName>HealthStatus</PropertyName></TableColumnItem>
+              <TableColumnItem><ScriptBlock>if ($null -ne $_.TemperatureC) { '{0} C' -f $_.TemperatureC } else { '-' }</ScriptBlock></TableColumnItem>
+              <TableColumnItem><ScriptBlock>if ($null -ne $_.PowerOnHours) { '{0}' -f $_.PowerOnHours } else { '-' }</ScriptBlock></TableColumnItem>
+              <TableColumnItem><PropertyName>Message</PropertyName></TableColumnItem>
+            </TableColumnItems>
+          </TableRowEntry>
+        </TableRowEntries>
+      </TableControl>
+    </View>
+    <View>
+      <Name>Groundskeeper.DriveTest</Name>
+      <ViewSelectedBy><TypeName>Groundskeeper.DriveTest</TypeName></ViewSelectedBy>
+      <TableControl>
+        <TableHeaders>
+          <TableColumnHeader><Label>Test</Label><Width>13</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Target</Label><Width>26</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Result</Label><Width>8</Width></TableColumnHeader>
+          <TableColumnHeader><Label>Read</Label><Width>12</Width><Alignment>Right</Alignment></TableColumnHeader>
+          <TableColumnHeader><Label>What it means</Label></TableColumnHeader>
+        </TableHeaders>
+        <TableRowEntries>
+          <TableRowEntry>
+            <Wrap />
+            <TableColumnItems>
+              <TableColumnItem><ScriptBlock>switch ($_.TestMode) { 'Read' { 'Repeat read' } 'WriteVerify' { 'Small write' } 'SurfaceScan' { 'Surface scan' } 'CapacityTest' { 'Capacity' } default { $_ } }</ScriptBlock></TableColumnItem>
+              <TableColumnItem><PropertyName>Path</PropertyName></TableColumnItem>
+              <TableColumnItem><ScriptBlock>if ($_.Status -eq 'NotRun') { 'Not run' } else { $_.Status }</ScriptBlock></TableColumnItem>
+              <TableColumnItem><ScriptBlock>$v = [double]$_.BytesRead; if ($v -ge 1GB) { '{0:N1} GiB' -f ($v / 1GB) } elseif ($v -ge 1MB) { '{0:N1} MiB' -f ($v / 1MB) } elseif ($v -ge 1KB) { '{0:N1} KiB' -f ($v / 1KB) } else { '{0:N0} B' -f $v }</ScriptBlock></TableColumnItem>
+              <TableColumnItem><PropertyName>Message</PropertyName></TableColumnItem>
+            </TableColumnItems>
+          </TableRowEntry>
+        </TableRowEntries>
+      </TableControl>
+    </View>
   </ViewDefinitions>
 </Configuration>

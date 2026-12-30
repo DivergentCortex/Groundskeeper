@@ -185,4 +185,38 @@ Describe 'Remove-KeeperStorageItem' {
             Test-Path -LiteralPath (Join-Path $Cache 'a.bin') | Should -BeTrue
         }
     }
+
+    It 'refuses a place with another drive mounted inside it' -Skip:(-not $OnLinux) {
+        $fixture = New-CleanupFixture -Name 'mounted'
+        InModuleScope Groundskeeper -Parameters @{ Catalog = $fixture.Catalog; Cache = $fixture.Cache } {
+            param($Catalog, $Cache)
+            $finding = [pscustomobject]@{ Id = 'Cache'; Name = 'Test cache' }
+            Mock Get-KeeperMountPoint { '/proc', "$Cache/nested/deeper" }
+            (Remove-KeeperStorageItem -Finding $finding -CatalogPath $Catalog).Reason | Should -Be 'MountInside'
+            Mock Get-KeeperMountPoint {}
+            (Remove-KeeperStorageItem -Finding $finding -CatalogPath $Catalog).Reason | Should -Be 'MountTableUnreadable'
+            Test-Path -LiteralPath (Join-Path $Cache 'a.bin') | Should -BeTrue
+        }
+    }
+
+    It 'claims no freed space when the place cannot be measured again' {
+        $fixture = New-CleanupFixture -Name 'unmeasured'
+        InModuleScope Groundskeeper -Parameters @{ Catalog = $fixture.Catalog; Cache = $fixture.Cache } {
+            param($Catalog, $Cache)
+            $script:scanCalls = 0
+            Mock Get-KeeperStorageFinding {
+                $script:scanCalls++
+                if ($script:scanCalls -gt 1) {
+                    return [pscustomobject]@{ Success = $false; Reason = 'ScanIncomplete:WaveFailed'; Finding = @(); ExitCode = 31 }
+                }
+                $row = [pscustomobject]@{ Id = 'Cache'; Group = 'Safe to clean'; CanClean = $true; InUse = $false; Status = 'Ready'; SizeBytes = 10000; FileCount = 2; Path = $Cache; PathList = @($Cache) }
+                [pscustomobject]@{ Success = $true; Reason = ''; Finding = @($row); ExitCode = 0 }
+            }
+            $result = Remove-KeeperStorageItem -Finding ([pscustomobject]@{ Id = 'Cache'; Name = 'Test cache' }) -CatalogPath $Catalog
+            $result.Success | Should -BeFalse
+            $result.Reason | Should -Be 'FreedSizeUnknown'
+            $result.FreedBytes | Should -Be 0
+            $result.RemovedCount | Should -BeGreaterThan 0
+        }
+    }
 }

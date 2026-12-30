@@ -6,3 +6,4 @@ logs/
 /.reviews/
 /CHANGELOG.md
 /reports/
+/scripts/remove_unused_files.sh
