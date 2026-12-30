@@ -1,3 +1,13 @@
+<#
+.SYNOPSIS
+    Runs the Groundskeeper Pester tests and sets the exit code.
+.DESCRIPTION
+    Exits 0 when every test passed and 1 when any test failed or none ran. Needs Pester 5.
+.PARAMETER PublicCommands
+    Run only the tests for module load, exports and help.
+.EXAMPLE
+    pwsh -File ./Tests/Invoke-GroundskeeperTests.ps1
+#>
 [CmdletBinding()]
 param(
     [switch]$PublicCommands
