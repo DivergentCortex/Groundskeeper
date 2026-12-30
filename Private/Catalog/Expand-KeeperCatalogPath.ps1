@@ -47,30 +47,28 @@ function Expand-KeeperCatalogPath {
     if ([string]::IsNullOrWhiteSpace($Text)) {
         return $result 
     }
+    $expanded = [System.Environment]::ExpandEnvironmentVariables($Text)
+    if ($expanded.Contains('%')) {
+        $result.Reason = 'UnsetVariable'
+        Write-Log "CatalogPath '$Text' names an environment variable that is not set" -Severity Verbose
+        return $result
+    }
+    if ($expanded -eq '~' -or $expanded -like '~/*' -or $expanded -like '~\*') {
+        $expanded = "$HOME/$($expanded.Substring(1).TrimStart('/', '\'))"
+    }
+
     try {
-        $expanded = [System.Environment]::ExpandEnvironmentVariables($Text)
-        if ($expanded -eq '~' -or $expanded -like '~/*' -or $expanded -like '~\*') {
-            $expanded = Join-Path $HOME $expanded.Substring(1).TrimStart('/', '\')
-        }
-        if ($expanded.Contains('%')) {
-            $result.Reason = 'UnsetVariable'
-            Write-Log "CatalogPath '$Text' names an environment variable that is not set" -Severity Verbose
-            return $result
-        }
         $full = [System.IO.Path]::GetFullPath($expanded)
-        $trimmed = $full.TrimEnd([char[]]@('/', '\'))
-        $result.Path = if ($trimmed.Length -eq 0 -or $trimmed.EndsWith(':')) {
-            $full 
-        }
-        else {
-            $trimmed 
-        }
-        $result.Success = $true
-        $result.Reason = $null
+        Write-Log "CatalogPath '$Text' is '$full'" -Severity Verbose
     }
     catch {
         $result.Reason = 'Invalid'
         Write-Log "CatalogPath '$Text' could not be made a full path: $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
+        return $result
     }
+    $trimmed = $full.TrimEnd([char[]]@('/', '\'))
+    $result.Path = if ($trimmed.Length -eq 0 -or $trimmed.EndsWith(':')) { $full } else { $trimmed }
+    $result.Success = $true
+    $result.Reason = $null
     return $result
 }

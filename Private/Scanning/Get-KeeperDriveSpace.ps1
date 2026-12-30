@@ -61,28 +61,30 @@ function Get-KeeperDriveSpace {
             if ($format -in $virtual) { continue }
             $total = [long]$item.TotalSize
             $free = [long]$item.AvailableFreeSpace
-            if ($total -lt $minimum) { continue }
-            $repeat = $false
-            foreach ($known in $drive) {
-                if ($known.Format -eq $format -and $known.TotalBytes -eq $total -and [math]::Abs($known.FreeBytes - $free) -lt $sameDriveFreeTolerance) { $repeat = $true; break }
-            }
-            if ($repeat) { continue }
-            $record = [pscustomobject]@{
-                RecordType = 'DriveSpace'
-                Mount      = $name
-                Format     = $format
-                TotalBytes = $total
-                FreeBytes  = $free
-                UsedBytes  = ($total - $free)
-            }
-            $record.PSObject.TypeNames.Insert(0, 'Groundskeeper.DriveSpace')
-            $record.PSObject.TypeNames.Insert(0, 'Groundskeeper.StorageRow')
-            $drive.Add($record)
+            Write-Log "Read '$name': $total byte(s), $free free" -Severity Verbose
         }
         catch {
             $unreadable.Add($name)
             Write-Log "DriveRead failed on '$name': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
+            continue
         }
+        if ($total -lt $minimum) { continue }
+        $repeat = $false
+        foreach ($known in $drive) {
+            if ($known.Format -eq $format -and $known.TotalBytes -eq $total -and [math]::Abs($known.FreeBytes - $free) -lt $sameDriveFreeTolerance) { $repeat = $true; break }
+        }
+        if ($repeat) { continue }
+        $record = [pscustomobject]@{
+            RecordType = 'DriveSpace'
+            Mount      = $name
+            Format     = $format
+            TotalBytes = $total
+            FreeBytes  = $free
+            UsedBytes  = ($total - $free)
+        }
+        $record.PSObject.TypeNames.Insert(0, 'Groundskeeper.DriveSpace')
+        $record.PSObject.TypeNames.Insert(0, 'Groundskeeper.StorageRow')
+        $drive.Add($record)
     }
     Write-Log "DriveList found $($drive.Count) drive(s), $($unreadable.Count) unreadable" -Severity Verbose
     return [pscustomobject]@{ Success = ($unreadable.Count -eq 0); Drive = $drive.ToArray(); Unreadable = $unreadable.ToArray(); Reason = $(if ($unreadable.Count -gt 0) { 'DriveUnreadable' } else { $null }) }

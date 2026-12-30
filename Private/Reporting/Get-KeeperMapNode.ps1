@@ -117,12 +117,21 @@ function Get-KeeperMapNode {
         return (& $outcome $false @() 'RootNotInModel' $null (Get-WindowsErrorCode -HResult 0x80070002))
     }
 
+    try {
+        Write-Log "Indexing $count folder(s) for the tree under '$($Scan.FolderPath[$start])'" -Severity Verbose
+        $map = Get-KeeperMapIndex -Scan $Scan -Comparer $comparer
+        Write-Log "Indexed $count folder(s) for the tree" -Severity Verbose
+    }
+    catch {
+        Write-Log "Indexing the scan of '$($Scan.FolderPath[$start])' failed: $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Error
+        return (& $outcome $false @() 'MapNodeFailed' $_ (Get-WindowsErrorCode -Exception $_))
+    }
+
     $nodes = [System.Collections.Generic.List[object]]::new()
-    $indexByPath = [System.Collections.Generic.Dictionary[string, int]]::new($comparer)
-    $child = [System.Collections.Generic.Dictionary[int, System.Collections.Generic.List[int]]]::new()
-    $fileIn = [System.Collections.Generic.Dictionary[int, System.Collections.Generic.List[object]]]::new()
-    $linkIn = [System.Collections.Generic.Dictionary[int, System.Collections.Generic.List[string]]]::new()
-    $boundaryIn = [System.Collections.Generic.Dictionary[int, System.Collections.Generic.List[string]]]::new()
+    $child = $map.Child
+    $fileIn = $map.File
+    $linkIn = $map.Link
+    $boundaryIn = $map.Boundary
     $forced = [System.Collections.Generic.HashSet[int]]::new()
     $tag = [System.Collections.Generic.Dictionary[string, string]]::new($comparer)
     $folderPath = $Scan.FolderPath
@@ -266,68 +275,19 @@ function Get-KeeperMapNode {
         }
     }
 
+    # a tagged folder is always listed, and so is every folder above it
+    foreach ($key in $TagByPath.Keys) {
+        $tag[[string]$key] = [string]$TagByPath[$key]
+        $at = -1
+        if ($map.ByPath.TryGetValue([string]$key, [ref]$at)) {
+            while ($at -ge 0 -and $at -ne $start -and $forced.Add($at)) {
+                $at = $folderParent[$at]
+            }
+        }
+    }
+
     try {
         Write-Log "Attempting MapNode build for '$($folderPath[$start])' (MaxDepth=$MaxDepth, Top=$Top, $count folder(s) in the model)" -Severity Verbose
-        for ($i = 0; $i -lt $count; $i++) {
-            $indexByPath[$folderPath[$i]] = $i
-            $parentIndex = $folderParent[$i]
-            if ($parentIndex -ge 0) {
-                $list = $null
-                if (-not $child.TryGetValue($parentIndex, [ref]$list)) {
-                    $list = [System.Collections.Generic.List[int]]::new()
-                    $child[$parentIndex] = $list
-                }
-                $list.Add($i)
-            }
-        }
-        $parentOf = {
-            param($path)
-            $trimmed = ([string]$path).TrimEnd($trimChars)
-            $parent = [System.IO.Path]::GetDirectoryName($trimmed)
-            $at = -1
-            if (-not [string]::IsNullOrEmpty($parent) -and $indexByPath.TryGetValue($parent, [ref]$at)) {
-                $at 
-            }
-            else {
-                -1 
-            }
-        }
-        foreach ($file in @($Scan.LargeFile)) {
-            $at = & $parentOf $file.Path
-            if ($at -ge 0) {
-                if (-not $fileIn.ContainsKey($at)) {
-                    $fileIn[$at] = [System.Collections.Generic.List[object]]::new() 
-                }
-                $fileIn[$at].Add($file)
-            }
-        }
-        foreach ($entry in @($Scan.Link)) {
-            $at = & $parentOf $entry
-            if ($at -ge 0) {
-                if (-not $linkIn.ContainsKey($at)) {
-                    $linkIn[$at] = [System.Collections.Generic.List[string]]::new() 
-                }
-                $linkIn[$at].Add([string]$entry)
-            }
-        }
-        foreach ($entry in @($Scan.Boundary)) {
-            $at = & $parentOf $entry
-            if ($at -ge 0) {
-                if (-not $boundaryIn.ContainsKey($at)) {
-                    $boundaryIn[$at] = [System.Collections.Generic.List[string]]::new() 
-                }
-                $boundaryIn[$at].Add([string]$entry)
-            }
-        }
-        foreach ($key in $TagByPath.Keys) {
-            $tag[[string]$key] = [string]$TagByPath[$key]
-            $at = -1
-            if ($indexByPath.TryGetValue([string]$key, [ref]$at)) {
-                while ($at -ge 0 -and $at -ne $start -and $forced.Add($at)) {
-                    $at = $folderParent[$at] 
-                }
-            }
-        }
         & $addLevel $start 0
     }
     catch {

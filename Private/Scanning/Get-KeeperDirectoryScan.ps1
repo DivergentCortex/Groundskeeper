@@ -94,7 +94,6 @@ function Get-KeeperDirectoryScan {
     )
 
     $maxWaveCount = 512
-    $scannedSoFar = [long]0
     $overallShown = $false
     $keptListCap = 5000
     $keptLargeFileCap = 500
@@ -111,25 +110,29 @@ function Get-KeeperDirectoryScan {
     $root = [System.Collections.Generic.List[string]]::new()
     $missingRoot = [System.Collections.Generic.List[string]]::new()
     $boundaryPath = @()
-    $index = [System.Collections.Generic.Dictionary[string, int]]::new($comparer)
-    $folderPath = [System.Collections.Generic.List[string]]::new()
-    $folderParent = [System.Collections.Generic.List[int]]::new()
-    $ownBytes = [System.Collections.Generic.List[long]]::new()
-    $ownFiles = [System.Collections.Generic.List[int]]::new()
-    $ownNewest = [System.Collections.Generic.List[long]]::new()
-    $ownLength = [System.Collections.Generic.List[long]]::new()
-    $hardSeen = [System.Collections.Generic.HashSet[string]]::new()
     $diskSource = 'FileLength'
-    $largeFile = [System.Collections.Generic.List[object]]::new()
-    $extension = @{}
-    $link = [System.Collections.Generic.List[string]]::new()
-    $boundaryFound = [System.Collections.Generic.List[string]]::new()
-    $unreadable = [System.Collections.Generic.List[object]]::new()
-    $nameHit = [System.Collections.Generic.List[object]]::new()
-    $markerHit = [System.Collections.Generic.List[object]]::new()
-    $linkCount = 0
-    $boundaryCount = 0
-    $unreadableCount = 0
+    $model = [pscustomobject]@{
+        Index           = [System.Collections.Generic.Dictionary[string, int]]::new($comparer)
+        ParentOf        = @{}
+        FolderPath      = [System.Collections.Generic.List[string]]::new()
+        FolderParent    = [System.Collections.Generic.List[int]]::new()
+        OwnBytes        = [System.Collections.Generic.List[long]]::new()
+        OwnLength       = [System.Collections.Generic.List[long]]::new()
+        OwnFiles        = [System.Collections.Generic.List[int]]::new()
+        OwnNewest       = [System.Collections.Generic.List[long]]::new()
+        ScannedBytes    = [long]0
+        HardSeen        = [System.Collections.Generic.HashSet[string]]::new()
+        LargeFile       = [System.Collections.Generic.List[object]]::new()
+        Extension       = @{}
+        Link            = [System.Collections.Generic.List[string]]::new()
+        LinkCount       = 0
+        Boundary        = [System.Collections.Generic.List[string]]::new()
+        BoundaryCount   = 0
+        Unreadable      = [System.Collections.Generic.List[object]]::new()
+        UnreadableCount = 0
+        NameHit         = [System.Collections.Generic.List[object]]::new()
+        MarkerHit       = [System.Collections.Generic.List[object]]::new()
+    }
     $waveCount = 0
     $workerFailureCount = 0
     $separator = [System.IO.Path]::DirectorySeparatorChar
@@ -183,10 +186,10 @@ function Get-KeeperDirectoryScan {
 
     if ($reason -eq '') {
         Write-Log "DirectoryScan starting on $($root.Count) root(s) ($($root[0])): $Levels level(s) per wave, stay on one filesystem $StayOnFilesystem, $($boundaryPath.Count) other-filesystem folder(s) under them" -Severity Info
-        $parentOf = @{}
         foreach ($item in $root) {
-            $parentOf[$item] = '' 
+            $model.ParentOf[$item] = ''
         }
+        $argument = @{ Levels = $Levels; BoundaryPath = [string[]]$boundaryPath; LargeFileBytes = $LargeFileBytes; IgnoreCase = $ignoreCase; NameSet = [string[]]$NameSet; MarkerSet = [string[]]$MarkerSet; OnDisk = ($diskSource -eq 'OnDisk') }
         $wave = @($root)
         while ($wave.Count -gt 0 -and $reason -eq '') {
             if ($waveCount -ge $maxWaveCount) {
@@ -197,118 +200,45 @@ function Get-KeeperDirectoryScan {
             $waveCount++
             try {
                 Write-Log "Attempting DirectoryWave $waveCount for $($wave.Count) folder(s)" -Severity Verbose
-                $argument = @{ Levels = $Levels; BoundaryPath = [string[]]$boundaryPath; LargeFileBytes = $LargeFileBytes; IgnoreCase = $ignoreCase; NameSet = [string[]]$NameSet; MarkerSet = [string[]]$MarkerSet; OnDisk = ($diskSource -eq 'OnDisk') }
                 $records = @(Invoke-RunspacePool -InputObject $wave -WorkerName 'Read-KeeperDirectoryWorker' -Argument $argument `
                         -ProgressActivity "$ProgressActivity (wave $waveCount, $($wave.Count) folders)" -SyncHash $script:SyncHash)
-                $failures = @($script:SyncHash['InvokeRunspacePool_Errors'])
-                $chunkStatus = @($script:SyncHash['InvokeRunspacePool_WorkerStatus'].Values)
-                $chunksNotComplete = @($chunkStatus | Where-Object { $_ -ne 'Complete' }).Count
-                if ($failures.Count -gt 0 -or $chunksNotComplete -gt 0 -or $chunkStatus.Count -eq 0 -or $records.Count -ne $wave.Count) {
-                    $workerFailureCount += $failures.Count
-                    $reason = 'WaveIncomplete'
-                    Write-Log "DirectoryWave $waveCount incomplete: $($failures.Count) worker failure(s), $chunksNotComplete of $($chunkStatus.Count) chunk(s) not Complete, $($records.Count) of $($wave.Count) folder reads returned. First failure: $((($failures | Select-Object -First 1) | Out-String).Trim())" -Severity Warning
-                    continue
-                }
-                $nextWave = [System.Collections.Generic.List[string]]::new()
-                foreach ($record in $records) {
-                    $position = 0
-                    $globalAt = [int[]]::new(@($record.Path).Count)
-                    foreach ($item in $record.Path) {
-                        $globalAt[$position] = -1
-                        $parentText = if ($position -eq 0) {
-                            [string]$parentOf[[string]$record.Root] 
-                        }
-                        else {
-                            [string]$record.Parent[$position] 
-                        }
-                        $parentIndex = -1
-                        if ($parentText -ne '' -and -not $index.TryGetValue($parentText, [ref]$parentIndex)) {
-                            $parentIndex = -1
-                            $unreadableCount++
-                            if ($unreadable.Count -lt $keptListCap) {
-                                $unreadable.Add([pscustomobject]@{ Path = $item; Operation = 'ParentMissing'; ExceptionType = ''; Message = "parent '$parentText' was not in the model" }) 
-                            }
-                        }
-                        if ($index.ContainsKey($item)) {
-                            $unreadableCount++
-                            if ($unreadable.Count -lt $keptListCap) {
-                                $unreadable.Add([pscustomobject]@{ Path = $item; Operation = 'DuplicatePath'; ExceptionType = ''; Message = 'the same folder was returned twice and was counted once' }) 
-                            }
-                        }
-                        else {
-                            $index[$item] = $folderPath.Count
-                            $globalAt[$position] = $folderPath.Count
-                            $folderPath.Add([string]$item)
-                            $folderParent.Add($parentIndex)
-                            $ownBytes.Add([long]$record.DirectBytes[$position])
-                            $scannedSoFar += [long]$record.DirectBytes[$position]
-                            $ownLength.Add([long]$record.DirectLength[$position])
-                            $ownFiles.Add([int]$record.DirectFiles[$position])
-                            $ownNewest.Add([long]$record.DirectNewest[$position])
-                        }
-                        $position++
-                    }
-                    foreach ($linked in $record.HardLink) {
-                        $at = $globalAt[[int]$linked[0]]
-                        if (-not $hardSeen.Add([string]$linked[1]) -and $at -ge 0) {
-                            $ownBytes[$at] = $ownBytes[$at] - [long]$linked[2]
-                            $ownLength[$at] = $ownLength[$at] - [long]$linked[3]
-                        }
-                    }
-                    foreach ($pair in $record.Frontier) {
-                        $nextWave.Add([string]$pair[0])
-                        $parentOf[[string]$pair[0]] = [string]$pair[1]
-                    }
-                    foreach ($file in $record.LargeFile) {
-                        $largeFile.Add($file) 
-                    }
-                    if ($largeFile.Count -gt ($keptLargeFileCap * 2)) {
-                        $largeFile = [System.Collections.Generic.List[object]]@($largeFile | Sort-Object -Property Bytes -Descending | Select-Object -First $keptLargeFileCap)
-                    }
-                    foreach ($key in @($record.Extension.Keys)) {
-                        if ($extension.ContainsKey($key)) {
-                            $extension[$key][0] += $record.Extension[$key][0]
-                            $extension[$key][1] += $record.Extension[$key][1]
-                        }
-                        else {
-                            $extension[$key] = [long[]]@($record.Extension[$key][0], $record.Extension[$key][1])
-                        }
-                    }
-                    foreach ($text in $record.Link) {
-                        $linkCount++; if ($link.Count -lt $keptListCap) {
-                            $link.Add([string]$text) 
-                        } 
-                    }
-                    foreach ($text in $record.Boundary) {
-                        $boundaryCount++; if ($boundaryFound.Count -lt $keptListCap) {
-                            $boundaryFound.Add([string]$text) 
-                        } 
-                    }
-                    foreach ($entry in $record.Unreadable) {
-                        $unreadableCount++; if ($unreadable.Count -lt $keptListCap) {
-                            $unreadable.Add($entry) 
-                        } 
-                    }
-                    foreach ($pair in $record.NameHit) {
-                        $nameHit.Add($pair) 
-                    }
-                    foreach ($triple in $record.MarkerHit) {
-                        $markerHit.Add($triple) 
-                    }
-                }
-                Write-Log "DirectoryWave $waveCount read $($wave.Count) folder(s), $($nextWave.Count) more queued, $($folderPath.Count) folder(s) in the model" -Severity Verbose
-                $wave = @($nextWave)
-                if ($ExpectedBytes -gt 0) {
-                    $percent = [int][math]::Min(99, [math]::Floor(100.0 * $scannedSoFar / $ExpectedBytes))
-                    $remaining = if ($percent -gt 0) { [int]($timer.Elapsed.TotalSeconds * (100 - $percent) / $percent) } else { -1 }
-                    $status = "$($folderPath.Count) folders, $(Format-KeeperSize -DataValue $scannedSoFar) found of about $(Format-KeeperSize -DataValue $ExpectedBytes) in use"
-                    Write-Progress -Id 1 -Activity "$ProgressActivity, whole drive" -Status $status -PercentComplete $percent -SecondsRemaining $remaining
-                    $overallShown = $true
-                }
+                Write-Log "DirectoryWave $waveCount returned $($records.Count) read(s)" -Severity Verbose
             }
             catch {
                 $reason = 'WaveFailed'
                 Write-Log "DirectoryWave $waveCount failed: $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Error
+                break
+            }
+
+            $failures = @($script:SyncHash['InvokeRunspacePool_Errors'])
+            $chunkStatus = @($script:SyncHash['InvokeRunspacePool_WorkerStatus'].Values)
+            $chunksNotComplete = @($chunkStatus | Where-Object { $_ -ne 'Complete' }).Count
+            if ($failures.Count -gt 0 -or $chunksNotComplete -gt 0 -or $chunkStatus.Count -eq 0 -or $records.Count -ne $wave.Count) {
+                $workerFailureCount += $failures.Count
+                $reason = 'WaveIncomplete'
+                Write-Log "DirectoryWave $waveCount incomplete: $($failures.Count) worker failure(s), $chunksNotComplete of $($chunkStatus.Count) chunk(s) not Complete, $($records.Count) of $($wave.Count) folder reads returned. First failure: $((($failures | Select-Object -First 1) | Out-String).Trim())" -Severity Warning
+                break
+            }
+
+            # a wave that is only half added would give wrong sizes, so a failure here ends the scan
+            try {
+                Write-Log "Adding DirectoryWave $waveCount to the model" -Severity Verbose
+                $nextWave = @(Add-KeeperScanWave -Model $model -Record $records -ListCap $keptListCap -LargeFileCap $keptLargeFileCap)
+                Write-Log "DirectoryWave $waveCount read $($wave.Count) folder(s), $($nextWave.Count) more queued, $($model.FolderPath.Count) folder(s) in the model" -Severity Verbose
+            }
+            catch {
+                $reason = 'WaveFailed'
+                Write-Log "DirectoryWave $waveCount could not be added: $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Error
+                break
+            }
+            $wave = $nextWave
+
+            if ($ExpectedBytes -gt 0) {
+                $percent = [int][math]::Min(99, [math]::Floor(100.0 * $model.ScannedBytes / $ExpectedBytes))
+                $remaining = if ($percent -gt 0) { [int]($timer.Elapsed.TotalSeconds * (100 - $percent) / $percent) } else { -1 }
+                $status = "$($model.FolderPath.Count) folders, $(Format-KeeperSize -DataValue $model.ScannedBytes) found of about $(Format-KeeperSize -DataValue $ExpectedBytes) in use"
+                Write-Progress -Id 1 -Activity "$ProgressActivity, whole drive" -Status $status -PercentComplete $percent -SecondsRemaining $remaining
+                $overallShown = $true
             }
         }
         if ($reason -eq '') {
@@ -319,17 +249,12 @@ function Get-KeeperDirectoryScan {
         }
     }
 
-    $count = $folderPath.Count
-    $totalBytes = [long[]]::new($count)
-    $totalFiles = [long[]]::new($count)
-    $totalNewest = [long[]]::new($count)
-    $totalLength = [long[]]::new($count)
-    for ($i = 0; $i -lt $count; $i++) {
-        $totalBytes[$i] = $ownBytes[$i]
-        $totalLength[$i] = $ownLength[$i]
-        $totalFiles[$i] = $ownFiles[$i]
-        $totalNewest[$i] = $ownNewest[$i]
-    }
+    $count = $model.FolderPath.Count
+    $folderParent = $model.FolderParent
+    $totalBytes = $model.OwnBytes.ToArray()
+    $totalLength = $model.OwnLength.ToArray()
+    $totalFiles = [long[]]$model.OwnFiles.ToArray()
+    $totalNewest = $model.OwnNewest.ToArray()
     for ($i = $count - 1; $i -ge 1; $i--) {
         $parentIndex = $folderParent[$i]
         if ($parentIndex -ge 0) {
@@ -346,7 +271,7 @@ function Get-KeeperDirectoryScan {
     $rootFiles = [long]0
     foreach ($item in $root) {
         $at = -1
-        if ($index.TryGetValue($item, [ref]$at)) {
+        if ($model.Index.TryGetValue($item, [ref]$at)) {
             $rootIndex.Add($at)
             $rootBytes += $totalBytes[$at]
             $rootFiles += $totalFiles[$at]
@@ -358,7 +283,7 @@ function Get-KeeperDirectoryScan {
     $timer.Stop()
     $seconds = [math]::Round($timer.Elapsed.TotalSeconds, 2)
     if ($complete) {
-        Write-Log "DirectoryScan completed on $($root.Count) root(s) ($($root[0])): $count folder(s), $rootFiles file(s), $rootBytes byte(s), $waveCount wave(s), $linkCount link(s) not followed, $boundaryCount other-filesystem folder(s) not entered, $($missingRoot.Count) missing root(s), $unreadableCount unreadable, $workerFailureCount worker failure(s), $seconds s" -Severity Success
+        Write-Log "DirectoryScan completed on $($root.Count) root(s) ($($root[0])): $count folder(s), $rootFiles file(s), $rootBytes byte(s), $waveCount wave(s), $($model.LinkCount) link(s) not followed, $($model.BoundaryCount) other-filesystem folder(s) not entered, $($missingRoot.Count) missing root(s), $($model.UnreadableCount) unreadable, $workerFailureCount worker failure(s), $seconds s" -Severity Success
     }
     elseif ($reason -ne '') {
         Write-Log "DirectoryScan ended early with reason $reason after $seconds s: $count folder(s) kept, $workerFailureCount worker failure(s)" -Severity Warning
@@ -377,26 +302,26 @@ function Get-KeeperDirectoryScan {
         TotalBytes         = $rootBytes
         TotalFiles         = $rootFiles
         WorkerFailureCount = $workerFailureCount
-        FolderPath         = $folderPath.ToArray()
+        FolderPath         = $model.FolderPath.ToArray()
         FolderParent       = $folderParent.ToArray()
-        FolderOwnBytes     = $ownBytes.ToArray()
-        FolderOwnFiles     = $ownFiles.ToArray()
-        FolderOwnLength    = $ownLength.ToArray()
+        FolderOwnBytes     = $model.OwnBytes.ToArray()
+        FolderOwnFiles     = $model.OwnFiles.ToArray()
+        FolderOwnLength    = $model.OwnLength.ToArray()
         FolderTotalLength  = $totalLength
         DiskSizeSource     = $diskSource
         FolderTotalBytes   = $totalBytes
         FolderTotalFiles   = $totalFiles
         FolderNewestTicks  = $totalNewest
-        LargeFile          = @($largeFile | Sort-Object -Property Bytes -Descending | Select-Object -First $keptLargeFileCap)
-        Extension          = $extension
-        Link               = $link.ToArray()
-        LinkCount          = $linkCount
-        Boundary           = $boundaryFound.ToArray()
-        BoundaryCount      = $boundaryCount
-        Unreadable         = $unreadable.ToArray()
-        UnreadableCount    = $unreadableCount
-        NameHit            = $nameHit.ToArray()
-        MarkerHit          = $markerHit.ToArray()
-        Index              = $index
+        LargeFile          = @($model.LargeFile | Sort-Object -Property Bytes -Descending | Select-Object -First $keptLargeFileCap)
+        Extension          = $model.Extension
+        Link               = $model.Link.ToArray()
+        LinkCount          = $model.LinkCount
+        Boundary           = $model.Boundary.ToArray()
+        BoundaryCount      = $model.BoundaryCount
+        Unreadable         = $model.Unreadable.ToArray()
+        UnreadableCount    = $model.UnreadableCount
+        NameHit            = $model.NameHit.ToArray()
+        MarkerHit          = $model.MarkerHit.ToArray()
+        Index              = $model.Index
     }
 }
