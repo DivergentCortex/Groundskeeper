@@ -1,5 +1,62 @@
 # Changelog
 
+## [2026.12.30.102] - Log completed reads and document the test runner
+Log completed reads and document the test runner
+
+- Get-KeeperSetting, Get-KeeperDriveSpace, Read-KeeperCatalog and Get-KeeperCatalogPlace now log a Verbose line when a read succeeds, not only when it starts or fails.
+- Tests/Invoke-GroundskeeperTests.ps1 has comment-based help covering its exit code, its parameter and an example.
+- Test suite: 243 passed, 0 failed, 1 skipped on Linux.
+
+## [2026.12.30.101] - Failure lines name the source line, and more steps log their result
+Failure lines name the source line, and more steps log their result
+
+- Every catch in the report, map and live page code logs the action, target, error type, line and message.
+- The live page listener, tool lookup, page assets and report path log their success as well as their start.
+- Get-KeeperFoundPlace says its list is incomplete when it stops early.
+- Cleanup tests now cover a drive mounted inside a place, an unreadable mount table and a place that cannot be measured again. Full suite: 243 passed, 0 failed, 1 skipped before the logging edits in this entry.
+- On a real machine the system log check read the kernel log for both drives, and a 1 MiB write test read back past the cache on an NVMe drive.
+
+## [2026.12.30.100] - Drive commands show a short table with plain words
+Drive commands show a short table with plain words
+
+- Test-GroundskeeperDrive, Get-GroundskeeperDriveHealth and the drive list now show a short table on screen. Every property stays on the object, and Format-List * shows them all.
+- New Message property says in plain words what a result means. Reason keeps the code for scripts.
+- Every drive test returns the same properties, including previews and refusals. Windows and Linux health records match too.
+- Help for both commands says to start PowerShell normally, because running the module under sudo leaves log files owned by root. It also covers the cache bypass, the system log check and lost+found.
+- New tests cover connection drops, an unreadable system log, lost+found, partial file cleanup and the plain text. Two of them were failing when this was written and are being corrected.
+
+## [2026.12.30.099] - No nested try/catch left anywhere in the module, and two cleanup fixes
+No nested try/catch left anywhere in the module, and two cleanup fixes
+
+- A parse of all 81 function files finds no nested try and no throw. Full suite: 226 passed, 0 failed, 1 skipped.
+- Remove-KeeperStorageItem: when the measurement after a cleanup failed, the whole place was reported as freed. It now reports FreedSizeUnknown and claims nothing.
+- Remove-KeeperStorageItem refuses a place that has another filesystem mounted inside it, because the delete would have reached into that drive. It also refuses when the mount table cannot be read. Listing and deleting are logged before they run.
+- Save-KeeperScanHistory creates the folder, saves and tidies up as separate steps, each logged.
+- Read-KeeperDirectoryWorker lists a folder, reads its entries and checks cache tags as separate steps. A cache tag that cannot be read is now listed as unreadable instead of silently counting as invalid.
+- Get-KeeperActiveProcessPath logs a process start time it cannot read. Get-KeeperDirectoryScan and Show-Groundskeeper lost try/catch blocks around calls that do not fail.
+
+## [2026.12.30.098] - No nested try/catch left in the drive test code
+No nested try/catch left in the drive test code
+
+- Invoke-KeeperWindowsDiskRead: the elevated worker and the parent each run their steps one after another. The disk is closed in one place, and drives that return no counters are named in the log.
+- Test-KeeperDriveWrite and Test-KeeperDriveRead build their result with New-KeeperDriveTestRecord, so every drive test returns the same properties.
+- Remove-KeeperDriveTestFile also removes the empty file an interrupted write can leave behind.
+- A parse of all 81 function files finds no nested try in Private/DriveTesting. Six remain elsewhere: Get-KeeperActiveProcessPath, Get-KeeperDirectoryScan, Read-KeeperDirectoryWorker (2), Save-KeeperScanHistory and Show-Groundskeeper.
+- Full suite: 225 passed, 0 failed, 2 skipped. The Windows reader has not been run on Windows.
+
+## [2026.12.30.097] - Drive tests rebuilt without nested try/catch, one step per function
+Drive tests rebuilt without nested try/catch, one step per function
+
+Work in progress on the drive test code. The full suite last passed (225 passed, 0 failed, 2 skipped) after the read, write and cleanup changes. It has not run yet with the capacity and surface changes. Nothing here has been run against a real disk or on Windows.
+
+- Test-KeeperDriveWrite, Test-KeeperDriveRead and Remove-KeeperDriveTestFile no longer nest try/catch. Writing and reading back moved to Write-KeeperDriveTestFile and Read-KeeperDriveTestFile.
+- The write test reads its data back past the system's file cache where the filesystem allows it. CacheBypassed on the result says whether that worked.
+- Test-KeeperDriveCapacity is now checks, then write, reconnect, read and remove, with the work in Write-KeeperCapacityData, Read-KeeperCapacityData and Remove-KeeperCapacityData. Get-KeeperVolumeContent lists the top folder for both emptiness checks and leaves out only a real, readable, empty lost+found.
+- A test file from a write that stopped early is now removed when its random prefix still matches. Before, its shorter length made cleanup leave it behind.
+- Test-KeeperDriveSurface closes the disk on every path and always records its duration. It checks the system log for resets and I/O errors of the scanned disk (Get-KeeperDiskLink, Get-KeeperDiskEvent). Any such line means the scan does not pass, and an unreadable log is stated in the message.
+- The elevated Windows reader reports which drives returned no reliability counters instead of hiding the error.
+- New shared helpers: New-KeeperDriveTestRecord, New-KeeperDriveHealthRecord, Get-KeeperReasonText and Complete-KeeperDriveRecord. The last three are not in use yet.
+
 ## [2026.12.23.096] - Module manifest version follows the changelog slot
 Module manifest version follows the changelog slot
 

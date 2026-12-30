@@ -1,5 +1,81 @@
 # Runbook
 
+## Drive testing
+
+If you need to recover irreplaceable files from a failing disk, prioritize recovery before putting it under load. A read-only scan can still stress the hardware. Never write to suspect media that contains anything valuable.
+
+### Choose a check
+
+Run `Test-GroundskeeperDrive` in an interactive terminal. Match the drive model and size, choose its number or **A** for all drives, and then pick **H** or **S**. Press **Q** or Enter to cancel. These choices cannot start write tests. Use `-List` for inventory alone. The bare command also lists drives when input is redirected.
+
+| Question | Check | What a good result establishes |
+| --- | --- | --- |
+| Is the drive reporting trouble? | **H**, `Get-GroundskeeperDriveHealth` or `Test-GroundskeeperDrive -All` | Available health indicators show no reported fault. |
+| Why do copies fail? | **S** or `-SurfaceScan` | The system read the reported disk span without an error, and logged no resets or I/O errors for the disk. |
+| Does one file keep changing? | `-Path` with a file | Repeated reads produced matching lengths and SHA-256 digests. Caches may serve those reads. |
+| Can I write and read a sample? | `-WriteVerify` | One temporary file matched when read back. `CacheBypassed` says whether the data came from the drive or may have come from memory. |
+| Does a new USB disk retain its advertised capacity? | `-CapacityTest` | The verified region retained distinct random blocks across a reconnect. Untested bytes remain unknown. |
+
+### Administrator access
+
+Start PowerShell normally. When a drive refuses your account, the command says which drive and asks before it continues. On Linux it then uses `sudo`, and only `smartctl` or `dd` runs as root. On Windows a UAC prompt starts a separate reader. The write tests never ask for administrator rights.
+
+If you decline, sign-in fails or the session cannot show a prompt, the result says the drive was not checked. That is not a verdict on the drive. Scripts and redirected input cannot answer the prompt, so run these checks in a terminal.
+
+If the whole module was once run under `sudo`, files in its `logs` folder may belong to root and normal runs cannot write to them. On Linux, `sudo chown -R "$USER" logs` from the module folder gives them back.
+
+### Read the results
+
+The table shows the main fields and a plain sentence in `Message`. Scripts should use `Status` and `Reason`, which are stable codes. Add `| Format-List *` to see every field.
+
+```powershell
+Test-GroundskeeperDrive -List
+Get-GroundskeeperDriveHealth | Format-List *
+Test-GroundskeeperDrive -Path ~/Downloads/archive.bin -Passes 3
+Test-GroundskeeperDrive -All -SurfaceScan -WhatIf
+```
+
+Health reports are per device. On Windows, Storage may expose temperature, wear and operating hours. A Win32 inventory fallback leaves health unknown. On Linux, check `Source`, `Reason` and `SmartExitCode`. A missing `smartctl`, denied access or a USB adapter that hides SMART data can leave health unknown. Missing counters are not zero. Review `Warning` for current media errors or historical warnings. `Unhealthy` indicates a reported fault. No long SMART self-test is started.
+
+For a single surface scan, supply a whole disk such as `/dev/sdb` or `\\.\PhysicalDrive2`. A Windows drive letter names a volume. Check the disk number with `Get-Disk` before using a raw path. The picker can resolve Storage IDs for you. The batch preview above opens no disks for a scan. Removing `-WhatIf` requests confirmation for the selection and tests disks in sequence.
+
+A surface failure reports `BytesRead`, `FailedRangeStart` and `FailedRangeBytes` where available. These values identify the first incomplete read, not an exact bad sector or every fault. A controller can return repeated data and still pass a surface scan.
+
+The system can hide a dropped connection by retrying the read. The scan therefore checks the system log for resets and I/O errors on that disk while it ran, and reports them in `SystemLogEventCount` and `SystemLogEvent`. When `SystemLogRead` is false the log could not be read, and a pass cannot rule out dropped connections.
+
+A file test accepts 2 to 10 passes, default 2, and refuses empty files and links. Pause programs modifying the file before interpreting a mismatch.
+
+### Write tests
+
+**Both tests can cause data loss on faulty or counterfeit media.** A controller can redirect writes into previously used storage. Preview the exact path. Use a directory on a trusted drive for a bounded sample, or a disposable empty USB disk for capacity testing. These examples only preview.
+
+```powershell
+Test-GroundskeeperDrive -Path /mnt/archive -WriteVerify -SizeMB 64 -WhatIf
+Test-GroundskeeperDrive -Path /media/usb -CapacityTest -WhatIf
+Test-GroundskeeperDrive -Path 'E:\' -CapacityTest -WhatIf
+```
+
+For a sample, replace `-WhatIf` with `-Confirm` after reviewing the target. The default is 64 MiB, the range is 1 to 1024 MiB and the filesystem must have another 256 MiB free. Directory links and junctions are refused.
+
+For capacity verification, run PowerShell from a different disk and keep it open.
+
+1. Select the exact mount root of one writable USB filesystem. The disk must have no other partitions or files, including hidden and system folders. The one exception is the empty `lost+found` folder of a new ext4 drive. Your account usually cannot look inside it, so the test stops and shows the commands to check it and remove it when it is empty. Leave every other system folder alone. A populated, ambiguous, undersized or unsupported target is refused. Groundskeeper never formats the disk.
+2. Check the device and planned byte count in the preview. Only for an empty disk you can afford to lose, replace `-WhatIf` with `-EmptyDeviceConfirmed -Confirm`. At least 90% of the stated capacity must be testable.
+3. Wait for the eject prompt after all writes finish. Safely eject, wait for the reconnect prompt, then remount the same volume at the original path. The whole reconnect window is ten minutes.
+4. Check `Status`, `Reason`, `VerifiedBytes` and `UnverifiedBytes`. `NotRun` is not a pass. `SuspectedFalseCapacity` can also mean media failure. `FirstMismatchOffset` is in the test data, not a physical disk address. A mismatch cannot establish the exact real capacity.
+
+| Result | What to check |
+| --- | --- |
+| `UnsafeCapacityTarget` or `VolumeNotEmpty` | Verify the USB layout, mount root and available space. Leave existing data alone. |
+| `LostFoundUnreadable` | Run the two commands in `Message`. Remove `lost+found` only when the first one prints nothing. |
+| `ConnectionUnstable` | Every byte was read, but the system logged resets or I/O errors. Try another cable or port and scan again. If it repeats, do not trust the drive. |
+| `ElevationDeclined`, `ElevationFailed` or `ElevationUnavailable` | The drive was not checked. Run the command again in a terminal and approve the prompt. |
+| `ReconnectNotVerified` or `VolumeChanged` | Verification stopped. Confirm which device is mounted and inspect the log before retrying. |
+| `TemporaryFileRemoved` is false | Check `TemporaryFilePath` or `TestFilePrefix`. Changed or incomplete files may be retained. Never bulk-delete matching names. |
+| Missing commands after import | Check `Get-Command -Module Groundskeeper` against the five exports below. Look for `FunctionLoad` errors in the module log. |
+
+Witness normally writes to `logs/keeper.module_YYYYMMDD.log` in the module. Set `KEEPER_LOG_PATH` to a writable log path before importing if necessary. Safety warnings and reconnect instructions appear even with routine console logging off.
+
 ## Drive full, no folder looks big
 
 When a drive reports full but the folder scan accounts for only part of the used space, the rest is held by something a folder walk cannot see. The commands below confirm each holder. They are read-only unless a line says it changes the system.
@@ -105,15 +181,29 @@ if ($parseErrors.Count) { $parseErrors; exit 1 }
 2. Import under Windows PowerShell 5.1. Import registers the pool worker functions in `Groundskeeper.psm1`, and a refused or failed registration is logged at Error:
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "Import-Module .\Groundskeeper.psd1 -Force -ErrorAction Stop; Get-Command -Module Groundskeeper | Select-Object Name; 'import OK under ' + $PSVersionTable.PSVersion"
+Import-Module .\Groundskeeper.psd1 -Force -ErrorAction Stop
+$PSVersionTable.PSVersion
 ```
 
-Check that the exported commands are `Get-Groundskeeper`, `Invoke-Groundskeeper` and `Show-Groundskeeper`, and that import prints no Error line.
+Check for all five exports and no import errors. Run the following in the imported session.
+
+```powershell
+Get-Command -Module Groundskeeper
+Get-Help Get-Groundskeeper -Full
+Get-Help Invoke-Groundskeeper -Full
+Get-Help Show-Groundskeeper -Full
+Get-Help Get-GroundskeeperDriveHealth -Full
+Get-Help Test-GroundskeeperDrive -Full
+Test-GroundskeeperDrive -List
+Test-GroundskeeperDrive -All -SurfaceScan -WhatIf
+```
+
+Verify that help explains each parameter and includes examples. Compare the inventory with Windows Storage. The preview must not start a surface read.
 
 3. Run a read-only scan under Windows PowerShell 5.1:
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "Import-Module .\Groundskeeper.psd1 -Force -ErrorAction Stop; Get-Groundskeeper"
+Get-Groundskeeper
 ```
 
 Confirm the report prints without errors and that folder sizes match the checks in "Checking reported sizes against du". The same run exercises the `$IsWindows` and `$IsLinux` fallbacks that `Groundskeeper.psm1` defines for PowerShell 5.1, where those variables do not exist.
