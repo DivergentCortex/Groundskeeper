@@ -44,39 +44,38 @@ function Resolve-KeeperHistoryPath {
     )
 
     $outcome = [pscustomobject]@{ Success = $false; Reason = ''; Message = ''; Path = '' }
+    $file = if ($HistoryPath) {
+        $HistoryPath
+    }
+    elseif ([System.IO.Path]::DirectorySeparatorChar -eq '\' -and $env:LOCALAPPDATA) {
+        [System.IO.Path]::Combine($env:LOCALAPPDATA, 'Groundskeeper', 'scans.json')
+    }
+    elseif ($env:XDG_STATE_HOME) {
+        [System.IO.Path]::Combine($env:XDG_STATE_HOME, 'Groundskeeper', 'scans.json')
+    }
+    else {
+        [System.IO.Path]::Combine($HOME, '.local', 'state', 'Groundskeeper', 'scans.json')
+    }
+
     try {
-        if ($PSBoundParameters.ContainsKey('HistoryPath')) {
-            $file = $HistoryPath 
-        }
-        elseif ([System.IO.Path]::DirectorySeparatorChar -eq '\' -and $env:LOCALAPPDATA) {
-            $file = Join-Path (Join-Path $env:LOCALAPPDATA 'Groundskeeper') 'scans.json'
-        }
-        else {
-            $state = if ($env:XDG_STATE_HOME) {
-                $env:XDG_STATE_HOME 
-            }
-            else {
-                Join-Path (Join-Path $HOME '.local') 'state' 
-            }
-            $file = Join-Path (Join-Path $state 'Groundskeeper') 'scans.json'
-        }
+        Write-Log "Resolving history path '$file'" -Severity Verbose
         $full = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($file)
-        $boundary = Test-KeeperTestBoundary -Path $full
-        if ($boundary.Allowed) {
-            $outcome.Success = $true
-            $outcome.Path = $full
-            Write-Log "HistoryPath resolved to '$full'" -Severity Verbose
-        }
-        else {
-            $outcome.Reason = 'TestBoundary'
-            $outcome.Message = "'$full' lies outside the test drive"
-            Write-Log "HistoryPath refused '$full': a test run may only use history inside the test drive" -Severity Verbose
-        }
+        Write-Log "HistoryPath resolved to '$full'" -Severity Verbose
     }
     catch {
         $outcome.Reason = 'HistoryPathFailed'
         $outcome.Message = $_.Exception.Message
-        Write-Log "HistoryPath could not resolve the history file: $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
+        Write-Log "HistoryPath could not resolve '$file': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
+        return $outcome
     }
+
+    if (-not (Test-KeeperTestBoundary -Path $full).Allowed) {
+        $outcome.Reason = 'TestBoundary'
+        $outcome.Message = "'$full' lies outside the test drive"
+        Write-Log "HistoryPath refused '$full': a test run may only use history inside the test drive" -Severity Verbose
+        return $outcome
+    }
+    $outcome.Success = $true
+    $outcome.Path = $full
     return $outcome
 }

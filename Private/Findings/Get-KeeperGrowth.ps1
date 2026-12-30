@@ -1,5 +1,3 @@
-
-
 function Get-KeeperGrowth {
     <#
     .SYNOPSIS
@@ -32,7 +30,7 @@ function Get-KeeperGrowth {
     .PARAMETER Finding
         The finding records of this scan.
     .PARAMETER Snapshot
-        The snapshots read from the history file.
+        The snapshots read by Get-KeeperScanHistory, which has checked their times and sizes.
     .PARAMETER Top
         The most records returned.
     .EXAMPLE
@@ -58,62 +56,55 @@ function Get-KeeperGrowth {
         [int]$Top = 10
     )
 
-    $minimumChange = 1048576
-    $minimumDays = 1.0 / 24.0
-    if (@($Snapshot).Count -eq 0) {
-        return 
+    if ($Snapshot.Count -eq 0) {
+        return
     }
-    try {
-        $last = @($Snapshot | Sort-Object { [long]$_.Ticks })[-1]
-        $before = @{}
-        foreach ($row in @($last.Place)) {
-            $before[[string]$row.Id] = [long]$row.SizeBytes 
-        }
-        $days = ([datetime]::UtcNow.Ticks - [long]$last.Ticks) / [double][TimeSpan]::TicksPerDay
-        $span = [math]::Max($days, $minimumDays)
-        $since = [datetime]::new([long]$last.Ticks, [System.DateTimeKind]::Utc).ToLocalTime().ToString('yyyy-MM-dd')
-        $grown = foreach ($item in $Finding) {
-            if (-not $item.Id -or -not $before.ContainsKey([string]$item.Id)) {
-                continue 
-            }
-            $change = [long]$item.SizeBytes - $before[[string]$item.Id]
-            if ($change -lt $minimumChange) {
-                continue 
-            }
-            [pscustomobject]@{ Item = $item; Change = $change; Before = $before[[string]$item.Id]; PerDay = [long]($change / $span) }
-        }
-        foreach ($entry in @($grown | Sort-Object { $_.PerDay } -Descending | Select-Object -First $Top)) {
-            $percent = if ($entry.Before -gt 0) {
-                [math]::Round(100.0 * $entry.Change / $entry.Before, 1) 
-            }
-            else {
-                $null 
-            }
-            $shown = [math]::Round($days, 1)
-            $sentence = "$($entry.Item.Name) grew by $(Format-KeeperSize -DataValue $entry.Change) in $shown day(s) since the scan on $since, about $(Format-KeeperSize -DataValue $entry.PerDay) a day."
-            $record = [pscustomobject]@{
-                RecordType    = 'Growth'
-                Group         = 'Growing'
-                Id            = [string]$entry.Item.Id
-                Name          = [string]$entry.Item.Name
-                SizeBytes     = [long]$entry.Item.SizeBytes
-                ChangeBytes   = $entry.Change
-                ChangePercent = $percent
-                Days          = $shown
-                PerDayBytes   = $entry.PerDay
-                AgeDays       = $entry.Item.AgeDays
-                Status        = "+$(Format-KeeperSize -DataValue $entry.Change)"
-                What          = $sentence
-                IfGone        = ''
-                Why           = $sentence
-            }
-            $record.PSObject.TypeNames.Insert(0, 'Groundskeeper.Growth')
-            $record.PSObject.TypeNames.Insert(0, 'Groundskeeper.StorageRow')
-            $record
-        }
-        Write-Log "Growth compared $(@($Finding).Count) place(s) with the scan from $since" -Severity Verbose
+    $minimumChange = 1MB
+    $oneHour = 1.0 / 24.0
+
+    $last = @($Snapshot | Sort-Object { [long]$_.Ticks })[-1]
+    $before = @{}
+    foreach ($row in @($last.Place)) {
+        $before[[string]$row.Id] = [long]$row.SizeBytes
     }
-    catch {
-        Write-Log "Growth could not compare with the saved scan: $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
+    $days = ([datetime]::UtcNow.Ticks - [long]$last.Ticks) / [double][timespan]::TicksPerDay
+    $span = [math]::Max($days, $oneHour)
+    $shownDays = [math]::Round($days, 1)
+    $since = [datetime]::new([long]$last.Ticks, [System.DateTimeKind]::Utc).ToLocalTime().ToString('yyyy-MM-dd')
+
+    $grown = foreach ($item in $Finding) {
+        if (-not $item.Id -or -not $before.ContainsKey([string]$item.Id)) {
+            continue
+        }
+        $old = $before[[string]$item.Id]
+        $change = [long]$item.SizeBytes - $old
+        if ($change -ge $minimumChange) {
+            [pscustomobject]@{ Item = $item; Change = $change; Before = $old; PerDay = [long]($change / $span) }
+        }
     }
+
+    foreach ($entry in @($grown | Sort-Object PerDay -Descending | Select-Object -First $Top)) {
+        $changeText = Format-KeeperSize -DataValue $entry.Change
+        $sentence = "$($entry.Item.Name) grew by $changeText in $shownDays day(s) since the scan on $since, about $(Format-KeeperSize -DataValue $entry.PerDay) a day."
+        $record = [pscustomobject]@{
+            RecordType    = 'Growth'
+            Group         = 'Growing'
+            Id            = [string]$entry.Item.Id
+            Name          = [string]$entry.Item.Name
+            SizeBytes     = [long]$entry.Item.SizeBytes
+            ChangeBytes   = $entry.Change
+            ChangePercent = if ($entry.Before -gt 0) { [math]::Round(100.0 * $entry.Change / $entry.Before, 1) } else { $null }
+            Days          = $shownDays
+            PerDayBytes   = $entry.PerDay
+            AgeDays       = $entry.Item.AgeDays
+            Status        = "+$changeText"
+            What          = $sentence
+            IfGone        = ''
+            Why           = $sentence
+        }
+        $record.PSObject.TypeNames.Insert(0, 'Groundskeeper.Growth')
+        $record.PSObject.TypeNames.Insert(0, 'Groundskeeper.StorageRow')
+        $record
+    }
+    Write-Log "Growth compared $($Finding.Count) place(s) with the scan from $since" -Severity Verbose
 }
