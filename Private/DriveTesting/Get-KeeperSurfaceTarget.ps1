@@ -66,12 +66,22 @@ function Get-KeeperSurfaceTarget {
     elseif (($IsWindows -or $PSVersionTable.PSEdition -eq 'Desktop') -and $Path -match '^\\\\\.\\PhysicalDrive([0-9]+)$') {
         try {
             Write-Log "Attempting PhysicalDiskLookup on '$Path'" -Severity Verbose
-            $disk = Get-Disk -Number ([int]$Matches[1]) -ErrorAction Stop
+            $diskNumber = [int]$Matches[1]
+            $disk = Get-Disk -Number $diskNumber -ErrorAction Stop
             Write-Log "PhysicalDiskLookup completed on '$Path'" -Severity Verbose
         }
         catch {
             Write-Log "PhysicalDiskLookup failed on '$Path': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
-            return $result
+            if (-not (Test-KeeperAccessDenied -ErrorRecord $_)) {
+                return $result
+            }
+            $retry = Invoke-KeeperWindowsDiskRead -Operation DiskLookup -Number $diskNumber
+            if (-not $retry.Success) {
+                $result.Reason = $retry.Reason
+                Write-Log $retry.Message -Severity Warning -WriteBackToHost $true
+                return $result
+            }
+            $disk = $retry.Data
         }
         if ($disk.IsOffline -or $disk.BusType -in 'Virtual', 'File Backed Virtual', 'Spaces') {
             $result.Reason = 'Expected an online physical disk'

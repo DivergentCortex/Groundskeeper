@@ -71,6 +71,15 @@ function Get-KeeperSmartAssessment {
         $result.HealthStatus = 'Unhealthy'
         $result.Reason = 'SmartFailure'
     }
+    elseif ($ExitCode -band 2) {
+        $messages = @($Data.smartctl.messages | ForEach-Object { $_.string }) -join ' '
+        if ($messages -match 'permission denied|operation not permitted|access (is )?denied') {
+            $result.Reason = 'SmartAccessDenied'
+        }
+        else {
+            $result.Reason = 'SmartOpenFailed'
+        }
+    }
     elseif ($ExitCode -band 7) {
         $result.Reason = 'SmartQueryIncomplete'
     }

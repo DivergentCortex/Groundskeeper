@@ -23,13 +23,21 @@ function Get-KeeperDriveHealth {
     .DESCRIPTION
         Windows uses Storage cmdlets when available and falls back to Win32 disk inventory.
         Linux reads physical block-device names from sysfs and queries smartctl when installed.
+        Drives that deny access are retried with administrator access after one question.
         Missing health providers produce Unknown status rather than a healthy result.
+    .PARAMETER InventoryOnly
+        Skip reliability counters and SMART commands while building the picker.
+    .PARAMETER DeviceId
+        Limit health queries to these inventory identifiers.
     .OUTPUTS
         PSCustomObject with Success, Drive, and Reason. Drive contains one record per device.
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
-    param()
+    param(
+        [switch]$InventoryOnly,
+        [string[]]$DeviceId
+    )
 
     $drive = [System.Collections.Generic.List[object]]::new()
     $checkedAt = Get-Date
@@ -37,10 +45,15 @@ function Get-KeeperDriveHealth {
 
     if ($IsWindows -or $PSVersionTable.PSEdition -eq 'Desktop') {
         $physicalDisks = @()
+        $deniedIds = [System.Collections.Generic.List[string]]::new()
         try {
             Write-Log 'Attempting PhysicalDiskInventory' -Severity Verbose
             if (Get-Command Get-PhysicalDisk -ErrorAction SilentlyContinue) {
                 $physicalDisks = @(Get-PhysicalDisk -ErrorAction Stop)
+                Write-Log "Windows Storage returned $($physicalDisks.Count) physical disks" -Severity Verbose
+            }
+            else {
+                Write-Log 'Windows Storage inventory unavailable, checking Win32 disk inventory' -Severity Verbose
             }
         }
         catch {
@@ -48,65 +61,77 @@ function Get-KeeperDriveHealth {
         }
 
         foreach ($disk in $physicalDisks) {
-            $temperature = $null
-            $powerOnHours = $null
-            $powerCycleCount = $null
-            $wearPercent = $null
+            if ($DeviceId -and [string]$disk.DeviceId -notin $DeviceId) {
+                continue
+            }
+            $record = New-KeeperDriveHealthRecord -Device ([string]$disk.DeviceId) -Source WindowsStorage -CheckedAt $checkedAt
+            $record.UniqueId = [string]$disk.UniqueId
+            $record.Name = [string]$disk.FriendlyName
+            $record.Model = [string]$disk.Model
+            $record.BusType = [string]$disk.BusType
+            $record.SizeBytes = [long]$disk.Size
+            $record.OperationalStatus = @($disk.OperationalStatus)
+            if (-not [string]::IsNullOrWhiteSpace([string]$disk.HealthStatus)) {
+                $record.HealthStatus = [string]$disk.HealthStatus
+            }
+            $drive.Add($record)
+            if ($InventoryOnly -or -not (Get-Command Get-StorageReliabilityCounter -ErrorAction SilentlyContinue)) {
+                continue
+            }
             try {
-                if (Get-Command Get-StorageReliabilityCounter -ErrorAction SilentlyContinue) {
-                    $counter = Get-StorageReliabilityCounter -PhysicalDisk $disk -ErrorAction Stop
-                    $temperature = $counter.Temperature
-                    $powerOnHours = $counter.PowerOnHours
-                    $powerCycleCount = $counter.PowerCycleCount
-                    $wearPercent = $counter.Wear
-                }
+                Write-Log "Reading reliability counters for '$($disk.FriendlyName)'" -Severity Verbose
+                $counter = Get-StorageReliabilityCounter -PhysicalDisk $disk -ErrorAction Stop
+                $record.TemperatureC = $counter.Temperature
+                $record.PowerOnHours = $counter.PowerOnHours
+                $record.PowerCycleCount = $counter.PowerCycleCount
+                $record.WearPercent = $counter.Wear
+                Write-Log "Read reliability counters for '$($disk.FriendlyName)', returned=$($null -ne $counter), hours=$($record.PowerOnHours), wear=$($record.WearPercent)" -Severity Verbose
             }
             catch {
                 Write-Log "DriveReliabilityRead failed for '$($disk.FriendlyName)': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
+                if (Test-KeeperAccessDenied -ErrorRecord $_) {
+                    $deniedIds.Add([string]$disk.DeviceId)
+                }
             }
-            $drive.Add([pscustomobject]@{
-                    Device            = [string]$disk.DeviceId
-                    Name              = [string]$disk.FriendlyName
-                    Model             = [string]$disk.Model
-                    BusType           = [string]$disk.BusType
-                    SizeBytes         = [long]$disk.Size
-                    HealthStatus      = if ([string]::IsNullOrWhiteSpace([string]$disk.HealthStatus)) {
-                        'Unknown' 
-                    }
-                    else {
-                        [string]$disk.HealthStatus 
-                    }
-                    OperationalStatus = @($disk.OperationalStatus)
-                    TemperatureC      = $temperature
-                    PowerOnHours      = $powerOnHours
-                    PowerCycleCount   = $powerCycleCount
-                    WearPercent       = $wearPercent
-                    Source            = 'WindowsStorage'
-                    CheckedAt         = $checkedAt
-                })
         }
 
-        if ($drive.Count -eq 0) {
+        # Windows already gave a health status, these counters only add detail
+        if ($deniedIds.Count) {
+            $retry = Invoke-KeeperWindowsDiskRead -Operation Reliability -DeviceId $deniedIds.ToArray()
+            foreach ($record in @($drive | Where-Object Device -In $deniedIds)) {
+                $counter = $retry.Data | Where-Object DeviceId -EQ $record.Device | Select-Object -First 1
+                if ($counter) {
+                    $record.TemperatureC = $counter.Temperature
+                    $record.PowerOnHours = $counter.PowerOnHours
+                    $record.PowerCycleCount = $counter.PowerCycleCount
+                    $record.WearPercent = $counter.Wear
+                }
+                else {
+                    $record.Reason = if ($retry.Reason) { $retry.Reason } else { 'ReliabilityDataUnavailable' }
+                }
+            }
+            if (-not $retry.Success) {
+                Write-Log "Temperature, hours and wear are missing. $($retry.Message)" -Severity Warning -WriteBackToHost $true
+            }
+        }
+
+        if ($physicalDisks.Count -eq 0) {
             try {
                 Write-Log 'Attempting Win32DiskInventory' -Severity Verbose
                 foreach ($disk in @(Get-CimInstance -ClassName Win32_DiskDrive -ErrorAction Stop)) {
-                    $drive.Add([pscustomobject]@{
-                            Device            = [string]$disk.DeviceID
-                            Name              = [string]$disk.Caption
-                            Model             = [string]$disk.Model
-                            BusType           = [string]$disk.InterfaceType
-                            SizeBytes         = [long]$disk.Size
-                            HealthStatus      = 'Unknown'
-                            Reason            = 'InventoryOnly'
-                            OperationalStatus = @([string]$disk.Status)
-                            TemperatureC      = $null
-                            PowerOnHours      = $null
-                            PowerCycleCount   = $null
-                            WearPercent       = $null
-                            Source            = 'Win32DiskDrive'
-                            CheckedAt         = $checkedAt
-                        })
+                    if ($DeviceId -and [string]$disk.DeviceID -notin $DeviceId) {
+                        continue
+                    }
+                    $record = New-KeeperDriveHealthRecord -Device ([string]$disk.DeviceID) -Source Win32DiskDrive -CheckedAt $checkedAt
+                    $record.Name = [string]$disk.Caption
+                    $record.Model = [string]$disk.Model
+                    $record.BusType = [string]$disk.InterfaceType
+                    $record.SizeBytes = [long]$disk.Size
+                    $record.Reason = 'InventoryOnly'
+                    $record.OperationalStatus = @([string]$disk.Status)
+                    $drive.Add($record)
                 }
+                Write-Log "Win32 disk inventory returned $($drive.Count) devices" -Severity Verbose
             }
             catch {
                 Write-Log "Win32DiskInventory failed: $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
@@ -122,6 +147,7 @@ function Get-KeeperDriveHealth {
             $devices = @([System.IO.Directory]::GetDirectories($devicePath) | Where-Object {
                     [System.IO.Directory]::Exists((Join-Path $_ 'device'))
                 })
+            Write-Log "Found $($devices.Count) devices under '$devicePath'" -Severity Verbose
         }
         catch {
             Write-Log "LinuxBlockDeviceInventory failed on '$devicePath': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
@@ -133,107 +159,87 @@ function Get-KeeperDriveHealth {
         foreach ($path in $devices) {
             $name = [System.IO.Path]::GetFileName($path)
             $device = Join-Path '/dev' $name
-            $record = [pscustomobject]@{
-                Device               = $device
-                Name                 = $name
-                Model                = $null
-                BusType              = $null
-                SizeBytes            = $null
-                HealthStatus         = 'Unknown'
-                OperationalStatus    = @()
-                TemperatureC         = $null
-                PowerOnHours         = $null
-                PowerCycleCount      = $null
-                WearPercent          = $null
-                CriticalWarning      = $null
-                MediaErrors          = $null
-                ReallocatedSectors   = $null
-                PendingSectors       = $null
-                OfflineUncorrectable = $null
-                SmartExitCode        = $null
-                Source               = if ($smartctl) {
-                    'smartctl' 
-                }
-                else {
-                    'sysfs' 
-                }
-                CheckedAt            = $checkedAt
-                Reason               = if ($smartctl) {
-                    'SmartDataUnavailable' 
-                }
-                else {
-                    'smartctl is not installed' 
-                }
+            if ($DeviceId -and $device -cnotin $DeviceId) {
+                continue
             }
+            $source = if ($smartctl) { 'smartctl' } else { 'sysfs' }
+            $record = New-KeeperDriveHealthRecord -Device $device -Source $source -CheckedAt $checkedAt
+            $record.Name = $name
+            $record.Reason = if ($smartctl) { 'SmartDataUnavailable' } else { 'smartctl is not installed' }
             try {
+                Write-Log "Attempting BlockTransportRead on '$device'" -Severity Verbose
                 $link = [System.IO.DirectoryInfo]::new($path).LinkTarget
                 if ($link -match '/usb[0-9]+/') {
-                    $record.BusType = 'USB' 
+                    $record.BusType = 'USB'
                 }
                 elseif ($name -match '^nvme') {
-                    $record.BusType = 'NVMe' 
+                    $record.BusType = 'NVMe'
                 }
-                $record.SizeBytes = [long]([System.IO.File]::ReadAllText((Join-Path $path 'size')).Trim()) * 512
-                $modelPath = Join-Path $path 'device/model'
-                if ([System.IO.File]::Exists($modelPath)) {
-                    $record.Model = [System.IO.File]::ReadAllText($modelPath).Trim()
-                }
+                Write-Log "BlockTransportRead completed on '$device'" -Severity Verbose
             }
             catch {
-                Write-Log "Block device inventory incomplete for '$device': $($_.Exception.Message)" -Severity Warning
+                Write-Log "BlockTransportRead failed on '$device': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
+                $record.BusType = $null
+            }
+            try {
+                Write-Log "Attempting BlockSizeRead on '$device'" -Severity Verbose
+                $record.SizeBytes = [long]([System.IO.File]::ReadAllText((Join-Path $path 'size')).Trim()) * 512
+                Write-Log "BlockSizeRead completed on '$device', bytes=$($record.SizeBytes)" -Severity Verbose
+            }
+            catch {
+                Write-Log "BlockSizeRead failed on '$device': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
+                $record.SizeBytes = $null
+            }
+            $modelPath = Join-Path $path 'device/model'
+            if ([System.IO.File]::Exists($modelPath)) {
+                try {
+                    Write-Log "Attempting BlockModelRead on '$device'" -Severity Verbose
+                    $record.Model = [System.IO.File]::ReadAllText($modelPath).Trim()
+                    Write-Log "BlockModelRead completed on '$device'" -Severity Verbose
+                }
+                catch {
+                    Write-Log "BlockModelRead failed on '$device': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
+                    $record.Model = $null
+                }
+            }
+            if ($InventoryOnly) {
+                $record.Source = 'sysfs'
+                $record.Reason = 'InventoryOnly'
+                $drive.Add($record)
+                continue
             }
             if ($smartctl -and [System.IO.File]::Exists($device)) {
                 $result = Invoke-KeeperNativeCommand -FilePath $smartctl.Source -ArgumentList @('--json', '--all', $device) -TimeoutSeconds $smartTimeoutSeconds -Label "smartctl health read for '$device'"
-                $record.SmartExitCode = $result.ExitCode
-                if ($result.TimedOut) {
-                    $record.Reason = 'SmartQueryTimeout'
-                }
-                elseif (-not [string]::IsNullOrWhiteSpace($result.StandardOutput)) {
-                    try {
-                        $data = ConvertFrom-Json -InputObject $result.StandardOutput -ErrorAction Stop
-                        if ($data.model_name) {
-                            $record.Model = [string]$data.model_name 
-                        }
-                        elseif (-not $record.Model -and $data.device.name) {
-                            $record.Model = [string]$data.device.name 
-                        }
-                        if ($null -ne $data.user_capacity.bytes) {
-                            $record.SizeBytes = [long]$data.user_capacity.bytes 
-                        }
-                        $assessment = Get-KeeperSmartAssessment -Data $data -ExitCode $result.ExitCode
-                        foreach ($field in $assessment.PSObject.Properties) {
-                            $record.($field.Name) = $field.Value
-                        }
-                        if ($null -ne $data.temperature.current) {
-                            $record.TemperatureC = [double]$data.temperature.current 
-                        }
-                        elseif ($null -ne $data.nvme_smart_health_information_log.temperature) {
-                            $record.TemperatureC = [double]$data.nvme_smart_health_information_log.temperature
-                        }
-                        if ($null -ne $data.power_on_time.hours) {
-                            $record.PowerOnHours = [long]$data.power_on_time.hours 
-                        }
-                        if ($null -ne $data.power_cycle_count) {
-                            $record.PowerCycleCount = [long]$data.power_cycle_count 
-                        }
-                        if ($null -ne $data.nvme_smart_health_information_log.percentage_used) {
-                            $record.WearPercent = [double]$data.nvme_smart_health_information_log.percentage_used
-                        }
-                        if ($null -ne $data.smart_status.passed) {
-                            $record.OperationalStatus = @([string]$data.smart_status.passed)
-                        }
-                    }
-                    catch {
-                        $record.HealthStatus = 'Unknown'
-                        $record.Reason = 'SmartDataUnparseable'
-                        Write-Log "SmartDataParse failed for '$device': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
-                    }
-                }
-                elseif ($result.Reason) {
-                    $record.Reason = [string]$result.Reason
-                }
+                Update-KeeperSmartRecord -Record $record -Response $result
             }
             $drive.Add($record)
+        }
+
+        # one question covers every denied drive in this report
+        $denied = @($drive | Where-Object Reason -EQ 'SmartAccessDenied')
+        if ($denied.Count) {
+            $access = Request-KeeperDriveAccess -Operation SMART -Device $denied.Device
+            if (-not $access.Success) {
+                Write-Log $access.Message -Severity Warning -WriteBackToHost $true
+            }
+            foreach ($record in $denied) {
+                if (-not $access.Success) {
+                    $record.Reason = $access.Reason
+                    continue
+                }
+                $retry = Invoke-KeeperLinuxDiskRead -Device $record.Device -Operation SMART -Approved
+                if ($retry.Success) {
+                    Update-KeeperSmartRecord -Record $record -Response $retry.Response
+                    continue
+                }
+                $record.Reason = $retry.Reason
+                Write-Log $retry.Message -Severity Warning -WriteBackToHost $true
+            }
+        }
+        foreach ($record in $drive) {
+            if (-not $InventoryOnly -and $record.HealthStatus -ne 'Healthy') {
+                Write-Log "Drive '$($record.Device)' reported $($record.HealthStatus) ($($record.Reason)), SMART status=$($record.SmartExitCode)" -Severity Warning
+            }
         }
     }
     else {
@@ -245,10 +251,10 @@ function Get-KeeperDriveHealth {
         Success = ($drive.Count -gt 0)
         Drive   = $drive.ToArray()
         Reason  = if ($drive.Count -gt 0) {
-            $null 
+            $null
         }
         else {
-            'NoPhysicalDrivesFound' 
+            'NoPhysicalDrivesFound'
         }
     }
 }
