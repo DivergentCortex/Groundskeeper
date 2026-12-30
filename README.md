@@ -57,7 +57,23 @@ Test-GroundskeeperDrive -Path /mnt/archive -WriteVerify -SizeMB 64 -Confirm
 
 The default `Test-GroundskeeperDrive` mode reads a nonempty regular file 2 to 10 times and compares SHA-256 digests and byte counts. It does not modify the file, scan raw sectors, or bypass operating-system and drive caches, so it checks repeat-read consistency rather than proving the physical media is healthy.
 
-`-WriteVerify` is the only drive test that writes. It requires an existing directory, creates one unique temporary file, writes random data, flushes and reads it back, compares digests, then removes the file. It never writes to a raw device or replaces an existing file. The default is 64 MiB, the allowed range is 1 to 1024 MiB, and the target volume must have at least the requested size plus 256 MiB free. PowerShell's `ShouldProcess` confirmation applies; use `-WhatIf` to preview. Select an existing directory on the mounted drive, including USB flash or external storage. The check queries available space there directly. Directory links and Windows junctions are refused. Cleanup runs on normal completion and handled failures. A forced process exit or unplugged drive can still leave the temporary file behind. A successful sample cannot establish the device's full usable capacity. During Pester runs, writes are confined to `TestDrive`, and paths through symbolic links or junctions are refused.
+`-WriteVerify` requires an existing directory, creates one unique temporary file, writes random data, flushes and reads it back, compares digests, then removes the file. It never writes to a raw device or replaces an existing file. The default is 64 MiB, the allowed range is 1 to 1024 MiB, and the target volume must have at least the requested size plus 256 MiB free. PowerShell's `ShouldProcess` confirmation applies; use `-WhatIf` to preview. Select an existing directory on the mounted drive, including USB flash or external storage. The check queries available space there directly. Directory links and Windows junctions are refused. Cleanup runs on normal completion and handled failures. A forced process exit or unplugged drive can still leave the temporary file behind. A successful sample cannot establish the device's full usable capacity. During Pester runs, writes are confined to `TestDrive`, and paths through symbolic links or junctions are refused.
+
+### Read the whole disk or verify an empty USB drive
+
+```powershell
+# Example paths. Check the device name and mount point first.
+Test-GroundskeeperDrive -Path /dev/sdb -SurfaceScan
+Test-GroundskeeperDrive -Path /media/usb -CapacityTest -WhatIf
+```
+
+`-SurfaceScan` requests read-only access to the whole disk (Windows example `\\.\PhysicalDrive2`). Raw access may require elevation. It reads through the reported capacity, stopping at the first failed range. Check `BytesRead`, `FailedRangeStart` and `FailedRangeBytes`. This tests readability. A controller that repeats data can still pass.
+
+**Use only a disposable empty USB disk for capacity testing.** A counterfeit controller can overwrite earlier data even when writing a new file in free space. Avoid both write modes on suspect media containing anything valuable. Groundskeeper refuses capacity tests on populated roots, including hidden or system folders, and on ambiguous or multi-partition layouts. It never formats the drive. Run PowerShell from a different disk.
+
+After checking the preview, `Test-GroundskeeperDrive -Path /media/usb -CapacityTest -EmptyDeviceConfirmed` asks for confirmation. It writes random blocks across at least 90% of the stated disk capacity, leaving a reserve. Follow the prompts to safely eject, wait for removal detection, then reconnect at the same path within ten minutes. Keep PowerShell open. Groundskeeper compares each block with its original SHA-256 digest. `SuspectedFalseCapacity` can also indicate failing media. A pass covers only `VerifiedBytes`. Check `UnverifiedBytes` for the remainder.
+
+If disconnected, interrupted or unable to verify ownership, the test can leave files behind. Check `TemporaryFileRemoved` and `TestFilePrefix`. Cleanup never sweeps the directory.
 
 ## Map a folder
 

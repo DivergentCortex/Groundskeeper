@@ -14,13 +14,13 @@
 - `Public/Invoke-Groundskeeper.ps1`: previews and runs cleanup of safe places.
 - `Public/Show-Groundskeeper.ps1`: serves the report on loopback and cleans safe places after one confirmation.
 - `Public/Get-GroundskeeperDriveHealth.ps1`: reports Windows or Linux drive health indicators, preserving unknown health.
-- `Public/Test-GroundskeeperDrive.ps1`: repeats a selected file read or, with explicit opt-in, writes and verifies a temporary file.
+- `Public/Test-GroundskeeperDrive.ps1`: selects repeated file reads, bounded write verification, full surface reads or empty USB capacity checks.
 
 ## Private helpers
 
 - `Private/Catalog/`: catalog loading and validation, path expansion, tool cache discovery, and catalog place records.
 - `Private/Cleanup/`: safe-place cleanup, its test boundary, and the Pester-only restriction on paths outside `TestDrive` or through a reparse point.
-- `Private/DriveTesting/`: health inventory, repeated file-read verification, and the opt-in temporary-file write/read/cleanup test.
+- `Private/DriveTesting/`: health inventory, file checks, whole-disk read scans, USB target validation, reconnect and capacity verification.
 - `Private/Errors/Get-WindowsErrorCode.ps1`: maps exceptions or HRESULTs to Windows-style error codes for execution failures on either platform.
 - `Private/Findings/`: catalog and scan findings, totals, investigation, coverage, scan history, and growth records.
 - `Private/Live/`: loopback listener setup, request validation, and request handling.
@@ -31,6 +31,7 @@
 ## Tests
 
 - `Tests/Groundskeeper.Module.Tests.ps1`: module load, exports, the storage-only command surface and pool function registration.
+- `Tests/Test-GroundskeeperMedia.Tests.ps1`: disposable surface and USB fixtures, corruption detection and cleanup safeguards.
 - `Tests/Test-GroundskeeperDrive.Tests.ps1`: repeated reads, write opt-in, temporary-file cleanup, and unknown health values.
 - `Tests/Get-KeeperStorageFinding.Tests.ps1`, `Tests/Invoke-Groundskeeper.StorageCleanup.Tests.ps1`: catalog findings and the cleanup modes.
 - `Tests/Read-KeeperCatalog.Tests.ps1`, `Tests/Resolve-KeeperToolFolder.Tests.ps1`: catalog validation and the tool folder lookup.

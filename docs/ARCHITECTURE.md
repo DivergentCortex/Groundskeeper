@@ -1,12 +1,16 @@
 # Architecture
 
-Groundskeeper exports five commands. `Get-Groundskeeper` scans the drives, lists the places it finds in two groups (`Investigate` and `Safe to clean`), looks inside one place with `-Investigate`, and maps a folder. `Invoke-Groundskeeper` previews the cleanup of the safe places and, with `-Apply`, empties them. `Show-Groundskeeper` serves a local page that cleans the safe places after one confirmation. `Get-GroundskeeperDriveHealth` reports available health indicators. `Test-GroundskeeperDrive` compares repeat reads of one chosen file and, only with `-WriteVerify`, writes and verifies a temporary file.
+Groundskeeper exports five commands. `Get-Groundskeeper` scans the drives, lists the places it finds in two groups (`Investigate` and `Safe to clean`), looks inside one place with `-Investigate`, and maps a folder. `Invoke-Groundskeeper` previews the cleanup of the safe places and, with `-Apply`, empties them. `Show-Groundskeeper` serves a local page that cleans the safe places after one confirmation. `Get-GroundskeeperDriveHealth` reports available health indicators. `Test-GroundskeeperDrive` supports repeated file reads, bounded write verification, read-only whole-disk scans and opt-in USB capacity verification.
 
 ## Module layout
 
 `Groundskeeper.psm1` resolves its own folder from `$PSScriptRoot` once, imports the bundled Witness logger and `DivergentCortex.Invoke-Runspaces` pool from `Modules/`, dot-sources `Private/Errors/Get-WindowsErrorCode.ps1` first, then recursively loads sorted private helpers and public functions. It creates the module's one `$SyncHash`, registers the pool worker functions and exports five commands and `SyncHash`. `Groundskeeper.psd1` lists the exports explicitly. Public functions parse parameters, call their helpers and emit records; the work lives in feature folders under `Private/`.
 
 ## Drive health and stability tests
+
+`Get-KeeperSurfaceTarget` resolves whole disks through Linux sysfs or Windows Storage. `Test-KeeperDriveSurface` reads sequentially with read-only access and reports the first failed range. It stops on errors or early EOF.
+
+`Get-KeeperCapacityTarget` checks USB topology, identity, filesystem size and free space. `Test-KeeperDriveCapacity` requires a completely empty root, disposable-media acknowledgement and ShouldProcess approval. It creates unique files up to 1 GiB, retaining SHA-256 digests of random 4 MiB blocks in memory. `Wait-KeeperCapacityReconnect` requires mount disappearance and matching identity on return before verification. Cleanup checks identity, file length, link status and the original random prefix before each deletion. Missing or changed files can prevent cleanup. Corruption suggests false capacity or a media fault. Only verified bytes count toward coverage.
 
 `Get-KeeperDriveHealth` reads Windows Storage health and reliability counters, falls back to `Win32_DiskDrive` inventory, and reads Linux block-device SMART data through `smartctl` when installed. On Linux, `Get-KeeperSmartAssessment` interprets the smartctl exit bitmask and reported media counters. Query failures, historical warnings and current failures have distinct outcomes. It does not start a long SMART self-test. A device without readable health data remains `Unknown`; inventory failure is returned as a failure rather than a healthy result.
 
