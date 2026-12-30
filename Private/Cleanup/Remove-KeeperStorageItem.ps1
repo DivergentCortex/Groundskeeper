@@ -26,7 +26,9 @@ function Remove-KeeperStorageItem {
         not held open by a running process. Only a place that is still Safe to clean and Ready
         is touched. The contents of each folder are deleted and the folder itself stays. A link
         inside the folder is removed without being followed. The place is measured again
-        afterwards, so FreedBytes is what actually left the disk. The caller owns the question
+        afterwards, so FreedBytes is what actually left the disk. When that second measurement
+        fails, nothing is claimed as freed. A place with another filesystem mounted inside it is
+        refused, because deleting would reach into that drive. The caller owns the question
         whether to proceed. A place in use is skipped and named, never an error.
     .PARAMETER Finding
         A record from Get-KeeperStorageFinding. Only its Id and Name are used; everything else is read again.
@@ -83,13 +85,15 @@ function Remove-KeeperStorageItem {
     $recheck = {
         $found = Get-KeeperStorageFinding -CatalogPath $CatalogPath -ItemId $id
         $row = @($found.Finding | Where-Object { $_.Id -eq $id }) | Select-Object -First 1
-        [pscustomobject]@{ Found = $found; Row = $row }
+        # no row means empty only when the scan itself worked
+        $failed = $null -eq $row -and ($found.Reason -like 'ScanIncomplete*' -or $found.Reason -in 'CatalogMissing', 'CatalogUnreadable', 'NoItems')
+        [pscustomobject]@{ Found = $found; Row = $row; Failed = $failed }
     }
 
     Write-Log "Attempting StorageRemove check of '$name' ($id) in '$CatalogPath'" -Severity Info
     $before = & $recheck
     if ($null -eq $before.Row) {
-        if ($before.Found.Reason -like 'ScanIncomplete*' -or $before.Found.Reason -in 'CatalogMissing', 'CatalogUnreadable', 'NoItems') {
+        if ($before.Failed) {
             Write-Log "StorageRemove cannot check '$name' ($id): $($before.Found.Reason)" -Severity Warning
             return (& $outcome $false $true "CheckFailed:$($before.Found.Reason)" 0 0 0 0 $null $before.Found.ExitCode)
         }
@@ -108,11 +112,22 @@ function Remove-KeeperStorageItem {
         return (& $outcome $true $true $why 0 0 0 $row.SizeBytes $null 0)
     }
 
+    # Linux always has mounts besides the root, so an empty list there means the table was unreadable
+    $mount = @(Get-KeeperMountPoint)
+    if ($IsLinux -and -not $mount.Count) {
+        Write-Log "StorageRemove refused '$name' ($id): the mount table could not be read, so another drive could be mounted inside it" -Severity Warning
+        return (& $outcome $false $true 'MountTableUnreadable' 0 0 0 $row.SizeBytes $null (Get-WindowsErrorCode -HResult 0x80070005))
+    }
     foreach ($folder in @($row.PathList)) {
         $boundary = Test-KeeperTestBoundary -Path $folder
         if (-not $boundary.Allowed) {
             Write-Log "StorageRemove refused '$name' ($id): a test run may only change files under '$($boundary.Root)' and '$folder' is outside it" -Severity Error
             return (& $outcome $false $true 'TestBoundary' 0 0 0 $row.SizeBytes $null (Get-WindowsErrorCode -HResult 0x80070005))
+        }
+        $inside = @($mount | Where-Object { $_.StartsWith("$($folder.TrimEnd('/'))/", [System.StringComparison]::Ordinal) })
+        if ($inside.Count) {
+            Write-Log "StorageRemove refused '$name' ($id): another filesystem is mounted inside it at '$($inside[0])'" -Severity Warning
+            return (& $outcome $false $true 'MountInside' 0 0 0 $row.SizeBytes $null (Get-WindowsErrorCode -HResult 0x80070005))
         }
     }
 
@@ -123,7 +138,9 @@ function Remove-KeeperStorageItem {
     foreach ($folder in @($row.PathList)) {
         $child = @()
         try {
+            Write-Log "Listing '$folder' of '$name' ($id)" -Severity Verbose
             $child = @([System.IO.Directory]::GetFileSystemEntries($folder))
+            Write-Log "Listed $($child.Count) entry(ies) in '$folder'" -Severity Verbose
         }
         catch {
             $failed++
@@ -133,6 +150,7 @@ function Remove-KeeperStorageItem {
         }
         foreach ($entry in $child) {
             try {
+                Write-Log "Deleting '$entry'" -Severity Verbose
                 $attribute = [System.IO.File]::GetAttributes($entry)
                 $isDirectory = ($attribute -band [System.IO.FileAttributes]::Directory) -ne 0
                 $isLink = ($attribute -band [System.IO.FileAttributes]::ReparsePoint) -ne 0
@@ -157,6 +175,11 @@ function Remove-KeeperStorageItem {
     }
 
     $after = & $recheck
+    if ($after.Failed) {
+        $reason = if ($failed) { 'PartiallyRemoved' } else { 'FreedSizeUnknown' }
+        Write-Log "StorageRemove deleted $removed entry(ies) of '$name' ($id), $failed failed, but the place could not be measured again ($($after.Found.Reason)), so no freed space is reported" -Severity Warning
+        return (& $outcome $false $false $reason $removed $failed 0 $row.SizeBytes $lastError $after.Found.ExitCode)
+    }
     $remaining = if ($null -ne $after.Row) {
         [long]$after.Row.SizeBytes 
     }

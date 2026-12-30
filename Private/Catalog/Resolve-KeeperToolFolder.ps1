@@ -73,9 +73,10 @@ function Resolve-KeeperToolFolder {
         try {
             Write-Log "Attempting ToolLookup for '$command' of '$id'" -Severity Verbose
             $program = Get-Command -Name $command -CommandType Application -ErrorAction Stop | Select-Object -First 1
+            Write-Log "ToolLookup found '$command' for '$id' at '$($program.Source)'" -Severity Verbose
         }
         catch {
-            Write-Log "ToolLookup found no program '$command' for '$id': $($_.Exception.GetType().Name): $($_.Exception.Message)" -Severity Verbose
+            Write-Log "ToolLookup found no program '$command' for '$id': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Verbose
         }
         if ($program) {
             $argumentList = @($Rule['Arguments'] | Where-Object { $null -ne $_ } | ForEach-Object { [string]$_ })

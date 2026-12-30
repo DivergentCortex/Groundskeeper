@@ -75,6 +75,7 @@ function Get-KeeperSetting {
     try {
         Write-Log "Attempting SettingsRead on '$SettingsPath'" -Severity Verbose
         $data = Import-PowerShellDataFile -LiteralPath $SettingsPath -ErrorAction Stop
+        Write-Log "SettingsRead succeeded on '$SettingsPath'" -Severity Verbose
     }
     catch {
         Write-Log "SettingsRead failed on '$SettingsPath', using the defaults: $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning

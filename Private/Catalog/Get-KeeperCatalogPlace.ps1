@@ -164,6 +164,7 @@ function Get-KeeperCatalogPlace {
                 try {
                     Write-Log "Attempting ChildFolderList on '$($expanded.Path)'" -Severity Verbose
                     $child = @([System.IO.Directory]::EnumerateDirectories($expanded.Path))
+                    Write-Log "ChildFolderList found $($child.Count) folder(s) in '$($expanded.Path)'" -Severity Verbose
                 }
                 catch {
                     Write-Log "ChildFolderList failed on '$($expanded.Path)': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning

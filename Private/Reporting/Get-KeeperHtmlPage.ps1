@@ -115,6 +115,7 @@ function Get-KeeperHtmlPage {
         $assetRoot = Join-Path $script:KeeperRoot 'Assets'
         $pageStyle = Get-Content -LiteralPath (Join-Path $assetRoot 'report.css') -Raw -ErrorAction Stop
         $pageScript = Get-Content -LiteralPath (Join-Path $assetRoot 'report.js') -Raw -ErrorAction Stop
+        Write-Log "HtmlPage read the page assets under '$assetRoot'" -Severity Verbose
     }
     catch {
         Write-Log "HtmlPage could not read the page assets under '$($script:KeeperRoot)': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Error

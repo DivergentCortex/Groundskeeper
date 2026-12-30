@@ -76,35 +76,47 @@ function Save-KeeperScanHistory {
     )
 
     $outcome = [pscustomobject]@{ Success = $false; Reason = ''; Message = ''; Path = $Path; Count = 0 }
+    $outcome.Reason = 'HistoryWriteFailed'
     $temporary = "$Path.tmp"
+    $folder = [System.IO.Path]::GetDirectoryName($Path)
+    $place = @($Finding | Where-Object { $_.Id -and $_.SizeBytes -gt 0 } | Sort-Object { [long]$_.SizeBytes } -Descending | Select-Object -First $PlaceLimit |
+            ForEach-Object { [ordered]@{ Id = [string]$_.Id; Name = [string]$_.Name; SizeBytes = [long]$_.SizeBytes } })
+    $current = [ordered]@{ Ticks = [datetime]::UtcNow.Ticks; UsedBytes = $UsedBytes; ScannedBytes = $ScannedBytes; Place = $place }
+    $kept = @(@($Snapshot) + @($current) | Select-Object -Last $Keep)
+    $json = ConvertTo-Json -InputObject ([ordered]@{ Version = 1; Snapshot = $kept }) -Depth 6
     try {
-        $place = @($Finding | Where-Object { $_.Id -and $_.SizeBytes -gt 0 } | Sort-Object { [long]$_.SizeBytes } -Descending | Select-Object -First $PlaceLimit |
-                ForEach-Object { [ordered]@{ Id = [string]$_.Id; Name = [string]$_.Name; SizeBytes = [long]$_.SizeBytes } })
-        $current = [ordered]@{ Ticks = [datetime]::UtcNow.Ticks; UsedBytes = $UsedBytes; ScannedBytes = $ScannedBytes; Place = $place }
-        $kept = @(@($Snapshot) + @($current)) | Select-Object -Last $Keep
-        $document = [ordered]@{ Version = 1; Snapshot = @($kept) }
-        $folder = [System.IO.Path]::GetDirectoryName($Path)
+        Write-Log "Creating the scan history folder '$folder' if it is missing" -Severity Verbose
         if ($folder) {
-            [void][System.IO.Directory]::CreateDirectory($folder) 
+            [void][System.IO.Directory]::CreateDirectory($folder)
         }
-        $json = ConvertTo-Json -InputObject $document -Depth 6
+        Write-Log "Scan history folder '$folder' is present" -Severity Verbose
+    }
+    catch {
+        $outcome.Message = $_.Exception.Message
+        Write-Log "Creating the scan history folder '$folder' failed: $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
+        return $outcome
+    }
+    try {
+        Write-Log "Writing $($kept.Count) snapshot(s) to '$temporary', then replacing '$Path'" -Severity Verbose
         [System.IO.File]::WriteAllText($temporary, $json, [System.Text.UTF8Encoding]::new($false))
         Move-Item -LiteralPath $temporary -Destination $Path -Force -ErrorAction Stop
         $outcome.Success = $true
-        $outcome.Count = @($kept).Count
-        Write-Log "ScanHistory saved $($outcome.Count) snapshot(s) with $(@($place).Count) place(s) to '$Path'" -Severity Info
+        $outcome.Reason = ''
+        $outcome.Count = $kept.Count
+        Write-Log "Saved $($kept.Count) snapshot(s) with $($place.Count) place(s) to '$Path'" -Severity Info
     }
     catch {
-        $outcome.Reason = 'HistoryWriteFailed'
         $outcome.Message = $_.Exception.Message
-        Write-Log "ScanHistory could not save '$Path': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
+        Write-Log "Saving scan history to '$Path' failed: $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
+    }
+    if (-not $outcome.Success -and [System.IO.File]::Exists($temporary)) {
         try {
-            if (Test-Path -LiteralPath $temporary) {
-                Remove-Item -LiteralPath $temporary -Force -ErrorAction Stop 
-            } 
+            Write-Log "Removing the unfinished history file '$temporary'" -Severity Verbose
+            Remove-Item -LiteralPath $temporary -Force -ErrorAction Stop
+            Write-Log "Removed the unfinished history file '$temporary'" -Severity Verbose
         }
         catch {
-            Write-Log "ScanHistory could not remove the temporary file '$temporary': $($_.Exception.Message)" -Severity Warning 
+            Write-Log "Removing the unfinished history file '$temporary' failed: $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
         }
     }
     return $outcome

@@ -106,6 +106,7 @@ function Read-KeeperCatalog {
     try {
         Write-Log "Attempting CatalogRead on '$CatalogPath'" -Severity Verbose
         $data = Import-PowerShellDataFile -LiteralPath $CatalogPath -ErrorAction Stop
+        Write-Log "CatalogRead succeeded on '$CatalogPath'" -Severity Verbose
     }
     catch {
         Write-Log "CatalogRead failed on '$CatalogPath': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Error

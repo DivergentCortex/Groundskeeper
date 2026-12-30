@@ -115,10 +115,11 @@ function New-KeeperLiveSession {
             $probe.Start()
             $listener = $probe
             $chosen = $candidate
+            Write-Log "LiveSession listener started on 127.0.0.1:$candidate" -Severity Verbose
         }
         catch {
             $listenError = $_
-            Write-Log "LiveSession could not listen on 127.0.0.1:$candidate : $($_.Exception.GetType().Name): $($_.Exception.Message)" -Severity Verbose
+            Write-Log "LiveSession could not listen on 127.0.0.1:$candidate, $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Verbose
             $probe.Close()
         }
     }
@@ -133,7 +134,7 @@ function New-KeeperLiveSession {
         $generator.GetBytes($keyBytes)
     }
     catch {
-        Write-Log "LiveSession could not make a random key: $($_.Exception.GetType().Name): $($_.Exception.Message)" -Severity Error
+        Write-Log "LiveSession could not make a random key: $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Error
         $listener.Close()
         return (& $outcome $false $null 'KeyFailed' $_ (Get-WindowsErrorCode -Exception $_))
     }

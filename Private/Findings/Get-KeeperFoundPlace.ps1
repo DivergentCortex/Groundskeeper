@@ -354,7 +354,7 @@ function Get-KeeperFoundPlace {
         Write-Log "FoundPlace listed $($found.Count) place(s) from $($candidate.Count) candidate folder(s), $fileTaken huge file(s), large folder limit $largeBytes byte(s)" -Severity Verbose
     }
     catch {
-        Write-Log "FoundPlace stopped on $($_.Exception.GetType().FullName): $($_.Exception.Message)" -Severity Warning
+        Write-Log "FoundPlace stopped after $($found.Count) place(s), so the list is incomplete: $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
     }
     return $found.ToArray()
 }

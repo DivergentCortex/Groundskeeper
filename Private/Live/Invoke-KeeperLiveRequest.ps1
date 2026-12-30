@@ -69,7 +69,7 @@ function Invoke-KeeperLiveRequest {
         }
     }
     catch {
-        Write-Log "LiveSession listener failed on $($Session.HostName): $($_.Exception.GetType().Name): $($_.Exception.Message)" -Severity Error
+        Write-Log "LiveSession listener failed on $($Session.HostName): $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Error
         $Session.Pending = $null
         return (& $result $false $true 'ListenerFailed')
     }
@@ -122,7 +122,7 @@ function Invoke-KeeperLiveRequest {
         $reply = Resolve-KeeperLiveRequest -Session $Session -Method ([string]$request.HttpMethod) -RequestPath ([string]$request.Url.AbsolutePath) -Header $header -Body $body -BodyTooLarge:$tooLarge
     }
     catch {
-        Write-Log "LiveSession could not read a request on $($Session.HostName): $($_.Exception.GetType().Name): $($_.Exception.Message)" -Severity Error
+        Write-Log "LiveSession could not read a request on $($Session.HostName): $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Error
         $reply = [pscustomobject]@{ Status = 500; ContentType = 'application/json; charset=utf-8'; Body = '{"ok":false,"reason":"ServerError"}'; Kind = 'Error'; End = $false }
     }
 
@@ -142,7 +142,7 @@ function Invoke-KeeperLiveRequest {
         $response.OutputStream.Close()
     }
     catch {
-        Write-Log "LiveSession could not answer a $($reply.Kind) request on $($Session.HostName): $($_.Exception.GetType().Name): $($_.Exception.Message)" -Severity Warning
+        Write-Log "LiveSession could not answer a $($reply.Kind) request on $($Session.HostName): $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
         $answerFailed = $true
     }
     if ($answerFailed) {
@@ -150,7 +150,7 @@ function Invoke-KeeperLiveRequest {
             $context.Response.Abort()
         }
         catch {
-            Write-Log "LiveSession could not abort the answer: $($_.Exception.Message)" -Severity Verbose
+            Write-Log "LiveSession could not abort the answer to a $($reply.Kind) request on $($Session.HostName): $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Verbose
         }
     }
     $end = [bool]$reply.End

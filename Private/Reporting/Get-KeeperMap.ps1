@@ -123,7 +123,7 @@ function Get-KeeperMap {
         }
     }
     catch {
-        Write-Log "ConsoleEncoding could not be set to UTF-8, the tree may show odd characters: $($_.Exception.GetType().Name): $($_.Exception.Message)" -Severity Verbose
+        Write-Log "ConsoleEncoding could not be set to UTF-8, the tree may show odd characters: $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Verbose
     }
     if ($Ascii) {
         $branch = '+-'; $last = '\-'; $pipe = '| '; $space = '  '
@@ -148,7 +148,7 @@ function Get-KeeperMap {
         }
         catch {
             $useColor = $false
-            Write-Log "ColorCheck could not read the console state, colour is off: $($_.Exception.GetType().Name): $($_.Exception.Message)" -Severity Verbose
+            Write-Log "ColorCheck could not read the console state, colour is off: $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Verbose
         }
     }
     $esc = [string][char]27
@@ -291,7 +291,7 @@ function Get-KeeperMap {
                 $target = [string]@((Get-Item -LiteralPath $node.Path -Force -ErrorAction Stop).Target)[0] 
             }
             catch {
-                Write-Log "LinkTarget could not read '$($node.Path)': $($_.Exception.GetType().Name): $($_.Exception.Message)" -Severity Verbose 
+                Write-Log "LinkTarget could not read '$($node.Path)': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Verbose
             }
             if ($target) {
                 $line.Add("$($prefixAt[$node.Depth + 1]) $targetChar $target") 

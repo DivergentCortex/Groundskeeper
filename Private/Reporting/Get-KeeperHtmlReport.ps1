@@ -117,7 +117,9 @@ function Get-KeeperHtmlReport {
     }
     $full = $OutFile
     try {
+        Write-Log "Resolving the report path '$OutFile'" -Severity Verbose
         $full = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutFile)
+        Write-Log "Resolved the report path to '$full'" -Severity Verbose
     }
     catch {
         Write-Log "HtmlReport could not resolve '$OutFile': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Error

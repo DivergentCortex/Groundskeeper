@@ -191,7 +191,7 @@ function Resolve-KeeperLiveRequest {
         $parsed = ConvertFrom-Json -InputObject $Body -ErrorAction Stop
     }
     catch {
-        Write-Log "LiveRequest body is not JSON: $($_.Exception.GetType().Name)" -Severity Warning
+        Write-Log "LiveRequest refused a body of $($Body.Length) character(s) that is not JSON: $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber)" -Severity Warning
         return (& $refuse 400 'BadJson')
     }
     $idList = @($parsed.ids)
