@@ -5,7 +5,7 @@
 
 .DESCRIPTION
     Proves that Write-Log comes from the bundled Witness manifest and is not exported, that the module
-    exports exactly the three commands and the SyncHash variable, that the plugin switches are gone from
+    exports exactly five commands and the SyncHash variable, that the plugin switches are gone from
     Get-Groundskeeper and Invoke-Groundskeeper, and that the five pool functions are registered.
 
 .EXAMPLE
@@ -26,7 +26,7 @@ Describe 'Groundskeeper module initialization' {
         $logger.Module.Version | Should -Be ([version]$expected.ModuleVersion)
         (Get-FileHash -LiteralPath $logger.ScriptBlock.File).Hash |
             Should -Be (Get-FileHash -LiteralPath (Join-Path $witnessRoot 'Public/Write-Log.ps1')).Hash
-        @($script:Module.ExportedFunctions.Keys | Sort-Object) | Should -Be @('Get-Groundskeeper', 'Get-GroundskeeperDriveHealth', 'Invoke-Groundskeeper', 'Show-Groundskeeper')
+        @($script:Module.ExportedFunctions.Keys | Sort-Object) | Should -Be @('Get-Groundskeeper', 'Get-GroundskeeperDriveHealth', 'Invoke-Groundskeeper', 'Show-Groundskeeper', 'Test-GroundskeeperDrive')
     }
 
     It 'loads private functions from their feature folders' {
@@ -39,6 +39,8 @@ Describe 'Groundskeeper module initialization' {
         (InModuleScope Groundskeeper { Get-Command Get-KeeperDirectoryScan -CommandType Function }) |
             Should -Not -BeNullOrEmpty
         (InModuleScope Groundskeeper { Get-Command Get-KeeperDriveHealth -CommandType Function }) |
+            Should -Not -BeNullOrEmpty
+        (InModuleScope Groundskeeper { Get-Command Test-KeeperDriveRead -CommandType Function }) |
             Should -Not -BeNullOrEmpty
     }
 

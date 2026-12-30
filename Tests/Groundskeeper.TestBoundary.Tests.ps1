@@ -15,6 +15,7 @@
 
 BeforeAll {
     $script:ModuleRoot = Split-Path -Parent $PSScriptRoot
+    $script:IsWindowsHost = $PSVersionTable.PSVersion.Major -lt 6 -or $IsWindows
     Remove-Module Groundskeeper -Force -ErrorAction SilentlyContinue
     Import-Module (Join-Path $script:ModuleRoot 'Groundskeeper.psd1') -Force -ErrorAction Stop
 
@@ -45,6 +46,22 @@ Describe 'Test-KeeperTestBoundary' {
         InModuleScope Groundskeeper -Parameters @{ Sibling = $sibling } {
             param($Sibling)
             (Test-KeeperTestBoundary -Path $Sibling).Allowed | Should -BeFalse
+        }
+    }
+
+    It 'refuses a TestDrive path that passes through a symbolic link' -Skip:$script:IsWindowsHost {
+        $outside = Join-Path ([System.IO.Path]::GetTempPath()) ('keeper-linked-outside-' + [guid]::NewGuid().ToString('N'))
+        $link = Join-Path $TestDrive 'outside-link'
+        $null = New-Item -ItemType Directory -Path $outside
+        try {
+            $null = New-Item -ItemType SymbolicLink -Path $link -Target $outside
+            InModuleScope Groundskeeper -Parameters @{ Link = (Join-Path $link 'new-file.bin') } {
+                param($Link)
+                (Test-KeeperTestBoundary -Path $Link).Allowed | Should -BeFalse
+            }
+        }
+        finally {
+            [System.IO.Directory]::Delete($outside, $true)
         }
     }
 }

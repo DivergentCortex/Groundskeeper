@@ -1,10 +1,27 @@
+#  /====================================================================\
+#  |                                                                    |
+#  |   .---.     G R O U N D S K E E P E R                              |
+#  |   |___|                                                            |
+#  |     |       D I V E R G E N T   C O R T E X                        |
+#  |     |                                                              |
+#  |   .-^-.     Author     : Curtis Leggett                            |
+#  |   |   |     Copyright  : 2026 Divergent Cortex                     |
+#  |    \ /      License    : MIT                                       |
+#  |     V       Version    : See docs/CHANGELOG.md                     |
+#  |                                                                    |
+#  |====================================================================|
+#  |                                                                    |
+#  |         One man's preservation...                                  |
+#  |                       is another man's infestation.                |
+#  |                                                                    |
+#  \====================================================================/
 #Requires -Version 5.1
 param()
 
 $script:KeeperRoot = $PSScriptRoot
 # global so the pool module's functions resolve the same Write-Log
 Import-Module (Join-Path $script:KeeperRoot 'Modules/DivergentCortex.Witness/DivergentCortex.Witness.psd1') -DisableNameChecking -Global -ErrorAction Stop
-Import-Module (Join-Path $script:KeeperRoot 'Modules/psrunspaces/DivergentCortex.Invoke-Runspaces.psd1') -DisableNameChecking -ErrorAction Stop
+Import-Module (Join-Path $script:KeeperRoot 'Modules/DivergentCortex.Invoke-Runspaces/DivergentCortex.Invoke-Runspaces.psd1') -DisableNameChecking -ErrorAction Stop
 . (Join-Path $script:KeeperRoot 'Private/Errors/Get-WindowsErrorCode.ps1')
 
 # the module's one live diagnostic state; the pool and the scan publish into it
@@ -91,4 +108,4 @@ foreach ($name in $poolFunction.Keys) {
     }
 }
 
-Export-ModuleMember -Function Get-Groundskeeper, Get-GroundskeeperDriveHealth, Invoke-Groundskeeper, Show-Groundskeeper -Variable SyncHash
+Export-ModuleMember -Function Get-Groundskeeper, Get-GroundskeeperDriveHealth, Invoke-Groundskeeper, Show-Groundskeeper, Test-GroundskeeperDrive -Variable SyncHash
