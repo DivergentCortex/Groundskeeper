@@ -45,50 +45,56 @@ function Update-KeeperSmartRecord {
         }
         return
     }
+
     try {
         Write-Log "Parsing SMART response for '$device', status=$($Response.ExitCode)" -Severity Verbose
         $data = ConvertFrom-Json -InputObject $Response.StandardOutput -ErrorAction Stop
-        if ($null -eq $data -or $data -is [array] -or $data -isnot [pscustomobject]) {
-            $Record.Reason = 'SmartDataUnparseable'
-            Write-Log "Invalid SMART response for '$device'" -Severity Warning
-            return
-        }
-        if ($data.model_name) {
-            $Record.Model = [string]$data.model_name
-        }
-        elseif (-not $Record.Model -and $data.device.name) {
-            $Record.Model = [string]$data.device.name
-        }
-        if ($null -ne $data.user_capacity.bytes) {
-            $Record.SizeBytes = [long]$data.user_capacity.bytes
-        }
-        $assessment = Get-KeeperSmartAssessment -Data $data -ExitCode $Response.ExitCode
-        foreach ($field in $assessment.PSObject.Properties) {
-            $Record.($field.Name) = $field.Value
-        }
-        if ($null -ne $data.temperature.current) {
-            $Record.TemperatureC = [double]$data.temperature.current
-        }
-        elseif ($null -ne $data.nvme_smart_health_information_log.temperature) {
-            $Record.TemperatureC = [double]$data.nvme_smart_health_information_log.temperature
-        }
-        if ($null -ne $data.power_on_time.hours) {
-            $Record.PowerOnHours = [long]$data.power_on_time.hours
-        }
-        if ($null -ne $data.power_cycle_count) {
-            $Record.PowerCycleCount = [long]$data.power_cycle_count
-        }
-        if ($null -ne $data.nvme_smart_health_information_log.percentage_used) {
-            $Record.WearPercent = [double]$data.nvme_smart_health_information_log.percentage_used
-        }
-        if ($null -ne $data.smart_status.passed) {
-            $Record.OperationalStatus = @([string]$data.smart_status.passed)
-        }
-        Write-Log "Parsed SMART response for '$device', health=$($Record.HealthStatus)" -Severity Verbose
+        Write-Log "Parsed SMART response for '$device'" -Severity Verbose
     }
     catch {
         $Record.HealthStatus = 'Unknown'
         $Record.Reason = 'SmartDataUnparseable'
         Write-Log "SmartDataParse failed for '$device': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
+        return
     }
+    if ($data -isnot [pscustomobject]) {
+        $Record.Reason = 'SmartDataUnparseable'
+        Write-Log "Invalid SMART response for '$device'" -Severity Warning
+        return
+    }
+
+    $assessment = Get-KeeperSmartAssessment -Data $data -ExitCode $Response.ExitCode
+    foreach ($field in $assessment.PSObject.Properties) {
+        $Record.($field.Name) = $field.Value
+    }
+    if ($data.model_name) {
+        $Record.Model = [string]$data.model_name
+    }
+    elseif (-not $Record.Model -and $data.device.name) {
+        $Record.Model = [string]$data.device.name
+    }
+
+    $nvme = $data.nvme_smart_health_information_log
+    $temperature = if ($null -ne $data.temperature.current) { $data.temperature.current } else { $nvme.temperature }
+    $reported = @(
+        @{ Name = 'SizeBytes'; Value = $data.user_capacity.bytes; Type = [long] }
+        @{ Name = 'TemperatureC'; Value = $temperature; Type = [double] }
+        @{ Name = 'PowerOnHours'; Value = $data.power_on_time.hours; Type = [long] }
+        @{ Name = 'PowerCycleCount'; Value = $data.power_cycle_count; Type = [long] }
+        @{ Name = 'WearPercent'; Value = $nvme.percentage_used; Type = [double] }
+    )
+    foreach ($item in $reported) {
+        # -as turns null into zero, and a value the drive did not report is not zero
+        if ($null -eq $item.Value) {
+            continue
+        }
+        $value = $item.Value -as $item.Type
+        if ($null -ne $value) {
+            $Record.($item.Name) = $value
+        }
+    }
+    if ($null -ne $data.smart_status.passed) {
+        $Record.OperationalStatus = @([string]$data.smart_status.passed)
+    }
+    Write-Log "Read SMART data for '$device', health=$($Record.HealthStatus)" -Severity Verbose
 }

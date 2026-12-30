@@ -1,7 +1,7 @@
 function Test-KeeperDriveSurface {
     <#
     .SYNOPSIS
-        Reads from byte zero to the reported end of a physical disk. Stops at the first failed range.
+        Reads physical disks from byte zero to their reported end. Each stops at its first failed range.
     .NOTES
         #  /====================================================================\
         #  |                                                                    |
@@ -21,94 +21,58 @@ function Test-KeeperDriveSurface {
         #  |                                                                    |
         #  \====================================================================/
     .DESCRIPTION
-        Streams sequential reads from a validated physical device and records incomplete ranges.
-        The system retries a dropped connection by itself, so the scan also looks in the system
-        log for resets and I/O errors of this disk. A scan with any of those does not pass.
+        Checks every path first, then reads the valid disks. On Linux they are read at the same
+        time, so several disks take about as long as the slowest one, and administrator access
+        is asked for once. On Windows they are read one after another.
     .PARAMETER Path
-        Whole disk path.
+        Whole disk paths.
     .OUTPUTS
-        DriveTest record with byte counts and the first failed range.
+        One DriveTest record for each path, in the same order.
     #>
     [CmdletBinding()]
-    param([Parameter(Mandatory)][string]$Path)
+    param([Parameter(Mandatory)][string[]]$Path)
 
-    $record = New-KeeperDriveTestRecord -TestMode SurfaceScan -Path $Path -Reason InvalidSurfaceTarget
-    $target = Get-KeeperSurfaceTarget -Path $Path
-    if (-not $target.Success) {
-        return $record
+    $scans = @(foreach ($item in $Path) {
+            $record = New-KeeperDriveTestRecord -TestMode SurfaceScan -Path $item -Reason InvalidSurfaceTarget
+            $target = Get-KeeperSurfaceTarget -Path $item
+            $scan = [pscustomobject]@{ Record = $record; Valid = $target.Success; Link = $null; Read = $null }
+            if ($target.Success) {
+                $record.Device = $item
+                $record.SizeBytes = $target.SizeBytes
+                $scan.Link = Get-KeeperDiskLink -Path $item
+            }
+            $scan
+        })
+    $valid = @($scans | Where-Object { $_.Valid })
+    if ($valid.Count -eq 0) {
+        return $scans.Record
     }
-    $record.Device = $Path
-    $record.SizeBytes = $target.SizeBytes
-    $link = Get-KeeperDiskLink -Path $Path
+
     $started = [datetimeoffset]::Now
-    $clock = [System.Diagnostics.Stopwatch]::StartNew()
-    Write-Log "Reading $Path from byte zero through $($target.SizeBytes) bytes" -Severity Info
-    $read = Read-KeeperDisk -Path $target.Path -SizeBytes $record.SizeBytes
-    if ($read.Reason -eq 'SurfaceAccessDenied') {
-        $record.AccessDenied = $true
-        if ($IsLinux) {
-            $read = Invoke-KeeperLinuxDiskRead -Device $Path -Operation Surface -SizeBytes $record.SizeBytes
-        }
-        elseif ($IsWindows -and $Path -match '\A\\\\\.\\PhysicalDrive([0-9]{1,9})\z') {
-            $read = Invoke-KeeperWindowsDiskRead -Operation Surface -Number ([uint32]$Matches[1]) -SizeBytes $record.SizeBytes
-        }
+    Write-Log "Reading every byte of $($valid.Record.Path -join ', ')" -Severity Info
+    $reads = @(Read-KeeperDisk -Path $valid.Record.Path -SizeBytes $valid.Record.SizeBytes)
+    for ($n = 0; $n -lt $valid.Count; $n++) {
+        $valid[$n].Read = $reads[$n]
+        $valid[$n].Record.AccessDenied = $reads[$n].Reason -eq 'SurfaceAccessDenied'
     }
-    $record.BytesRead = [long]$read.BytesRead
-    $record.Reason = $read.Reason
-    $record.Message = $read.Message
-    $record.DurationMilliseconds = $clock.ElapsedMilliseconds
 
-    $complete = $read.Success -and $record.BytesRead -eq $record.SizeBytes
-    # the elevated Windows reader already checked the disk again
-    if ($complete -and -not ($IsWindows -and $record.AccessDenied)) {
-        $after = Get-KeeperSurfaceTarget -Path $Path
-        if (-not $after.Success -or $after.SizeBytes -ne $record.SizeBytes) {
-            $complete = $false
-            $record.Reason = 'DeviceChanged'
+    $denied = @($valid | Where-Object { $_.Record.AccessDenied })
+    if ($denied.Count -gt 0 -and $IsLinux) {
+        $reads = @(Invoke-KeeperLinuxDiskRead -Device $denied.Record.Path -Operation Surface -SizeBytes $denied.Record.SizeBytes)
+        for ($n = 0; $n -lt $denied.Count; $n++) {
+            $denied[$n].Read = $reads[$n]
         }
     }
-    # only an error from the disk itself counts as a failed scan
-    if ($record.Reason -in 'SurfaceReadFailed', 'UnexpectedEndOfDevice', 'DeviceChanged') {
-        $record.Status = 'Failed'
-        if ($record.BytesRead -lt $record.SizeBytes) {
-            $record.FailedRangeStart = $record.BytesRead
-            $record.FailedRangeBytes = [math]::Min([long]1MB, ($record.SizeBytes - $record.BytesRead))
+    elseif ($IsWindows) {
+        foreach ($scan in $denied) {
+            if ($scan.Record.Path -match '\A\\\\\.\\PhysicalDrive([0-9]{1,9})\z') {
+                $scan.Read = Invoke-KeeperWindowsDiskRead -Operation Surface -Number ([uint32]$Matches[1]) -SizeBytes $scan.Record.SizeBytes
+            }
         }
     }
-    if ($complete -or $record.Status -eq 'Failed') {
-        $record.AccessDenied = $false
+
+    foreach ($scan in $valid) {
+        Complete-KeeperSurfaceRecord -Record $scan.Record -Read $scan.Read -Link $scan.Link -Started $started
     }
-    if ($record.BytesRead -gt 0 -or $record.Status -eq 'Failed') {
-        $log = Get-KeeperDiskEvent -Path $Path -Link $link -Since $started
-        $record.SystemLogRead = $log.Success
-        if ($log.Success) {
-            $record.SystemLogEventCount = $log.Count
-            $record.SystemLogEvent = $log.Event
-        }
-    }
-    if ($complete -and $record.SystemLogEventCount -gt 0) {
-        $complete = $false
-        $record.Status = 'Failed'
-        $record.Reason = 'ConnectionUnstable'
-        $record.Message = "Every byte of $Path was read, but the system logged $($record.SystemLogEventCount) reset or I/O error line(s) for it during the scan. Try another cable or port and scan again. If it happens again, do not trust this drive."
-    }
-    if (-not $complete) {
-        if (-not $record.Message) {
-            $record.Message = Get-KeeperReasonText -Reason $record.Reason -Target $Path
-        }
-        if ($record.SystemLogEventCount -gt 0 -and $record.Reason -ne 'ConnectionUnstable') {
-            $record.Message += " The system also logged $($record.SystemLogEventCount) reset or I/O error line(s) for it during the scan."
-        }
-        Write-Log $record.Message -Severity Warning -WriteBackToHost $true
-        return $record
-    }
-    $record.Status = 'Passed'
-    $record.Success = $true
-    $record.Message = if ($record.SystemLogRead) {
-        "Every byte of $Path was read, and the system logged no resets or I/O errors for it."
-    }
-    else {
-        "Every byte of $Path was read. The system log could not be read, so dropped connections during the scan cannot be ruled out."
-    }
-    return $record
+    return $scans.Record
 }

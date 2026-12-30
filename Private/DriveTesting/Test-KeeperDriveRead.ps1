@@ -129,29 +129,11 @@ function Test-KeeperDriveRead {
             }
             Write-Log "Completed pass $pass on '$fullPath', bytes=$passBytes" -Severity Verbose
         }
-        if ($hashes.Count -gt 0) {
-            $record.ExpectedHash = $hashes[0]
-            $record.ObservedHash = $hashes[$hashes.Count - 1]
-        }
-        $record.Stable = ($record.Reason -ne 'FileSizeChangedDuringRead') -and ($readTotal -eq $expectedTotal) -and ($hashes.Count -eq $Passes) -and (@($hashes | Select-Object -Unique).Count -eq 1)
-        if ($record.Stable) {
-            $record.Status = 'Passed'
-            $record.Success = $true
-            $record.Reason = $null
-            $record.Message = "All $Passes reads returned the same data. Repeat reads can be answered from memory, so this does not prove the drive was read every time."
-            Write-Log "Matched $Passes passes on '$fullPath', bytes=$readTotal" -Severity Verbose
-        }
-        elseif ($record.Reason -ne 'FileSizeChangedDuringRead') {
-            $record.Reason = 'ContentChangedBetweenReads'
-            Write-Log "DriveRead detected different content on '$fullPath': $($hashes.Count) pass(es), $readTotal byte(s) read" -Severity Warning
-        }
-        else {
-            Write-Log "DriveRead detected a size change on '$fullPath': expected $($record.SizeBytes) byte(s) per pass, read $readTotal byte(s) across $($hashes.Count) pass(es)" -Severity Warning
-        }
     }
     catch {
         $record.Reason = 'ReadFailed'
         Write-Log "DriveRead failed on '$fullPath': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
+        return $record
     }
     finally {
         $record.BytesRead = $readTotal
@@ -160,5 +142,23 @@ function Test-KeeperDriveRead {
         $record.DurationMilliseconds = $timer.ElapsedMilliseconds
         Write-Progress -Id 4 -Activity 'Reading drive test file' -Completed
     }
+
+    $record.ExpectedHash = $hashes[0]
+    $record.ObservedHash = $hashes[$hashes.Count - 1]
+    if ($record.Reason -eq 'FileSizeChangedDuringRead') {
+        Write-Log "DriveRead detected a size change on '$fullPath': expected $($record.SizeBytes) byte(s) per pass, read $readTotal byte(s) across $($hashes.Count) pass(es)" -Severity Warning
+        return $record
+    }
+    if (@($hashes | Select-Object -Unique).Count -ne 1) {
+        $record.Reason = 'ContentChangedBetweenReads'
+        Write-Log "DriveRead detected different content on '$fullPath': $($hashes.Count) pass(es), $readTotal byte(s) read" -Severity Warning
+        return $record
+    }
+    $record.Stable = $true
+    $record.Status = 'Passed'
+    $record.Success = $true
+    $record.Reason = $null
+    $record.Message = "All $Passes reads returned the same data. Repeat reads can be answered from memory, so this does not prove the drive was read every time."
+    Write-Log "Matched $Passes passes on '$fullPath', bytes=$readTotal" -Severity Verbose
     return $record
 }
