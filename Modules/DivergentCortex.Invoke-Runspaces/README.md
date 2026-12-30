@@ -7,8 +7,8 @@ project imports it through its `_modules` link, project-relative:
 Import-Module (Join-Path $ProjectRoot '_modules/ps/psrunspaces/DivergentCortex.Invoke-Runspaces.psd1')
 ```
 
-The module name is `DivergentCortex.Invoke-Runspaces`; the folder keeps the
-family name `psrunspaces`.
+The bundled folder is `Modules/DivergentCortex.Invoke-Runspaces`. The shared
+module family remains `psrunspaces` in the modules repository.
 
 It requires `Write-Log` from `DivergentCortex.Witness` to be visible in the
 session. Without it a run emits nothing and records a `Prerequisite` error.
