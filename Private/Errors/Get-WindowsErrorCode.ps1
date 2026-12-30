@@ -4,14 +4,23 @@ function Get-WindowsErrorCode {
         Maps a PowerShell exception or HResult to a Windows error code for use as an exit code.
 
     .NOTES
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
-        -  Author:        Curtis Leggett                                  -
-        =  Copyright:     2026 Divergent Cortex                           =
-        -  Organization:  Divergent Cortex                                -
-        =  Version:       See docs/CHANGELOG.md                           =
-        =-=-                       =-=-=-=-=-=-=-=                     -=-=
-        -  it is not water they seek, but the truth beneath the trees     -
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+        #  /====================================================================\
+        #  |                                                                    |
+        #  |   .---.     G R O U N D S K E E P E R                              |
+        #  |   |___|                                                            |
+        #  |     |       D I V E R G E N T   C O R T E X                        |
+        #  |     |                                                              |
+        #  |   .-^-.     Author     : Curtis Leggett                            |
+        #  |   |   |     Copyright  : 2026 Divergent Cortex                     |
+        #  |    \ /      License    : MIT                                       |
+        #  |     V       Version    : See docs/CHANGELOG.md                     |
+        #  |                                                                    |
+        #  |====================================================================|
+        #  |                                                                    |
+        #  |         One man's preservation...                                  |
+        #  |                       is another man's infestation.                |
+        #  |                                                                    |
+        #  \====================================================================/
 
         The file-system and exception half of the fleet exit-code mapper, with the
         installer-specific and component-servicing tables left out.
@@ -111,10 +120,18 @@ function Get-WindowsErrorCode {
     $msg = $ex.Message.ToLower()
 
     switch -Wildcard ($typeName) {
-        'System.IO.FileNotFoundException' { return $ErrorCodes.FILE_NOT_FOUND }
-        'System.IO.DirectoryNotFoundException' { return $ErrorCodes.PATH_NOT_FOUND }
-        'System.UnauthorizedAccessException' { return $ErrorCodes.ACCESS_DENIED }
-        'System.IO.PathTooLongException' { return $ErrorCodes.PATH_TOO_LONG }
+        'System.IO.FileNotFoundException' {
+            return $ErrorCodes.FILE_NOT_FOUND 
+        }
+        'System.IO.DirectoryNotFoundException' {
+            return $ErrorCodes.PATH_NOT_FOUND 
+        }
+        'System.UnauthorizedAccessException' {
+            return $ErrorCodes.ACCESS_DENIED 
+        }
+        'System.IO.PathTooLongException' {
+            return $ErrorCodes.PATH_TOO_LONG 
+        }
         'System.Management.Automation.ItemNotFoundException' {
             # one exception covers a missing file and a missing folder, so the message decides
             if ($msg -notmatch '\.\w{1,5}[''"\s]' -and $msg -notmatch 'file') {
@@ -122,9 +139,15 @@ function Get-WindowsErrorCode {
             }
             return $ErrorCodes.FILE_NOT_FOUND
         }
-        'System.Security.SecurityException' { return $ErrorCodes.ACCESS_DENIED }
-        'System.OutOfMemoryException' { return $ErrorCodes.NOT_ENOUGH_MEMORY }
-        'System.ArgumentNullException' { return $ErrorCodes.INVALID_DATA }
+        'System.Security.SecurityException' {
+            return $ErrorCodes.ACCESS_DENIED 
+        }
+        'System.OutOfMemoryException' {
+            return $ErrorCodes.NOT_ENOUGH_MEMORY 
+        }
+        'System.ArgumentNullException' {
+            return $ErrorCodes.INVALID_DATA 
+        }
         'System.ArgumentException' {
             if ($msg -match 'illegal characters|invalid.*characters') {
                 return $ErrorCodes.INVALID_NAME
@@ -184,11 +207,21 @@ function Get-WindowsErrorCode {
         return Get-WindowsErrorCode -Exception $ex.InnerException
     }
 
-    if ($msg -match 'access.*denied|permission denied|unauthorized') { return $ErrorCodes.ACCESS_DENIED }
-    if ($msg -match 'not found|does not exist|cannot find') { return $ErrorCodes.FILE_NOT_FOUND }
-    if ($msg -match 'already exists') { return $ErrorCodes.ALREADY_EXISTS }
-    if ($msg -match 'path.*long|too long') { return $ErrorCodes.PATH_TOO_LONG }
-    if ($msg -match 'illegal characters|invalid.*name') { return $ErrorCodes.INVALID_NAME }
+    if ($msg -match 'access.*denied|permission denied|unauthorized') {
+        return $ErrorCodes.ACCESS_DENIED 
+    }
+    if ($msg -match 'not found|does not exist|cannot find') {
+        return $ErrorCodes.FILE_NOT_FOUND 
+    }
+    if ($msg -match 'already exists') {
+        return $ErrorCodes.ALREADY_EXISTS 
+    }
+    if ($msg -match 'path.*long|too long') {
+        return $ErrorCodes.PATH_TOO_LONG 
+    }
+    if ($msg -match 'illegal characters|invalid.*name') {
+        return $ErrorCodes.INVALID_NAME 
+    }
 
     return $ErrorCodes.INVALID_FUNCTION
 }

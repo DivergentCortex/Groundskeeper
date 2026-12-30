@@ -5,14 +5,23 @@ function Get-KeeperCatalogPlace {
     .SYNOPSIS
         Turns the catalog entries that name folders into places that exist on this machine.
     .NOTES
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
-        -  Author:        Curtis Leggett                                  -
-        =  Copyright:     2026 Divergent Cortex                           =
-        -  Organization:  Divergent Cortex                                -
-        =  Version:       See docs/CHANGELOG.md                           =
-        =-=-                       =-=-=-=-=-=-=-=                     -=-=
-        -  it is not water they seek, but the truth beneath the trees     -
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+        #  /====================================================================\
+        #  |                                                                    |
+        #  |   .---.     G R O U N D S K E E P E R                              |
+        #  |   |___|                                                            |
+        #  |     |       D I V E R G E N T   C O R T E X                        |
+        #  |     |                                                              |
+        #  |   .-^-.     Author     : Curtis Leggett                            |
+        #  |   |   |     Copyright  : 2026 Divergent Cortex                     |
+        #  |    \ /      License    : MIT                                       |
+        #  |     V       Version    : See docs/CHANGELOG.md                     |
+        #  |                                                                    |
+        #  |====================================================================|
+        #  |                                                                    |
+        #  |         One man's preservation...                                  |
+        #  |                       is another man's infestation.                |
+        #  |                                                                    |
+        #  \====================================================================/
     .DESCRIPTION
         Items give their paths for this operating system. A tool rule asks its package tool where
         the cache is. A child rule makes every folder directly inside each of its roots a place of
@@ -43,14 +52,27 @@ function Get-KeeperCatalogPlace {
         [string[]]$ItemId = @(),
 
         [ValidateSet('Linux', 'Windows', 'Other')]
-        [string]$Platform = $(if ($IsLinux) { 'Linux' } elseif ($IsWindows) { 'Windows' } else { 'Other' })
+        [string]$Platform = $(if ($IsLinux) {
+                'Linux' 
+            }
+            elseif ($IsWindows) {
+                'Windows' 
+            }
+            else {
+                'Other' 
+            })
     )
 
     $separator = [System.IO.Path]::DirectorySeparatorChar
     $homeFull = [System.IO.Path]::GetFullPath($HOME).TrimEnd([char[]]@('/', '\'))
     $claimed = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
     $place = [System.Collections.Generic.List[object]]::new()
-    $text = { param($entry, $name, $fallback) if ($entry.ContainsKey($name) -and -not [string]::IsNullOrWhiteSpace([string]$entry[$name])) { [string]$entry[$name] } else { $fallback } }
+    $text = { param($entry, $name, $fallback) if ($entry.ContainsKey($name) -and -not [string]::IsNullOrWhiteSpace([string]$entry[$name])) {
+            [string]$entry[$name] 
+        }
+        else {
+            $fallback 
+        } }
 
     $usable = {
         param($full, $group, $id)
@@ -63,7 +85,9 @@ function Get-KeeperCatalogPlace {
                     return $false
                 }
             }
-            if (-not [System.IO.Directory]::Exists($full)) { return $false }
+            if (-not [System.IO.Directory]::Exists($full)) {
+                return $false 
+            }
             if ([System.IO.DirectoryInfo]::new($full).Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
                 Write-Log "CatalogPlace left out '$full' of '$id': it is a link" -Severity Verbose
                 return $false
@@ -94,30 +118,48 @@ function Get-KeeperCatalogPlace {
 
     foreach ($item in @($Catalog.Item)) {
         $id = [string]$item['Id']
-        if ($item['Platform'] -ne 'Any' -and $item['Platform'] -ne $Platform) { continue }
-        if (@($ItemId).Count -gt 0 -and $ItemId -notcontains $id) { continue }
+        if ($item['Platform'] -ne 'Any' -and $item['Platform'] -ne $Platform) {
+            continue 
+        }
+        if (@($ItemId).Count -gt 0 -and $ItemId -notcontains $id) {
+            continue 
+        }
         $folder = [System.Collections.Generic.List[string]]::new()
         foreach ($written in @($item['Path'])) {
             $expanded = Expand-KeeperCatalogPath -Text ([string]$written)
-            if (-not $expanded.Success) { continue }
-            if ((& $usable $expanded.Path ([string]$item['Group']) $id) -and $claimed.Add($expanded.Path)) { $folder.Add($expanded.Path) }
+            if (-not $expanded.Success) {
+                continue 
+            }
+            if ((& $usable $expanded.Path ([string]$item['Group']) $id) -and $claimed.Add($expanded.Path)) {
+                $folder.Add($expanded.Path) 
+            }
         }
-        if ($folder.Count -gt 0) { & $add $id $item $folder.ToArray() ([string]$item['Name']) }
+        if ($folder.Count -gt 0) {
+            & $add $id $item $folder.ToArray() ([string]$item['Name']) 
+        }
     }
 
     foreach ($rule in @($Catalog.ToolRule)) {
         $id = [string]$rule['Id']
-        if (@($ItemId).Count -gt 0 -and $ItemId -notcontains $id) { continue }
+        if (@($ItemId).Count -gt 0 -and $ItemId -notcontains $id) {
+            continue 
+        }
         $found = Resolve-KeeperToolFolder -Rule $rule
-        if (-not $found.Success) { continue }
-        if ((& $usable $found.Folder ([string]$rule['Group']) $id) -and $claimed.Add($found.Folder)) { & $add $id $rule $found.Folder ([string]$rule['Name']) }
+        if (-not $found.Success) {
+            continue 
+        }
+        if ((& $usable $found.Folder ([string]$rule['Group']) $id) -and $claimed.Add($found.Folder)) {
+            & $add $id $rule $found.Folder ([string]$rule['Name']) 
+        }
     }
 
     if (@($ItemId).Count -eq 0) {
         foreach ($rule in @($Catalog.ChildRule)) {
             foreach ($written in @($rule['Roots'])) {
                 $expanded = Expand-KeeperCatalogPath -Text ([string]$written)
-                if (-not $expanded.Success -or -not [System.IO.Directory]::Exists($expanded.Path)) { continue }
+                if (-not $expanded.Success -or -not [System.IO.Directory]::Exists($expanded.Path)) {
+                    continue 
+                }
                 $child = @()
                 try {
                     Write-Log "Attempting ChildFolderList on '$($expanded.Path)'" -Severity Verbose
@@ -128,7 +170,9 @@ function Get-KeeperCatalogPlace {
                 }
                 foreach ($folder in $child) {
                     $name = [System.IO.Path]::GetFileName($folder)
-                    if ((& $usable $folder ([string]$rule['Group']) ([string]$rule['Id'])) -and $claimed.Add($folder)) { & $add "$($rule['Id']):$name" $rule $folder "$($rule['Name']) ($name)" }
+                    if ((& $usable $folder ([string]$rule['Group']) ([string]$rule['Id'])) -and $claimed.Add($folder)) {
+                        & $add "$($rule['Id']):$name" $rule $folder "$($rule['Name']) ($name)" 
+                    }
                 }
             }
         }

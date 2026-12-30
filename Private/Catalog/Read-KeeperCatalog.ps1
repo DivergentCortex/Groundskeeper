@@ -5,14 +5,23 @@ function Read-KeeperCatalog {
     .SYNOPSIS
         Reads the storage catalog and keeps only the entries that are well formed.
     .NOTES
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
-        -  Author:        Curtis Leggett                                  -
-        =  Copyright:     2026 Divergent Cortex                           =
-        -  Organization:  Divergent Cortex                                -
-        =  Version:       See docs/CHANGELOG.md                           =
-        =-=-                       =-=-=-=-=-=-=-=                     -=-=
-        -  it is not water they seek, but the truth beneath the trees     -
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+        #  /====================================================================\
+        #  |                                                                    |
+        #  |   .---.     G R O U N D S K E E P E R                              |
+        #  |   |___|                                                            |
+        #  |     |       D I V E R G E N T   C O R T E X                        |
+        #  |     |                                                              |
+        #  |   .-^-.     Author     : Curtis Leggett                            |
+        #  |   |   |     Copyright  : 2026 Divergent Cortex                     |
+        #  |    \ /      License    : MIT                                       |
+        #  |     V       Version    : See docs/CHANGELOG.md                     |
+        #  |                                                                    |
+        #  |====================================================================|
+        #  |                                                                    |
+        #  |         One man's preservation...                                  |
+        #  |                       is another man's infestation.                |
+        #  |                                                                    |
+        #  \====================================================================/
     .DESCRIPTION
         The catalog is knowledge only: Items name places, ToolRules ask a package tool where its
         cache is, NameRules recognise folders by name, MarkerRules recognise them by a file inside,
@@ -65,8 +74,18 @@ function Read-KeeperCatalog {
         [pscustomobject]@{
             Success       = $success
             Reason        = $reason
-            Message       = if ($exception) { $exception.Exception.Message } else { $reason }
-            ExceptionType = if ($exception) { $exception.Exception.GetType().Name } else { $null }
+            Message       = if ($exception) {
+                $exception.Exception.Message 
+            }
+            else {
+                $reason 
+            }
+            ExceptionType = if ($exception) {
+                $exception.Exception.GetType().Name 
+            }
+            else {
+                $null 
+            }
             ExitCode      = $code
             Item          = @($data.Item)
             ToolRule      = @($data.ToolRule)
@@ -106,29 +125,61 @@ function Read-KeeperCatalog {
         param($entry, $section)
         $id = [string]$entry['Id']
         $problem = $null
-        if ($id -notmatch '^[A-Za-z0-9]+$') { $problem = 'Id must be letters and digits' }
-        elseif (-not $seen.Add($id)) { $problem = 'Id is used twice' }
-        elseif (-not (& $hasText $entry 'Name')) { $problem = 'Name is missing' }
-        elseif ($entry['Group'] -notin @('Safe', 'Investigate')) { $problem = 'Group must be Safe or Investigate' }
-        elseif ($entry['Mode'] -notin @('Contents', 'None')) { $problem = 'Mode must be Contents or None' }
-        elseif ($entry['Group'] -eq 'Investigate' -and $entry['Mode'] -ne 'None') { $problem = 'an Investigate entry must have Mode None' }
+        if ($id -notmatch '^[A-Za-z0-9]+$') {
+            $problem = 'Id must be letters and digits' 
+        }
+        elseif (-not $seen.Add($id)) {
+            $problem = 'Id is used twice' 
+        }
+        elseif (-not (& $hasText $entry 'Name')) {
+            $problem = 'Name is missing' 
+        }
+        elseif ($entry['Group'] -notin @('Safe', 'Investigate')) {
+            $problem = 'Group must be Safe or Investigate' 
+        }
+        elseif ($entry['Mode'] -notin @('Contents', 'None')) {
+            $problem = 'Mode must be Contents or None' 
+        }
+        elseif ($entry['Group'] -eq 'Investigate' -and $entry['Mode'] -ne 'None') {
+            $problem = 'an Investigate entry must have Mode None' 
+        }
         else {
             foreach ($name in $textProperty) {
-                if ($entry.ContainsKey($name) -and $entry[$name] -isnot [string]) { $problem = "$name must be a string"; break }
+                if ($entry.ContainsKey($name) -and $entry[$name] -isnot [string]) {
+                    $problem = "$name must be a string"; break 
+                }
             }
         }
         if (-not $problem) {
             switch ($section) {
                 'Items' {
-                    if ($entry['Platform'] -notin @('Linux', 'Windows', 'Any')) { $problem = 'Platform must be Linux, Windows or Any' }
-                    elseif (-not (& $listHasText $entry 'Path')) { $problem = 'Path is missing' }
+                    if ($entry['Platform'] -notin @('Linux', 'Windows', 'Any')) {
+                        $problem = 'Platform must be Linux, Windows or Any' 
+                    }
+                    elseif (-not (& $listHasText $entry 'Path')) {
+                        $problem = 'Path is missing' 
+                    }
                 }
                 'ToolRules' {
-                    if (-not ((& $hasText $entry 'Command') -or (& $listHasText $entry 'Environment') -or (& $hasText $entry 'Default'))) { $problem = 'a tool rule needs a Command, an Environment variable or a Default' }
+                    if (-not ((& $hasText $entry 'Command') -or (& $listHasText $entry 'Environment') -or (& $hasText $entry 'Default'))) {
+                        $problem = 'a tool rule needs a Command, an Environment variable or a Default' 
+                    }
                 }
-                'NameRules' { if (-not (& $listHasText $entry 'Names')) { $problem = 'Names is missing' } }
-                'MarkerRules' { if (-not (& $hasText $entry 'Marker')) { $problem = 'Marker is missing' } }
-                'ChildRules' { if (-not (& $listHasText $entry 'Roots')) { $problem = 'Roots is missing' } }
+                'NameRules' {
+                    if (-not (& $listHasText $entry 'Names')) {
+                        $problem = 'Names is missing' 
+                    } 
+                }
+                'MarkerRules' {
+                    if (-not (& $hasText $entry 'Marker')) {
+                        $problem = 'Marker is missing' 
+                    } 
+                }
+                'ChildRules' {
+                    if (-not (& $listHasText $entry 'Roots')) {
+                        $problem = 'Roots is missing' 
+                    } 
+                }
             }
         }
         if ($problem) {
@@ -140,7 +191,9 @@ function Read-KeeperCatalog {
 
     $kept = @{ Items = @(); ToolRules = @(); NameRules = @(); MarkerRules = @(); ChildRules = @() }
     foreach ($section in @($kept.Keys)) {
-        if (-not $data.ContainsKey($section)) { continue }
+        if (-not $data.ContainsKey($section)) {
+            continue 
+        }
         $accepted = [System.Collections.Generic.List[object]]::new()
         foreach ($entry in @($data[$section])) {
             if ($entry -isnot [hashtable]) {
@@ -148,7 +201,9 @@ function Read-KeeperCatalog {
                 Write-Log "CatalogRead rejected an entry of $section in '$CatalogPath': it is not a hashtable" -Severity Warning
                 continue
             }
-            if (& $judge $entry $section) { $accepted.Add($entry) }
+            if (& $judge $entry $section) {
+                $accepted.Add($entry) 
+            }
         }
         $kept[$section] = $accepted.ToArray()
     }
@@ -156,15 +211,23 @@ function Read-KeeperCatalog {
     $review = $defaultReview.Clone()
     if ($data.ContainsKey('Review') -and $data['Review'] -is [hashtable]) {
         foreach ($name in @($defaultReview.Keys)) {
-            if (-not $data['Review'].ContainsKey($name)) { continue }
+            if (-not $data['Review'].ContainsKey($name)) {
+                continue 
+            }
             $value = $data['Review'][$name]
-            if ($value -is [int] -or $value -is [long] -or $value -is [double] -or $value -is [decimal]) { $review[$name] = $value }
-            else { Write-Log "CatalogRead ignored Review setting '$name' in '$CatalogPath': it is not a number" -Severity Warning }
+            if ($value -is [int] -or $value -is [long] -or $value -is [double] -or $value -is [decimal]) {
+                $review[$name] = $value 
+            }
+            else {
+                Write-Log "CatalogRead ignored Review setting '$name' in '$CatalogPath': it is not a number" -Severity Warning 
+            }
         }
     }
 
     Write-Log "CatalogRead completed on '$CatalogPath': $($kept.Items.Count) item(s), $($kept.ToolRules.Count) tool rule(s), $($kept.NameRules.Count) name rule(s), $($kept.MarkerRules.Count) marker rule(s), $($kept.ChildRules.Count) child rule(s), $($rejected.Count) rejected" -Severity Verbose
     $parts = @{ Item = $kept.Items; ToolRule = $kept.ToolRules; NameRule = $kept.NameRules; MarkerRule = $kept.MarkerRules; ChildRule = $kept.ChildRules; Review = $review; Rejected = $rejected.ToArray() }
-    if ($rejected.Count -gt 0) { return (& $outcome $false 'EntryRejected' $null (Get-WindowsErrorCode -HResult 0x8007000D) $parts) }
+    if ($rejected.Count -gt 0) {
+        return (& $outcome $false 'EntryRejected' $null (Get-WindowsErrorCode -HResult 0x8007000D) $parts) 
+    }
     return (& $outcome $true $null $null 0 $parts)
 }

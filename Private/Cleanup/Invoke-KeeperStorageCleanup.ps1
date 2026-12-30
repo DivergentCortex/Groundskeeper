@@ -3,14 +3,23 @@ function Invoke-KeeperStorageCleanup {
     .SYNOPSIS
         Lists what the storage catalog can clean and, with Apply, empties the places that are safe.
     .NOTES
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
-        -  Author:        Curtis Leggett                                  -
-        =  Copyright:     2026 Divergent Cortex                           =
-        -  Organization:  Divergent Cortex                                -
-        =  Version:       See docs/CHANGELOG.md                           =
-        =-=-                       =-=-=-=-=-=-=-=                     -=-=
-        -  it is not water they seek, but the truth beneath the trees     -
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+        #  /====================================================================\
+        #  |                                                                    |
+        #  |   .---.     G R O U N D S K E E P E R                              |
+        #  |   |___|                                                            |
+        #  |     |       D I V E R G E N T   C O R T E X                        |
+        #  |     |                                                              |
+        #  |   .-^-.     Author     : Curtis Leggett                            |
+        #  |   |   |     Copyright  : 2026 Divergent Cortex                     |
+        #  |    \ /      License    : MIT                                       |
+        #  |     V       Version    : See docs/CHANGELOG.md                     |
+        #  |                                                                    |
+        #  |====================================================================|
+        #  |                                                                    |
+        #  |         One man's preservation...                                  |
+        #  |                       is another man's infestation.                |
+        #  |                                                                    |
+        #  \====================================================================/
     .DESCRIPTION
         Without Apply it returns the same rows as Get-Groundskeeper and removes nothing. With
         Apply every Safe to clean place that is Ready is offered one at a time through
@@ -76,20 +85,37 @@ function Invoke-KeeperStorageCleanup {
     if ($Apply) {
         foreach ($row in $finding) {
             if (-not $row.CanClean) {
-                if ($row.Group -eq 'Safe to clean') { $skippedPlaces++ }
+                if ($row.Group -eq 'Safe to clean') {
+                    $skippedPlaces++ 
+                }
                 continue
             }
             $size = Format-KeeperSize -DataValue $row.SizeBytes
             if (-not $PSCmdlet.ShouldProcess("$($row.Name) ($size in $($row.FileCount) files at $($row.Path))", 'Delete the contents')) {
-                $row.Status = if ($WhatIfPreference) { 'Preview' } else { 'Declined' }
-                if (-not $WhatIfPreference) { $declinedPlaces++ }
+                $row.Status = if ($WhatIfPreference) {
+                    'Preview' 
+                }
+                else {
+                    'Declined' 
+                }
+                if (-not $WhatIfPreference) {
+                    $declinedPlaces++ 
+                }
                 Write-Log "Storage cleanup left '$($row.Name)' ($($row.Id)) alone: $($row.Status)" -Severity Info
                 continue
             }
             $result = Remove-KeeperStorageItem -Finding $row -CatalogPath $CatalogPath
             Add-Member -InputObject $row -NotePropertyName FreedBytes -NotePropertyValue ([long]$result.FreedBytes) -Force
             if ($result.Skipped) {
-                $row.Status = if ($result.Reason -eq 'InUse') { 'In use' } elseif ($result.Reason -eq 'AlreadyEmpty') { 'Already empty' } else { 'Not removed' }
+                $row.Status = if ($result.Reason -eq 'InUse') {
+                    'In use' 
+                }
+                elseif ($result.Reason -eq 'AlreadyEmpty') {
+                    'Already empty' 
+                }
+                else {
+                    'Not removed' 
+                }
                 $skippedPlaces++
             }
             elseif ($result.Success) {
@@ -101,7 +127,9 @@ function Invoke-KeeperStorageCleanup {
                 $row.Status = 'Failed'
                 $failedPlaces++
                 $freedBytes += [long]$result.FreedBytes
-                if ([int]$result.ExitCode -gt $exitCode) { $exitCode = [int]$result.ExitCode }
+                if ([int]$result.ExitCode -gt $exitCode) {
+                    $exitCode = [int]$result.ExitCode 
+                }
             }
             $row.CanClean = $false
         }

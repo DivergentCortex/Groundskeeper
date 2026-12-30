@@ -3,14 +3,23 @@ function Remove-KeeperStorageItem {
     .SYNOPSIS
         Empties one safe-to-clean catalog place after checking it again right before the delete.
     .NOTES
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
-        -  Author:        Curtis Leggett                                  -
-        =  Copyright:     2026 Divergent Cortex                           =
-        -  Organization:  Divergent Cortex                                -
-        =  Version:       See docs/CHANGELOG.md                           =
-        =-=-                       =-=-=-=-=-=-=-=                     -=-=
-        -  it is not water they seek, but the truth beneath the trees     -
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+        #  /====================================================================\
+        #  |                                                                    |
+        #  |   .---.     G R O U N D S K E E P E R                              |
+        #  |   |___|                                                            |
+        #  |     |       D I V E R G E N T   C O R T E X                        |
+        #  |     |                                                              |
+        #  |   .-^-.     Author     : Curtis Leggett                            |
+        #  |   |   |     Copyright  : 2026 Divergent Cortex                     |
+        #  |    \ /      License    : MIT                                       |
+        #  |     V       Version    : See docs/CHANGELOG.md                     |
+        #  |                                                                    |
+        #  |====================================================================|
+        #  |                                                                    |
+        #  |         One man's preservation...                                  |
+        #  |                       is another man's infestation.                |
+        #  |                                                                    |
+        #  \====================================================================/
     .DESCRIPTION
         Looks the place up in the catalog again with Get-KeeperStorageFinding, which re-checks
         that every folder exists, is not a link, is not a drive root or the home folder, and is
@@ -56,8 +65,18 @@ function Remove-KeeperStorageItem {
             FailedCount    = $failed
             FreedBytes     = [long]$freed
             RemainingBytes = [long]$remaining
-            ExceptionType  = if ($exception) { $exception.Exception.GetType().Name } else { $null }
-            Message        = if ($exception) { $exception.Exception.Message } else { $reason }
+            ExceptionType  = if ($exception) {
+                $exception.Exception.GetType().Name 
+            }
+            else {
+                $null 
+            }
+            Message        = if ($exception) {
+                $exception.Exception.Message 
+            }
+            else {
+                $reason 
+            }
             ExitCode       = $code
         }
     }
@@ -79,7 +98,12 @@ function Remove-KeeperStorageItem {
     }
     $row = $before.Row
     if ($row.Group -ne 'Safe to clean' -or -not $row.CanClean) {
-        $why = if ($row.InUse) { 'InUse' } else { 'NotSafeToClean' }
+        $why = if ($row.InUse) {
+            'InUse' 
+        }
+        else {
+            'NotSafeToClean' 
+        }
         Write-Log "StorageRemove skipped '$name' ($id): status '$($row.Status)'" -Severity Info
         return (& $outcome $true $true $why 0 0 0 $row.SizeBytes $null 0)
     }
@@ -112,9 +136,15 @@ function Remove-KeeperStorageItem {
                 $attribute = [System.IO.File]::GetAttributes($entry)
                 $isDirectory = ($attribute -band [System.IO.FileAttributes]::Directory) -ne 0
                 $isLink = ($attribute -band [System.IO.FileAttributes]::ReparsePoint) -ne 0
-                if ($isDirectory -and -not $isLink) { [System.IO.Directory]::Delete($entry, $true) }
-                elseif ($isDirectory) { [System.IO.Directory]::Delete($entry, $false) }
-                else { [System.IO.File]::Delete($entry) }
+                if ($isDirectory -and -not $isLink) {
+                    [System.IO.Directory]::Delete($entry, $true) 
+                }
+                elseif ($isDirectory) {
+                    [System.IO.Directory]::Delete($entry, $false) 
+                }
+                else {
+                    [System.IO.File]::Delete($entry) 
+                }
                 $removed++
                 Write-Log "StorageRemove deleted '$entry'" -Severity Verbose
             }
@@ -127,7 +157,12 @@ function Remove-KeeperStorageItem {
     }
 
     $after = & $recheck
-    $remaining = if ($null -ne $after.Row) { [long]$after.Row.SizeBytes } else { [long]0 }
+    $remaining = if ($null -ne $after.Row) {
+        [long]$after.Row.SizeBytes 
+    }
+    else {
+        [long]0 
+    }
     $freed = [math]::Max([long]0, [long]$row.SizeBytes - $remaining)
     if ($failed -gt 0) {
         Write-Log "StorageRemove of '$name' ($id) left $failed entry(ies) behind: $removed removed, $freed byte(s) freed, $remaining byte(s) remain" -Severity Warning

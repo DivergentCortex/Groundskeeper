@@ -4,6 +4,24 @@ function Invoke-KeeperNativeCommand {
     <#
     .SYNOPSIS
         Runs a command-line program and gives up when it does not finish in time.
+    .NOTES
+        #  /====================================================================\
+        #  |                                                                    |
+        #  |   .---.     G R O U N D S K E E P E R                              |
+        #  |   |___|                                                            |
+        #  |     |       D I V E R G E N T   C O R T E X                        |
+        #  |     |                                                              |
+        #  |   .-^-.     Author     : Curtis Leggett                            |
+        #  |   |   |     Copyright  : 2026 Divergent Cortex                     |
+        #  |    \ /      License    : MIT                                       |
+        #  |     V       Version    : See docs/CHANGELOG.md                     |
+        #  |                                                                    |
+        #  |====================================================================|
+        #  |                                                                    |
+        #  |         One man's preservation...                                  |
+        #  |                       is another man's infestation.                |
+        #  |                                                                    |
+        #  \====================================================================/
     .DESCRIPTION
         Starts the program with its output captured and its standard input closed, so a program
         that reads input sees the end of input at once instead of waiting on the terminal. Waits
@@ -55,7 +73,12 @@ function Invoke-KeeperNativeCommand {
         TimedOut = $false; ElapsedMilliseconds = 0; Reason = 'NativeCommandNotStarted'
     }
     $quoted = foreach ($argument in $ArgumentList) {
-        if ($argument -match '[\s"]') { '"' + ($argument -replace '"', '\"') + '"' } else { $argument }
+        if ($argument -match '[\s"]') {
+            '"' + ($argument -replace '"', '\"') + '"' 
+        }
+        else {
+            $argument 
+        }
     }
     $startInfo = [System.Diagnostics.ProcessStartInfo]::new($FilePath)
     $startInfo.Arguments = $quoted -join ' '
@@ -64,7 +87,9 @@ function Invoke-KeeperNativeCommand {
     $startInfo.RedirectStandardOutput = $true
     $startInfo.RedirectStandardError = $true
     $startInfo.CreateNoWindow = $true
-    foreach ($name in $Environment.Keys) { $startInfo.EnvironmentVariables[[string]$name] = [string]$Environment[$name] }
+    foreach ($name in $Environment.Keys) {
+        $startInfo.EnvironmentVariables[[string]$name] = [string]$Environment[$name] 
+    }
 
     $process = $null
     $drained = $false
@@ -105,8 +130,12 @@ function Invoke-KeeperNativeCommand {
             # read in pieces so a hung program still leaves what it wrote, within the one deadline
             while (($outOpen -or $errOpen) -and $clock.ElapsedMilliseconds -lt $limitMilliseconds) {
                 $pending = [System.Collections.Generic.List[System.Threading.Tasks.Task]]::new()
-                if ($outOpen) { $pending.Add($outTask) }
-                if ($errOpen) { $pending.Add($errTask) }
+                if ($outOpen) {
+                    $pending.Add($outTask) 
+                }
+                if ($errOpen) {
+                    $pending.Add($errTask) 
+                }
                 $slice = [int][Math]::Max(1, [Math]::Min(250, $limitMilliseconds - $clock.ElapsedMilliseconds))
                 $null = [System.Threading.Tasks.Task]::WaitAny($pending.ToArray(), $slice)
                 if ($outOpen -and $outTask.IsCompleted) {
@@ -115,7 +144,9 @@ function Invoke-KeeperNativeCommand {
                         $null = $stdoutText.Append($outBuffer, 0, $count)
                         $outTask = $process.StandardOutput.ReadAsync($outBuffer, 0, $outBuffer.Length)
                     }
-                    else { $outOpen = $false }
+                    else {
+                        $outOpen = $false 
+                    }
                 }
                 if ($errOpen -and $errTask.IsCompleted) {
                     $count = $errTask.GetAwaiter().GetResult()
@@ -123,7 +154,9 @@ function Invoke-KeeperNativeCommand {
                         $null = $stderrText.Append($errBuffer, 0, $count)
                         $errTask = $process.StandardError.ReadAsync($errBuffer, 0, $errBuffer.Length)
                     }
-                    else { $errOpen = $false }
+                    else {
+                        $errOpen = $false 
+                    }
                 }
             }
             $exited = $process.WaitForExit([int][Math]::Max(1, $limitMilliseconds - $clock.ElapsedMilliseconds))
@@ -133,7 +166,12 @@ function Invoke-KeeperNativeCommand {
             if ($drained) {
                 $result.ExitCode = $process.ExitCode
                 $result.Success = $process.ExitCode -eq 0
-                $result.Reason = if ($result.Success) { $null } else { 'NativeCommandFailed' }
+                $result.Reason = if ($result.Success) {
+                    $null 
+                }
+                else {
+                    'NativeCommandFailed' 
+                }
             }
             else {
                 $result.TimedOut = $true
@@ -152,7 +190,12 @@ function Invoke-KeeperNativeCommand {
             if (-not $process.HasExited) {
                 Write-Log "Attempting to end '$Label' (process $($process.Id))" -Severity Verbose
                 # the tree overload ends children too where the runtime has it
-                if ($PSVersionTable.PSVersion.Major -ge 6) { $process.Kill($true) } else { $process.Kill() }
+                if ($PSVersionTable.PSVersion.Major -ge 6) {
+                    $process.Kill($true) 
+                }
+                else {
+                    $process.Kill() 
+                }
                 $ended = $true
                 Write-Log "'$Label' was ended after $([int]$clock.ElapsedMilliseconds) ms" -Severity Info
             }
@@ -175,10 +218,23 @@ function Invoke-KeeperNativeCommand {
     }
 
     if ($result.TimedOut) {
-        $outcome = if ($ended) { 'ended' } else { 'left alone, it had already exited and a child it started may still hold its output' }
+        $outcome = if ($ended) {
+            'ended' 
+        }
+        else {
+            'left alone, it had already exited and a child it started may still hold its output' 
+        }
         $errorTail = Get-KeeperRedactedTail -Text $result.StandardError
         $outputTail = Get-KeeperRedactedTail -Text $result.StandardOutput
-        $written = if ($errorTail) { "; stderr tail: '$errorTail'" } elseif ($outputTail) { "; stderr was empty, stdout tail: '$outputTail'" } else { '; it had written no output' }
+        $written = if ($errorTail) {
+            "; stderr tail: '$errorTail'" 
+        }
+        elseif ($outputTail) {
+            "; stderr was empty, stdout tail: '$outputTail'" 
+        }
+        else {
+            '; it had written no output' 
+        }
         Write-Log "'$Label' did not finish within $TimeoutSeconds second(s); gave up after $($result.ElapsedMilliseconds) ms and the program was $outcome$written" -Severity Warning
     }
     elseif ($result.Success) {
@@ -186,7 +242,12 @@ function Invoke-KeeperNativeCommand {
     }
     elseif ($result.Reason -eq 'NativeCommandFailed') {
         $errorTail = Get-KeeperRedactedTail -Text $result.StandardError
-        $written = if ($errorTail) { "; stderr tail: '$errorTail'" } else { '' }
+        $written = if ($errorTail) {
+            "; stderr tail: '$errorTail'" 
+        }
+        else {
+            '' 
+        }
         Write-Log "'$Label' exited with $($result.ExitCode) after $($result.ElapsedMilliseconds) ms$written" -Severity Warning
     }
     return $result

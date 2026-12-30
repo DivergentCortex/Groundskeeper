@@ -4,14 +4,23 @@ function Invoke-KeeperLiveRequest {
     .SYNOPSIS
         Waits for one request on the live listener, answers it and says whether the session goes on.
     .NOTES
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
-        -  Author:        Curtis Leggett                                  -
-        =  Copyright:     2026 Divergent Cortex                           =
-        -  Organization:  Divergent Cortex                                -
-        =  Version:       See docs/CHANGELOG.md                           =
-        =-=-                       =-=-=-=-=-=-=-=                     -=-=
-        -  it is not water they seek, but the truth beneath the trees     -
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+        #  /====================================================================\
+        #  |                                                                    |
+        #  |   .---.     G R O U N D S K E E P E R                              |
+        #  |   |___|                                                            |
+        #  |     |       D I V E R G E N T   C O R T E X                        |
+        #  |     |                                                              |
+        #  |   .-^-.     Author     : Curtis Leggett                            |
+        #  |   |   |     Copyright  : 2026 Divergent Cortex                     |
+        #  |    \ /      License    : MIT                                       |
+        #  |     V       Version    : See docs/CHANGELOG.md                     |
+        #  |                                                                    |
+        #  |====================================================================|
+        #  |                                                                    |
+        #  |         One man's preservation...                                  |
+        #  |                       is another man's infestation.                |
+        #  |                                                                    |
+        #  \====================================================================/
     .DESCRIPTION
         One accept task is kept on the session between calls, so a call that times out loses nothing.
         A request is read with a 64 KB body limit, handed to Resolve-KeeperLiveRequest and answered
@@ -51,7 +60,9 @@ function Invoke-KeeperLiveRequest {
 
     $context = $null
     try {
-        if ($null -eq $Session.Pending) { $Session.Pending = $Session.Listener.GetContextAsync() }
+        if ($null -eq $Session.Pending) {
+            $Session.Pending = $Session.Listener.GetContextAsync() 
+        }
         if ($Session.Pending.Wait($TimeoutMs)) {
             $context = $Session.Pending.Result
             $Session.Pending = $null
@@ -65,9 +76,15 @@ function Invoke-KeeperLiveRequest {
 
     if ($null -eq $context) {
         $now = Get-Date
-        if (-not $Session.PageLoaded -and ($now - $Session.Started).TotalSeconds -gt $firstLoadSeconds) { return (& $result $false $true 'NoPageLoaded') }
-        if ($Session.PageLoaded -and ($now - $Session.LastPing).TotalSeconds -gt $pingSeconds) { return (& $result $false $true 'PageClosed') }
-        if (($now - $Session.LastAction).TotalMinutes -gt $Session.IdleMinutes) { return (& $result $false $true 'IdleTimeout') }
+        if (-not $Session.PageLoaded -and ($now - $Session.Started).TotalSeconds -gt $firstLoadSeconds) {
+            return (& $result $false $true 'NoPageLoaded') 
+        }
+        if ($Session.PageLoaded -and ($now - $Session.LastPing).TotalSeconds -gt $pingSeconds) {
+            return (& $result $false $true 'PageClosed') 
+        }
+        if (($now - $Session.LastAction).TotalMinutes -gt $Session.IdleMinutes) {
+            return (& $result $false $true 'IdleTimeout') 
+        }
         return (& $result $false $false '')
     }
 
@@ -84,10 +101,17 @@ function Invoke-KeeperLiveRequest {
             $filled = 0
             while ($filled -le $bodyLimit) {
                 $count = $request.InputStream.Read($buffer, $filled, $buffer.Length - $filled)
-                if ($count -le 0) { break }
+                if ($count -le 0) {
+                    break 
+                }
                 $filled += $count
             }
-            if ($filled -gt $bodyLimit) { $tooLarge = $true } else { $body = [System.Text.Encoding]::UTF8.GetString($buffer, 0, $filled) }
+            if ($filled -gt $bodyLimit) {
+                $tooLarge = $true 
+            }
+            else {
+                $body = [System.Text.Encoding]::UTF8.GetString($buffer, 0, $filled) 
+            }
         }
         $header = @{
             'Host'           = [string]$request.Headers['Host']
@@ -130,5 +154,10 @@ function Invoke-KeeperLiveRequest {
         }
     }
     $end = [bool]$reply.End
-    return (& $result $true $end $(if ($end) { 'PageFinished' } else { '' }))
+    return (& $result $true $end $(if ($end) {
+                'PageFinished' 
+            }
+            else {
+                '' 
+            }))
 }

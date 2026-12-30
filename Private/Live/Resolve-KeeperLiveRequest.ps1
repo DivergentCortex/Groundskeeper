@@ -4,14 +4,23 @@ function Resolve-KeeperLiveRequest {
     .SYNOPSIS
         Decides the answer to one request to the live page: checks it, runs the action and returns the response.
     .NOTES
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
-        -  Author:        Curtis Leggett                                  -
-        =  Copyright:     2026 Divergent Cortex                           =
-        -  Organization:  Divergent Cortex                                -
-        =  Version:       See docs/CHANGELOG.md                           =
-        =-=-                       =-=-=-=-=-=-=-=                     -=-=
-        -  it is not water they seek, but the truth beneath the trees     -
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+        #  /====================================================================\
+        #  |                                                                    |
+        #  |   .---.     G R O U N D S K E E P E R                              |
+        #  |   |___|                                                            |
+        #  |     |       D I V E R G E N T   C O R T E X                        |
+        #  |     |                                                              |
+        #  |   .-^-.     Author     : Curtis Leggett                            |
+        #  |   |   |     Copyright  : 2026 Divergent Cortex                     |
+        #  |    \ /      License    : MIT                                       |
+        #  |     V       Version    : See docs/CHANGELOG.md                     |
+        #  |                                                                    |
+        #  |====================================================================|
+        #  |                                                                    |
+        #  |         One man's preservation...                                  |
+        #  |                       is another man's infestation.                |
+        #  |                                                                    |
+        #  \====================================================================/
     .DESCRIPTION
         The request is refused unless the Host header is the loopback address and port of the session,
         an Origin header, when present, is the session origin (and is required on POST), a Sec-Fetch-Site
@@ -76,8 +85,12 @@ function Resolve-KeeperLiveRequest {
         $Session.RefusedCount++
         $hostText = ([string]$Header['Host'] -replace '[^\x20-\x7E]', '?')
         $originText = ([string]$Header['Origin'] -replace '[^\x20-\x7E]', '?')
-        if ($hostText.Length -gt 80) { $hostText = $hostText.Substring(0, 80) }
-        if ($originText.Length -gt 80) { $originText = $originText.Substring(0, 80) }
+        if ($hostText.Length -gt 80) {
+            $hostText = $hostText.Substring(0, 80) 
+        }
+        if ($originText.Length -gt 80) {
+            $originText = $originText.Substring(0, 80) 
+        }
         Write-Log "LiveRequest refused $Method with $status ($reason): host '$hostText', origin '$originText'" -Severity Warning
         & $answer $status ([ordered]@{ ok = $false; reason = $reason }) 'Refused' $false
     }
@@ -87,28 +100,52 @@ function Resolve-KeeperLiveRequest {
         $givenBytes = [System.Text.Encoding]::UTF8.GetBytes([string]$given)
         $difference = $expectedBytes.Length -bxor $givenBytes.Length
         for ($i = 0; $i -lt $expectedBytes.Length; $i++) {
-            $other = if ($i -lt $givenBytes.Length) { $givenBytes[$i] } else { 0 }
+            $other = if ($i -lt $givenBytes.Length) {
+                $givenBytes[$i] 
+            }
+            else {
+                0 
+            }
             $difference = $difference -bor ($expectedBytes[$i] -bxor $other)
         }
         $difference -eq 0
     }
 
     $Session.RequestCount++
-    if ([string]$Header['Host'] -cne $Session.HostName) { return (& $refuse 403 'ForeignHost') }
+    if ([string]$Header['Host'] -cne $Session.HostName) {
+        return (& $refuse 403 'ForeignHost') 
+    }
     $isPost = $Method -ceq 'POST'
     $origin = [string]$Header['Origin']
-    if ($origin -and $origin -cne $Session.Origin) { return (& $refuse 403 'ForeignOrigin') }
-    if ($isPost -and -not $origin) { return (& $refuse 403 'OriginMissing') }
+    if ($origin -and $origin -cne $Session.Origin) {
+        return (& $refuse 403 'ForeignOrigin') 
+    }
+    if ($isPost -and -not $origin) {
+        return (& $refuse 403 'OriginMissing') 
+    }
     $site = [string]$Header['Sec-Fetch-Site']
-    if ($site -and $site -notin 'same-origin', 'none') { return (& $refuse 403 'ForeignSite') }
+    if ($site -and $site -notin 'same-origin', 'none') {
+        return (& $refuse 403 'ForeignSite') 
+    }
 
     $segment = @($RequestPath -split '/' | Where-Object { $_ })
-    if ($segment.Count -eq 0 -or $segment.Count -gt 2 -or -not (& $sameText $segment[0] $Session.Key)) { return (& $refuse 404 'NotFound') }
-    $action = if ($segment.Count -eq 2) { $segment[1] } else { '' }
-    if ($action -and $action -cnotin 'ping', 'plan', 'clean', 'close') { return (& $refuse 404 'NotFound') }
+    if ($segment.Count -eq 0 -or $segment.Count -gt 2 -or -not (& $sameText $segment[0] $Session.Key)) {
+        return (& $refuse 404 'NotFound') 
+    }
+    $action = if ($segment.Count -eq 2) {
+        $segment[1] 
+    }
+    else {
+        '' 
+    }
+    if ($action -and $action -cnotin 'ping', 'plan', 'clean', 'close') {
+        return (& $refuse 404 'NotFound') 
+    }
 
     if (-not $action) {
-        if ($Method -cne 'GET') { return (& $refuse 405 'MethodNotAllowed') }
+        if ($Method -cne 'GET') {
+            return (& $refuse 405 'MethodNotAllowed') 
+        }
         if ($Session.Stale) {
             $build = $Session.BuildArgument
             $page = Get-KeeperHtmlPage @build -Live
@@ -128,9 +165,15 @@ function Resolve-KeeperLiveRequest {
         return [pscustomobject]@{ Status = 200; ContentType = 'text/html; charset=utf-8'; Body = $Session.Html; Kind = 'Page'; End = $false }
     }
 
-    if (-not $isPost) { return (& $refuse 405 'MethodNotAllowed') }
-    if (([string]$Header['Content-Type']) -notmatch '^application/json\s*(;|$)') { return (& $refuse 415 'NotJson') }
-    if ($BodyTooLarge) { return (& $refuse 413 'BodyTooLarge') }
+    if (-not $isPost) {
+        return (& $refuse 405 'MethodNotAllowed') 
+    }
+    if (([string]$Header['Content-Type']) -notmatch '^application/json\s*(;|$)') {
+        return (& $refuse 415 'NotJson') 
+    }
+    if ($BodyTooLarge) {
+        return (& $refuse 413 'BodyTooLarge') 
+    }
 
     if ($action -ceq 'ping') {
         $Session.LastPing = Get-Date
@@ -153,29 +196,43 @@ function Resolve-KeeperLiveRequest {
     }
     $idList = @($parsed.ids)
     $badId = @($idList | Where-Object { $_ -isnot [string] -or $_ -cnotmatch '^[A-Za-z0-9._-]{1,80}$' })
-    if ($idList.Count -eq 0 -or $idList.Count -gt $maxIds -or $badId.Count -gt 0) { return (& $refuse 400 'BadIds') }
+    if ($idList.Count -eq 0 -or $idList.Count -gt $maxIds -or $badId.Count -gt 0) {
+        return (& $refuse 400 'BadIds') 
+    }
     $idList = @($idList | Select-Object -Unique)
 
     $items = [System.Collections.Generic.List[object]]::new()
     $refused = [System.Collections.Generic.List[object]]::new()
     foreach ($id in $idList) {
         $row = @($Session.Finding | Where-Object { $_.Id -ceq $id }) | Select-Object -First 1
-        if ($null -eq $row) { $refused.Add([ordered]@{ id = $id; reason = 'UnknownId' }); continue }
-        if ($row.Group -ne 'Safe to clean') { $refused.Add([ordered]@{ id = $id; reason = 'NotSafeToClean' }); continue }
+        if ($null -eq $row) {
+            $refused.Add([ordered]@{ id = $id; reason = 'UnknownId' }); continue 
+        }
+        if ($row.Group -ne 'Safe to clean') {
+            $refused.Add([ordered]@{ id = $id; reason = 'NotSafeToClean' }); continue 
+        }
         $size = [long]$row.SizeBytes
         if ($action -ceq 'plan') {
             $found = Get-KeeperStorageFinding -CatalogPath $Session.CatalogPath -ItemId $id
             $current = @($found.Finding | Where-Object { $_.Id -ceq $id }) | Select-Object -First 1
-            if ($null -eq $current) { $refused.Add([ordered]@{ id = $id; reason = 'AlreadyEmpty' }); continue }
-            if ($current.InUse) { $refused.Add([ordered]@{ id = $id; reason = 'InUse' }); continue }
-            if (-not $current.CanClean) { $refused.Add([ordered]@{ id = $id; reason = 'NotReady' }); continue }
+            if ($null -eq $current) {
+                $refused.Add([ordered]@{ id = $id; reason = 'AlreadyEmpty' }); continue 
+            }
+            if ($current.InUse) {
+                $refused.Add([ordered]@{ id = $id; reason = 'InUse' }); continue 
+            }
+            if (-not $current.CanClean) {
+                $refused.Add([ordered]@{ id = $id; reason = 'NotReady' }); continue 
+            }
             $size = [long]$current.SizeBytes
         }
         $items.Add([ordered]@{ id = $id; name = [string]$row.Name; sizeBytes = $size; sizeText = (Format-KeeperSize -DataValue $size) })
     }
     $Session.LastAction = Get-Date
     $totalBytes = [long]0
-    foreach ($item in $items) { $totalBytes += [long]$item.sizeBytes }
+    foreach ($item in $items) {
+        $totalBytes += [long]$item.sizeBytes 
+    }
 
     if ($action -ceq 'plan') {
         Write-Log "LiveRequest plan: $($items.Count) place(s) cleanable, $($refused.Count) refused, $totalBytes byte(s)" -Severity Info
@@ -187,7 +244,9 @@ function Resolve-KeeperLiveRequest {
     foreach ($item in $items) {
         $removed = Remove-KeeperStorageItem -Finding ([pscustomobject]@{ Id = $item.id; Name = $item.name }) -CatalogPath $Session.CatalogPath
         $freed += [long]$removed.FreedBytes
-        if ($removed.Success -and -not $removed.Skipped) { $Session.CleanedCount++ }
+        if ($removed.Success -and -not $removed.Skipped) {
+            $Session.CleanedCount++ 
+        }
         $results.Add([ordered]@{
                 id           = $item.id
                 name         = $item.name
@@ -204,7 +263,9 @@ function Resolve-KeeperLiveRequest {
         $results.Add([ordered]@{ id = $skipped.id; name = $skipped.id; success = $false; skipped = $true; reason = $skipped.reason; removedCount = 0; failedCount = 0; freedBytes = 0; freedText = (Format-KeeperSize -DataValue 0) })
     }
     $Session.FreedBytes += $freed
-    if ($freed -gt 0) { $Session.Stale = $true }
+    if ($freed -gt 0) {
+        $Session.Stale = $true 
+    }
     Write-Log "LiveRequest clean: $($items.Count) place(s) asked, $($refused.Count) refused, freed $freed byte(s)" -Severity Success
     return (& $answer 200 ([ordered]@{ ok = $true; results = $results.ToArray(); freedBytes = $freed; freedText = (Format-KeeperSize -DataValue $freed) }) 'Clean' $false)
 }

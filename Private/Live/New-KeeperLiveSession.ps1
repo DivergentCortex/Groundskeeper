@@ -4,14 +4,23 @@ function New-KeeperLiveSession {
     .SYNOPSIS
         Opens the local listener and builds the first live page for Show-Groundskeeper.
     .NOTES
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
-        -  Author:        Curtis Leggett                                  -
-        =  Copyright:     2026 Divergent Cortex                           =
-        -  Organization:  Divergent Cortex                                -
-        =  Version:       See docs/CHANGELOG.md                           =
-        =-=-                       =-=-=-=-=-=-=-=                     -=-=
-        -  it is not water they seek, but the truth beneath the trees     -
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+        #  /====================================================================\
+        #  |                                                                    |
+        #  |   .---.     G R O U N D S K E E P E R                              |
+        #  |   |___|                                                            |
+        #  |     |       D I V E R G E N T   C O R T E X                        |
+        #  |     |                                                              |
+        #  |   .-^-.     Author     : Curtis Leggett                            |
+        #  |   |   |     Copyright  : 2026 Divergent Cortex                     |
+        #  |    \ /      License    : MIT                                       |
+        #  |     V       Version    : See docs/CHANGELOG.md                     |
+        #  |                                                                    |
+        #  |====================================================================|
+        #  |                                                                    |
+        #  |         One man's preservation...                                  |
+        #  |                       is another man's infestation.                |
+        #  |                                                                    |
+        #  \====================================================================/
     .DESCRIPTION
         Listens on 127.0.0.1 only, on the port asked for or a random free one. Makes a random key of
         24 bytes that every request must carry in its path, scans the folder once and builds the
@@ -65,21 +74,41 @@ function New-KeeperLiveSession {
             Success       = $success
             Session       = $session
             Reason        = $reason
-            ExceptionType = if ($exception) { $exception.Exception.GetType().Name } else { $null }
-            Message       = if ($exception) { $exception.Exception.Message } else { $reason }
+            ExceptionType = if ($exception) {
+                $exception.Exception.GetType().Name 
+            }
+            else {
+                $null 
+            }
+            Message       = if ($exception) {
+                $exception.Exception.Message 
+            }
+            else {
+                $reason 
+            }
             ExitCode      = $code
         }
     }
     $firstPort = 20000
     $lastPort = 60000
-    $attempts = if ($Port -gt 0) { 1 } else { 25 }
+    $attempts = if ($Port -gt 0) {
+        1 
+    }
+    else {
+        25 
+    }
     $random = [System.Random]::new()
     $listener = $null
     $chosen = 0
     $listenError = $null
     Write-Log "Attempting LiveSession listener on 127.0.0.1 ($attempts attempt(s))" -Severity Verbose
     for ($attempt = 0; $attempt -lt $attempts -and $null -eq $listener; $attempt++) {
-        $candidate = if ($Port -gt 0) { $Port } else { $random.Next($firstPort, $lastPort) }
+        $candidate = if ($Port -gt 0) {
+            $Port 
+        }
+        else {
+            $random.Next($firstPort, $lastPort) 
+        }
         $probe = [System.Net.HttpListener]::new()
         try {
             $probe.Prefixes.Add("http://127.0.0.1:$candidate/")

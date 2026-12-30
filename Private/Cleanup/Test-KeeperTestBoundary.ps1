@@ -4,14 +4,23 @@ function Test-KeeperTestBoundary {
     .SYNOPSIS
         Says whether a Pester run is active and whether a path lies inside that run's test folder.
     .NOTES
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
-        -  Author:        Curtis Leggett                                  -
-        =  Copyright:     2026 Divergent Cortex                           =
-        -  Organization:  Divergent Cortex                                -
-        =  Version:       See docs/CHANGELOG.md                           =
-        =-=-                       =-=-=-=-=-=-=-=                     -=-=
-        -  it is not water they seek, but the truth beneath the trees     -
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+        #  /====================================================================\
+        #  |                                                                    |
+        #  |   .---.     G R O U N D S K E E P E R                              |
+        #  |   |___|                                                            |
+        #  |     |       D I V E R G E N T   C O R T E X                        |
+        #  |     |                                                              |
+        #  |   .-^-.     Author     : Curtis Leggett                            |
+        #  |   |   |     Copyright  : 2026 Divergent Cortex                     |
+        #  |    \ /      License    : MIT                                       |
+        #  |     V       Version    : See docs/CHANGELOG.md                     |
+        #  |                                                                    |
+        #  |====================================================================|
+        #  |                                                                    |
+        #  |         One man's preservation...                                  |
+        #  |                       is another man's infestation.                |
+        #  |                                                                    |
+        #  \====================================================================/
     .DESCRIPTION
         A run is a Pester run when a Pester.psm1 frame is on the call stack. While it is, file
         changes are allowed only inside that run's TestDrive. Paths through symbolic links and
@@ -43,11 +52,21 @@ function Test-KeeperTestBoundary {
         if ($null -ne $drive -and $drive.Root) {
             $root = [System.IO.Path]::GetFullPath([string]$drive.Root).TrimEnd('/', '\') + [System.IO.Path]::DirectorySeparatorChar
             $full = [System.IO.Path]::GetFullPath($Path)
-            $comparison = if ($IsLinux -or $IsMacOS) { [System.StringComparison]::Ordinal } else { [System.StringComparison]::OrdinalIgnoreCase }
+            $comparison = if ($IsLinux -or $IsMacOS) {
+                [System.StringComparison]::Ordinal 
+            }
+            else {
+                [System.StringComparison]::OrdinalIgnoreCase 
+            }
             $allowed = $full.StartsWith($root, $comparison) -or ($full.TrimEnd('/', '\') + [System.IO.Path]::DirectorySeparatorChar).Equals($root, $comparison)
             if ($allowed) {
                 $rootWithoutSeparator = $root.TrimEnd('/', '\')
-                $current = if ([System.IO.Directory]::Exists($full)) { $full } else { [System.IO.Path]::GetDirectoryName($full) }
+                $current = if ([System.IO.Directory]::Exists($full)) {
+                    $full 
+                }
+                else {
+                    [System.IO.Path]::GetDirectoryName($full) 
+                }
                 while ($current -and ($current.StartsWith($root, $comparison) -or $current.Equals($rootWithoutSeparator, $comparison))) {
                     $item = Get-Item -LiteralPath $current -Force -ErrorAction SilentlyContinue
                     if ($null -eq $item) {
@@ -62,7 +81,9 @@ function Test-KeeperTestBoundary {
                         $allowed = $false
                         break
                     }
-                    if ($current.Equals($rootWithoutSeparator, $comparison)) { break }
+                    if ($current.Equals($rootWithoutSeparator, $comparison)) {
+                        break 
+                    }
                     $current = [System.IO.Path]::GetDirectoryName($current)
                 }
             }

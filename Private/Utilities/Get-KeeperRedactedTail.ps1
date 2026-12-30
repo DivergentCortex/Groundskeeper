@@ -5,14 +5,23 @@ function Get-KeeperRedactedTail {
     .SYNOPSIS
         Returns the last part of program output as one safe line for a log message.
     .NOTES
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
-        -  Author:        Curtis Leggett                                  -
-        =  Copyright:     2026 Divergent Cortex                           =
-        -  Organization:  Divergent Cortex                                -
-        =  Version:       See docs/CHANGELOG.md                           =
-        =-=-                       =-=-=-=-=-=-=-=                     -=-=
-        -  it is not water they seek, but the truth beneath the trees     -
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+        #  /====================================================================\
+        #  |                                                                    |
+        #  |   .---.     G R O U N D S K E E P E R                              |
+        #  |   |___|                                                            |
+        #  |     |       D I V E R G E N T   C O R T E X                        |
+        #  |     |                                                              |
+        #  |   .-^-.     Author     : Curtis Leggett                            |
+        #  |   |   |     Copyright  : 2026 Divergent Cortex                     |
+        #  |    \ /      License    : MIT                                       |
+        #  |     V       Version    : See docs/CHANGELOG.md                     |
+        #  |                                                                    |
+        #  |====================================================================|
+        #  |                                                                    |
+        #  |         One man's preservation...                                  |
+        #  |                       is another man's infestation.                |
+        #  |                                                                    |
+        #  \====================================================================/
     .DESCRIPTION
         Program output can carry credentials, so the text is cleaned before it reaches a log.
         Line breaks and runs of white space become single spaces. A Bearer or Basic credential,
@@ -43,11 +52,15 @@ function Get-KeeperRedactedTail {
         [int]$MaxLength = 400
     )
 
-    if ([string]::IsNullOrWhiteSpace($Text)) { return '' }
+    if ([string]::IsNullOrWhiteSpace($Text)) {
+        return '' 
+    }
     $clean = ($Text -replace '\s+', ' ').Trim()
     $clean = $clean -replace '(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]+', '$1 <redacted>'
     $clean = $clean -replace '(?i)\b([A-Za-z0-9_.-]*(?:token|secret|password|passwd|api[_-]?key|authorization|credential)[A-Za-z0-9_.-]*)\s*[:=]\s*\S+', '$1=<redacted>'
     $clean = $clean -replace '[A-Za-z0-9+_=]{32,}', '<redacted>'
-    if ($clean.Length -gt $MaxLength) { $clean = '...' + $clean.Substring($clean.Length - $MaxLength) }
+    if ($clean.Length -gt $MaxLength) {
+        $clean = '...' + $clean.Substring($clean.Length - $MaxLength) 
+    }
     return $clean
 }

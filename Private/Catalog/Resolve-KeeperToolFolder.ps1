@@ -5,14 +5,23 @@ function Resolve-KeeperToolFolder {
     .SYNOPSIS
         Finds the folder a package tool keeps its cache in on this machine.
     .NOTES
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
-        -  Author:        Curtis Leggett                                  -
-        =  Copyright:     2026 Divergent Cortex                           =
-        -  Organization:  Divergent Cortex                                -
-        =  Version:       See docs/CHANGELOG.md                           =
-        =-=-                       =-=-=-=-=-=-=-=                     -=-=
-        -  it is not water they seek, but the truth beneath the trees     -
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+        #  /====================================================================\
+        #  |                                                                    |
+        #  |   .---.     G R O U N D S K E E P E R                              |
+        #  |   |___|                                                            |
+        #  |     |       D I V E R G E N T   C O R T E X                        |
+        #  |     |                                                              |
+        #  |   .-^-.     Author     : Curtis Leggett                            |
+        #  |   |   |     Copyright  : 2026 Divergent Cortex                     |
+        #  |    \ /      License    : MIT                                       |
+        #  |     V       Version    : See docs/CHANGELOG.md                     |
+        #  |                                                                    |
+        #  |====================================================================|
+        #  |                                                                    |
+        #  |         One man's preservation...                                  |
+        #  |                       is another man's infestation.                |
+        #  |                                                                    |
+        #  \====================================================================/
     .DESCRIPTION
         Takes one tool rule of the catalog and asks, in this order: the tool itself, when its
         program is installed (Command and Arguments, with Parse naming the line to read when the
@@ -43,12 +52,22 @@ function Resolve-KeeperToolFolder {
     )
 
     $result = [pscustomobject]@{ Success = $false; Folder = $null; Source = $null; Reason = 'NoFolderKnown' }
-    $suffix = if ($Rule.ContainsKey('Suffix')) { [string]$Rule['Suffix'] } else { '' }
+    $suffix = if ($Rule.ContainsKey('Suffix')) {
+        [string]$Rule['Suffix'] 
+    }
+    else {
+        '' 
+    }
     $id = [string]$Rule['Id']
     $root = $null
     $source = $null
 
-    $command = if ($Rule.ContainsKey('Command')) { [string]$Rule['Command'] } else { '' }
+    $command = if ($Rule.ContainsKey('Command')) {
+        [string]$Rule['Command'] 
+    }
+    else {
+        '' 
+    }
     if (-not [string]::IsNullOrWhiteSpace($command)) {
         $program = $null
         try {
@@ -64,35 +83,67 @@ function Resolve-KeeperToolFolder {
             if ($run.Success) {
                 $lines = @($run.StandardOutput -split "`r?`n" | ForEach-Object { $_.Trim() } | Where-Object { $_ })
                 $answer = $null
-                $parse = if ($Rule.ContainsKey('Parse')) { [string]$Rule['Parse'] } else { '' }
+                $parse = if ($Rule.ContainsKey('Parse')) {
+                    [string]$Rule['Parse'] 
+                }
+                else {
+                    '' 
+                }
                 if ($parse) {
                     $match = $lines | Where-Object { $_ -like "$parse*:*" } | Select-Object -First 1
-                    if ($match) { $answer = $match.Substring($match.IndexOf(':') + 1).Trim() }
+                    if ($match) {
+                        $answer = $match.Substring($match.IndexOf(':') + 1).Trim() 
+                    }
                 }
-                elseif ($lines.Count -gt 0) { $answer = $lines[$lines.Count - 1] }
-                if ($answer -and [System.IO.Path]::IsPathRooted($answer)) { $root = $answer; $source = 'Command' }
-                else { Write-Log "ToolLookup of '$id' got no folder from '$command': the answer was not a full path" -Severity Verbose }
+                elseif ($lines.Count -gt 0) {
+                    $answer = $lines[$lines.Count - 1] 
+                }
+                if ($answer -and [System.IO.Path]::IsPathRooted($answer)) {
+                    $root = $answer; $source = 'Command' 
+                }
+                else {
+                    Write-Log "ToolLookup of '$id' got no folder from '$command': the answer was not a full path" -Severity Verbose 
+                }
             }
         }
     }
 
     if (-not $root -and $Rule.ContainsKey('Environment')) {
         foreach ($name in @($Rule['Environment'])) {
-            if ([string]::IsNullOrWhiteSpace([string]$name)) { continue }
+            if ([string]::IsNullOrWhiteSpace([string]$name)) {
+                continue 
+            }
             $value = [System.Environment]::GetEnvironmentVariable([string]$name)
-            if ($value -and [System.IO.Path]::IsPathRooted($value)) { $root = $value; $source = 'Environment'; break }
+            if ($value -and [System.IO.Path]::IsPathRooted($value)) {
+                $root = $value; $source = 'Environment'; break 
+            }
         }
     }
 
     if (-not $root) {
-        $default = if ($IsWindows -and $Rule.ContainsKey('DefaultWindows')) { [string]$Rule['DefaultWindows'] } elseif ($Rule.ContainsKey('Default')) { [string]$Rule['Default'] } else { '' }
+        $default = if ($IsWindows -and $Rule.ContainsKey('DefaultWindows')) {
+            [string]$Rule['DefaultWindows'] 
+        }
+        elseif ($Rule.ContainsKey('Default')) {
+            [string]$Rule['Default'] 
+        }
+        else {
+            '' 
+        }
         $expanded = Expand-KeeperCatalogPath -Text $default
-        if ($expanded.Success) { $root = $expanded.Path; $source = 'Default' }
+        if ($expanded.Success) {
+            $root = $expanded.Path; $source = 'Default' 
+        }
     }
 
     if ($root) {
         try {
-            $result.Folder = if ($suffix) { [System.IO.Path]::GetFullPath((Join-Path $root $suffix)) } else { [System.IO.Path]::GetFullPath($root) }
+            $result.Folder = if ($suffix) {
+                [System.IO.Path]::GetFullPath((Join-Path $root $suffix)) 
+            }
+            else {
+                [System.IO.Path]::GetFullPath($root) 
+            }
             $result.Folder = $result.Folder.TrimEnd([char[]]@('/', '\'))
             $result.Source = $source
             $result.Success = $true
