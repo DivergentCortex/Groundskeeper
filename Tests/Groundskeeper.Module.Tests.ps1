@@ -29,6 +29,17 @@ Describe 'Groundskeeper module initialization' {
         @($script:Module.ExportedFunctions.Keys | Sort-Object) | Should -Be @('Get-Groundskeeper', 'Invoke-Groundskeeper', 'Show-Groundskeeper')
     }
 
+    It 'loads private functions from their feature folders' {
+        $filesAtRoot = @(Get-ChildItem -LiteralPath (Join-Path $script:ModuleRoot 'Private') -Filter '*.ps1' -File)
+        @($filesAtRoot.Count) | Should -Be 0
+        Test-Path -LiteralPath (Join-Path $script:ModuleRoot 'Private/Errors/Get-WindowsErrorCode.ps1') |
+            Should -BeTrue
+        (InModuleScope Groundskeeper { Get-Command Get-KeeperStorageFinding -CommandType Function }) |
+            Should -Not -BeNullOrEmpty
+        (InModuleScope Groundskeeper { Get-Command Get-KeeperDirectoryScan -CommandType Function }) |
+            Should -Not -BeNullOrEmpty
+    }
+
     It 'exports the SyncHash variable' {
         @($script:Module.ExportedVariables.Keys) | Should -Contain 'SyncHash'
     }

@@ -5,7 +5,7 @@ $script:KeeperRoot = $PSScriptRoot
 # global so the pool module's functions resolve the same Write-Log
 Import-Module (Join-Path $script:KeeperRoot 'Modules/DivergentCortex.Witness/DivergentCortex.Witness.psd1') -DisableNameChecking -Global -ErrorAction Stop
 Import-Module (Join-Path $script:KeeperRoot 'Modules/psrunspaces/DivergentCortex.Invoke-Runspaces.psd1') -DisableNameChecking -ErrorAction Stop
-. (Join-Path $script:KeeperRoot 'Private/Get-WindowsErrorCode.ps1')
+. (Join-Path $script:KeeperRoot 'Private/Errors/Get-WindowsErrorCode.ps1')
 
 # the module's one live diagnostic state; the pool and the scan publish into it
 $SyncHash = [hashtable]::Synchronized(@{
@@ -36,7 +36,8 @@ catch {
 }
 Initialize-Log -LogFilePath $script:KeeperLogPath -ScriptName 'Groundskeeper' -Version $manifest.ModuleVersion 6>$null
 
-$Private = @(Get-ChildItem -LiteralPath (Join-Path $script:KeeperRoot 'Private') -Filter '*.ps1' -File |
+$Private = @(Get-ChildItem -LiteralPath (Join-Path $script:KeeperRoot 'Private') -Filter '*.ps1' -File -Recurse |
+    Sort-Object -Property FullName |
     Where-Object Name -NE 'Get-WindowsErrorCode.ps1')
 $Public = @(Get-ChildItem -LiteralPath (Join-Path $script:KeeperRoot 'Public') -Filter '*.ps1' -File)
 foreach ($file in @($Private + $Public)) {
