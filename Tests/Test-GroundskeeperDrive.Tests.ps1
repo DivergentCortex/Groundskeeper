@@ -82,16 +82,17 @@ Describe 'Test-GroundskeeperDrive' {
     }
 
     It 'refuses a volume below the reserve without creating a file' {
-        Mock Get-KeeperDriveTestSpace -ModuleName Groundskeeper { 256MB }
+        Mock Get-KeeperDriveTestSpace -ModuleName Groundskeeper { @{Success = $true; FreeBytes = 256MB} }
         $result = Test-GroundskeeperDrive -Path $TestDrive -WriteVerify -SizeMB 1 -Confirm:$false
         $result.Reason | Should -Be 'InsufficientFreeSpace'
         $result.TemporaryFilePath | Should -BeNullOrEmpty
     }
 
     It 'never borrows space from the parent filesystem' {
-        Mock Get-KeeperDriveTestSpace -ModuleName Groundskeeper { $null }
-        Mock Get-KeeperDriveSpace -ModuleName Groundskeeper { throw 'Unexpected inventory fallback' }
+        Mock Get-KeeperDriveTestSpace -ModuleName Groundskeeper { @{Success = $false; FreeBytes = $null} }
+        Mock Get-KeeperDriveSpace -ModuleName Groundskeeper {}
         $result = Test-GroundskeeperDrive -Path $TestDrive -WriteVerify -SizeMB 1 -Confirm:$false
+        Should -Invoke Get-KeeperDriveSpace -ModuleName Groundskeeper -Times 0 -Exactly
         $result.Reason | Should -Be 'DriveSpaceUnknown'
         $result.BytesWritten | Should -Be 0
     }

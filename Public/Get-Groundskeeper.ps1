@@ -22,25 +22,26 @@ function Get-Groundskeeper {
         #  |                                                                    |
         #  \====================================================================/
     .DESCRIPTION
-        With nothing after it, Get-Groundskeeper measures the places it knows about and returns
-        one record per place in two groups: Safe to clean, which the owning program rebuilds or
-        downloads again by itself, and Investigate, which only a person can judge. Each record has a
-        plain name, one line on what it is and one on what happens if it goes, its size in raw
-        bytes, how old its newest file is and its status. Records come largest first inside each
-        group, followed by one total per group and the free space of every drive. Nothing is
-        changed; Invoke-Groundskeeper does the cleaning.
+        Start here when a drive is filling up. The report groups rebuildable caches under
+        Safe to clean and items that need your judgment under Investigate. Check Status
+        before acting. An unreadable location can leave space unaccounted for.
+        The default report saves scan history for growth comparisons. No cleanup runs.
+        Use Invoke-Groundskeeper to preview removal or Test-GroundskeeperDrive to check
+        hardware when files fail to copy.
+
+        Choose one report mode. If combined, Investigate takes priority, then Tree, then Html.
     .PARAMETER Investigate
         Looks inside one place instead: a folder path, or words from the name, id or path of a place
         in the list. It returns an overview, the largest sub-folders, the largest files and the biggest
         kinds of file, with raw sizes and ages. Nothing is changed.
     .PARAMETER Tree
-        Prints a folder tree instead: largest first at every level in the Get-DowserMap layout, each
+        Prints a folder tree instead: largest first at every level with file and folder sizes, each
         place on the cleanup list marked [safe to clean] or [investigate], with the totals under it.
     .PARAMETER Html
         Writes a self-contained HTML report instead: header totals, the cleanup list, a box that builds
         the Invoke-Groundskeeper command from the ticked places, a treemap, the collapsible folder tree
-        with the cleanup places marked, the drives and what the scan skipped. Nothing is changed and
-        the page loads nothing from outside.
+        with the cleanup places marked, the drives and what the scan skipped. The saved page loads no external resources.
+        It can contain private paths. Review it before sharing.
     .PARAMETER OutFile
         The file -Html writes; the name must end in .html or .htm. The default is a time-stamped file in
         the ReportFolder set in Config/Settings.psd1, which is the reports folder inside the Groundskeeper
@@ -48,17 +49,18 @@ function Get-Groundskeeper {
     .PARAMETER Path
         The folder the tree or the HTML report maps. The default is the home folder.
     .PARAMETER MaxDepth
-        The deepest level the tree lists; 0 lists only the folder's immediate contents.
+        Tree depth from 0 to 64. The default is 3. Use 0 for immediate contents.
     .PARAMETER Top
-        The most folders, and the most large files, the tree lists in one folder before it folds the rest into one line.
+        Limit the folders and large files shown per group. Applies to investigations,
+        trees and HTML reports. The default is 12 and the range is 1 to 100000.
     .PARAMETER Show
-        What each bracket of the tree shows: Size, Count (files) or Modified (age of the newest file).
+        Tree labels. Choose Size (default), Count, Modified or a combination.
     .PARAMETER Ascii
         Draws the tree with plain ASCII characters.
     .PARAMETER NoColor
         Draws the tree without colour.
     .PARAMETER CatalogPath
-        The storage catalog used by the machine scan.
+        Storage catalog file. Defaults to Config/StorageCatalog.psd1 in the module.
     .PARAMETER SettingsPath
         The settings file that names the default report folder. The default is Config/Settings.psd1.
     .PARAMETER HistoryPath
@@ -86,9 +88,14 @@ function Get-Groundskeeper {
         Get-Groundskeeper -Html
 
         Writes the report into the reports folder and prints the full path of the file on screen.
+    .EXAMPLE
+        Get-Groundskeeper -Tree -Path $HOME -Top 5 -Show Size,Count -NoColor
+
+        Compare folder sizes and file counts. The tree groups smaller entries together.
     .OUTPUTS
-        PSCustomObject (Groundskeeper.StorageFinding, Groundskeeper.StorageTotal, Groundskeeper.DriveSpace or Groundskeeper.HtmlReport).
-        With -Tree: System.String lines.
+        PSCustomObject. The default report includes findings, group totals, available
+        coverage and growth records, and drive space. Investigate returns detail records.
+        Html returns a report record with Path. Tree emits text lines.
     .INPUTS
         None. This command does not accept pipeline input.
     .LINK
@@ -97,6 +104,8 @@ function Get-Groundskeeper {
         Show-Groundskeeper
     .LINK
         Get-GroundskeeperDriveHealth
+    .LINK
+        Test-GroundskeeperDrive
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]

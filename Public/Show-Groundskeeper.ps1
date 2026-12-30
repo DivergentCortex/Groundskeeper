@@ -32,19 +32,22 @@ function Show-Groundskeeper {
         the page, close the tab, press Ctrl+C, or leave it idle. No admin rights are needed and
         nothing is installed.
     .PARAMETER Path
-        The folder to map. The default is the home folder.
+        Folder to map. Defaults to the home folder. Review the cleanup list separately.
+        Selecting a folder for the map does not limit cleanup to that folder.
     .PARAMETER MaxDepth
-        The deepest level of the tree; places on the cleanup list are always shown.
+        Tree depth from 0 to 64. Defaults to 3. Cleanup locations remain visible.
     .PARAMETER Top
-        The most folders, and the most large files, listed in one folder before the roll-up line.
+        Limit folders and large files shown per folder. Defaults to 12. Accepts 1 to 100000.
     .PARAMETER CatalogPath
-        The storage catalog that names the cleanup list places.
+        Trusted catalog defining cleanup locations. Defaults to Config/StorageCatalog.psd1.
     .PARAMETER Port
         The port to listen on. 0, the default, picks a random free port.
     .PARAMETER IdleMinutes
-        Minutes without a plan, clean or close request before the server stops.
+        Minutes without a plan, clean or close request before shutdown. Defaults to 30.
+        Accepts 1 to 1440. Simply reading the page does not extend the session.
     .PARAMETER NoBrowser
-        Prints the address and does not open a browser.
+        Print the private address without opening a browser. Open it on this computer
+        and leave PowerShell running. For a saved report, use Get-Groundskeeper -Html.
     .EXAMPLE
         Show-Groundskeeper
 
@@ -55,7 +58,9 @@ function Show-Groundskeeper {
         Serves a live report for the selected folder, prints its address, and waits for requests
         without opening a browser. The server stops after ten idle minutes.
     .OUTPUTS
-        PSCustomObject (Groundskeeper.LiveSession) with Port, Reason, Seconds, RequestCount, RefusedCount, CleanedCount, FreedBytes.
+        PSCustomObject. On normal shutdown, Reason explains why the session ended.
+        Check CleanedCount and FreedBytes for the cleanup result. The session also
+        includes Port, Seconds, RequestCount and RefusedCount.
     .NOTES
         The live address contains a per-run key. Anyone who has it can use the page while the
         session is active, so do not share it. The listener binds to loopback only.
@@ -104,20 +109,16 @@ function Show-Groundskeeper {
     Write-Host 'Press Ctrl+C to stop. Anyone who has this address can use the page, so keep it to yourself.'
 
     if (-not $NoBrowser) {
+        $opener = if ($IsWindows) { @{ FilePath = $address } }
+        elseif ($IsMacOS) { @{ FilePath = 'open'; ArgumentList = $address } }
+        else { @{ FilePath = 'xdg-open'; ArgumentList = $address } }
         try {
-            Write-Log "Attempting browser open for the live page on port $($session.Port)" -Severity Verbose
-            if ($IsWindows) {
-                Start-Process -FilePath $address -ErrorAction Stop 
-            }
-            elseif ($IsMacOS) {
-                Start-Process -FilePath 'open' -ArgumentList $address -ErrorAction Stop 
-            }
-            else {
-                Start-Process -FilePath 'xdg-open' -ArgumentList $address -ErrorAction Stop 
-            }
+            Write-Log "Opening the live page on port $($session.Port) in the browser" -Severity Verbose
+            Start-Process @opener -ErrorAction Stop
+            Write-Log "Opened the live page on port $($session.Port) in the browser" -Severity Verbose
         }
         catch {
-            Write-Log "Show-Groundskeeper could not open a browser: $($_.Exception.GetType().Name): $($_.Exception.Message). Open the address by hand." -Severity Warning
+            Write-Log "Opening a browser for port $($session.Port) failed, open the address by hand: $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
         }
     }
 
@@ -132,13 +133,7 @@ function Show-Groundskeeper {
     }
     finally {
         $session.Ended = $true
-        try {
-            $session.Listener.Stop()
-            $session.Listener.Close()
-        }
-        catch {
-            Write-Log "Show-Groundskeeper could not close the listener on port $($session.Port): $($_.Exception.GetType().Name): $($_.Exception.Message)" -Severity Warning
-        }
+        $session.Listener.Close()
         $seconds = [Math]::Round(((Get-Date) - $session.Started).TotalSeconds, 1)
         Write-Log "Show-Groundskeeper stopped on port $($session.Port): $reason after $seconds s, $($session.RequestCount) request(s), $($session.RefusedCount) refused, $($session.CleanedCount) place(s) cleaned, $($session.FreedBytes) byte(s) freed" -Severity Success
     }
