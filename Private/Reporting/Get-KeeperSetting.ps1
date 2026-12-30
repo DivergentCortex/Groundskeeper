@@ -3,14 +3,23 @@ function Get-KeeperSetting {
     .SYNOPSIS
         Reads Config/Settings.psd1 and fills every missing setting with its default.
     .NOTES
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
-        -  Author:        Curtis Leggett                                  -
-        =  Copyright:     2026 Divergent Cortex                           =
-        -  Organization:  Divergent Cortex                                -
-        =  Version:       See docs/CHANGELOG.md                           =
-        =-=-                       =-=-=-=-=-=-=-=                     -=-=
-        -  it is not water they seek, but the truth beneath the trees     -
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+        #  /====================================================================\
+        #  |                                                                    |
+        #  |   .---.     G R O U N D S K E E P E R                              |
+        #  |   |___|                                                            |
+        #  |     |       D I V E R G E N T   C O R T E X                        |
+        #  |     |                                                              |
+        #  |   .-^-.     Author     : Curtis Leggett                            |
+        #  |   |   |     Copyright  : 2026 Divergent Cortex                     |
+        #  |    \ /      License    : MIT                                       |
+        #  |     V       Version    : See docs/CHANGELOG.md                     |
+        #  |                                                                    |
+        #  |====================================================================|
+        #  |                                                                    |
+        #  |         One man's preservation...                                  |
+        #  |                       is another man's infestation.                |
+        #  |                                                                    |
+        #  \====================================================================/
     .DESCRIPTION
         The settings file is optional. A missing file gives the defaults; a file that cannot be read
         or holds a setting of the wrong kind is logged as a warning and the default is used for it, so
@@ -42,8 +51,18 @@ function Get-KeeperSetting {
             Setting       = $setting
             Source        = $source
             Reason        = $reason
-            ExceptionType = if ($exception) { $exception.Exception.GetType().Name } else { $null }
-            Message       = if ($exception) { $exception.Exception.Message } else { $reason }
+            ExceptionType = if ($exception) {
+                $exception.Exception.GetType().Name 
+            }
+            else {
+                $null 
+            }
+            Message       = if ($exception) {
+                $exception.Exception.Message 
+            }
+            else {
+                $reason 
+            }
             ExitCode      = $code
         }
     }
@@ -63,13 +82,22 @@ function Get-KeeperSetting {
     }
     $reason = $null
     foreach ($name in @($setting.Keys)) {
-        if (-not $data.ContainsKey($name)) { continue }
+        if (-not $data.ContainsKey($name)) {
+            continue 
+        }
         $value = $data[$name]
-        if ($value -is [string] -and -not [string]::IsNullOrWhiteSpace($value)) { $setting[$name] = $value.Trim() }
+        if ($value -is [string] -and -not [string]::IsNullOrWhiteSpace($value)) {
+            $setting[$name] = $value.Trim() 
+        }
         else {
             $reason = 'SettingInvalid'
             Write-Log "SettingsRead ignored '$name' in '$SettingsPath': it must be a non-empty text value" -Severity Warning
         }
     }
-    return (& $outcome ($null -eq $reason) $setting 'File' $reason $null $(if ($reason) { Get-WindowsErrorCode -HResult 0x8007000D } else { 0 }))
+    return (& $outcome ($null -eq $reason) $setting 'File' $reason $null $(if ($reason) {
+                Get-WindowsErrorCode -HResult 0x8007000D 
+            }
+            else {
+                0 
+            }))
 }

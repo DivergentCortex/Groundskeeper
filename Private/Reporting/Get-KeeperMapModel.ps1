@@ -4,14 +4,23 @@ function Get-KeeperMapModel {
     .SYNOPSIS
         Scans a folder once, reads the cleanup list and returns what the console tree and the HTML report both draw.
     .NOTES
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
-        -  Author:        Curtis Leggett                                  -
-        =  Copyright:     2026 Divergent Cortex                           =
-        -  Organization:  Divergent Cortex                                -
-        =  Version:       See docs/CHANGELOG.md                           =
-        =-=-                       =-=-=-=-=-=-=-=                     -=-=
-        -  it is not water they seek, but the truth beneath the trees     -
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+        #  /====================================================================\
+        #  |                                                                    |
+        #  |   .---.     G R O U N D S K E E P E R                              |
+        #  |   |___|                                                            |
+        #  |     |       D I V E R G E N T   C O R T E X                        |
+        #  |     |                                                              |
+        #  |   .-^-.     Author     : Curtis Leggett                            |
+        #  |   |   |     Copyright  : 2026 Divergent Cortex                     |
+        #  |    \ /      License    : MIT                                       |
+        #  |     V       Version    : See docs/CHANGELOG.md                     |
+        #  |                                                                    |
+        #  |====================================================================|
+        #  |                                                                    |
+        #  |         One man's preservation...                                  |
+        #  |                       is another man's infestation.                |
+        #  |                                                                    |
+        #  \====================================================================/
     .DESCRIPTION
         Runs Get-KeeperDirectoryScan on the folder unless a model is given, runs
         Get-KeeperStorageFinding unless the findings are given, maps every cleanup place to its short
@@ -70,8 +79,18 @@ function Get-KeeperMapModel {
             RootPath      = $rootPath
             RootBytes     = $rootBytes
             Reason        = $reason
-            ExceptionType = if ($exception) { $exception.Exception.GetType().Name } else { $null }
-            Message       = if ($exception) { $exception.Exception.Message } else { $reason }
+            ExceptionType = if ($exception) {
+                $exception.Exception.GetType().Name 
+            }
+            else {
+                $null 
+            }
+            Message       = if ($exception) {
+                $exception.Exception.Message 
+            }
+            else {
+                $reason 
+            }
             ExitCode      = $code
         }
     }
@@ -89,7 +108,9 @@ function Get-KeeperMapModel {
 
     if (-not $PSBoundParameters.ContainsKey('Finding')) {
         $found = Get-KeeperStorageFinding -CatalogPath $CatalogPath -CatalogOnly
-        if ($found.Success) { $Finding = @($found.Finding) }
+        if ($found.Success) {
+            $Finding = @($found.Finding) 
+        }
         else {
             $Finding = @()
             Write-Log "MapModel lists no cleanup marks: $($found.Reason)" -Severity Warning
@@ -98,8 +119,15 @@ function Get-KeeperMapModel {
     $tagByPath = @{}
     foreach ($item in @($Finding)) {
         $tagText = ([string]$item.Group).ToLowerInvariant()
-        $placeList = if ($null -ne $item.PathList -and @($item.PathList).Count -gt 0) { @($item.PathList) } else { @($item.Path) }
-        foreach ($place in $placeList) { $tagByPath[[string]$place] = $tagText }
+        $placeList = if ($null -ne $item.PathList -and @($item.PathList).Count -gt 0) {
+            @($item.PathList) 
+        }
+        else {
+            @($item.Path) 
+        }
+        foreach ($place in $placeList) {
+            $tagByPath[[string]$place] = $tagText 
+        }
     }
 
     $rootIndex = [int]@($Scan.RootIndex)[0]

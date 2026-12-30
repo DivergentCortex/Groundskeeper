@@ -3,14 +3,23 @@ function Format-KeeperSize {
     .SYNOPSIS
         Formats a byte count as a human-readable size string.
     .NOTES
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
-        -  Author:        Curtis Leggett                                  -
-        =  Copyright:     2026 Divergent Cortex                           =
-        -  Organization:  Divergent Cortex                                -
-        =  Version:       See docs/CHANGELOG.md                           =
-        =-=-                       =-=-=-=-=-=-=-=                     -=-=
-        -  it is not water they seek, but the truth beneath the trees     -
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+        #  /====================================================================\
+        #  |                                                                    |
+        #  |   .---.     G R O U N D S K E E P E R                              |
+        #  |   |___|                                                            |
+        #  |     |       D I V E R G E N T   C O R T E X                        |
+        #  |     |                                                              |
+        #  |   .-^-.     Author     : Curtis Leggett                            |
+        #  |   |   |     Copyright  : 2026 Divergent Cortex                     |
+        #  |    \ /      License    : MIT                                       |
+        #  |     V       Version    : See docs/CHANGELOG.md                     |
+        #  |                                                                    |
+        #  |====================================================================|
+        #  |                                                                    |
+        #  |         One man's preservation...                                  |
+        #  |                       is another man's infestation.                |
+        #  |                                                                    |
+        #  \====================================================================/
     .DESCRIPTION
         Scales a raw byte count up through the binary unit ladder (B, KB,
         MB, GB, TB, PB, EB, ZB, YB), dividing by 1KB at each step until the

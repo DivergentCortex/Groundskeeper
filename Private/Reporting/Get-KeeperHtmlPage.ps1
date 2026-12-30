@@ -4,14 +4,23 @@ function Get-KeeperHtmlPage {
     .SYNOPSIS
         Scans a folder and returns the HTML storage report as text, without writing a file.
     .NOTES
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
-        -  Author:        Curtis Leggett                                  -
-        =  Copyright:     2026 Divergent Cortex                           =
-        -  Organization:  Divergent Cortex                                -
-        =  Version:       See docs/CHANGELOG.md                           =
-        =-=-                       =-=-=-=-=-=-=-=                     -=-=
-        -  it is not water they seek, but the truth beneath the trees     -
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+        #  /====================================================================\
+        #  |                                                                    |
+        #  |   .---.     G R O U N D S K E E P E R                              |
+        #  |   |___|                                                            |
+        #  |     |       D I V E R G E N T   C O R T E X                        |
+        #  |     |                                                              |
+        #  |   .-^-.     Author     : Curtis Leggett                            |
+        #  |   |   |     Copyright  : 2026 Divergent Cortex                     |
+        #  |    \ /      License    : MIT                                       |
+        #  |     V       Version    : See docs/CHANGELOG.md                     |
+        #  |                                                                    |
+        #  |====================================================================|
+        #  |                                                                    |
+        #  |         One man's preservation...                                  |
+        #  |                       is another man's infestation.                |
+        #  |                                                                    |
+        #  \====================================================================/
     .DESCRIPTION
         Runs Get-KeeperMapModel once, reads the group totals and the drives, loads the style and script
         assets from the module and builds the page with ConvertTo-KeeperHtmlReport. The file report and
@@ -68,15 +77,29 @@ function Get-KeeperHtmlPage {
             Total         = @($total)
             GeneratedAt   = $generated
             Reason        = $reason
-            ExceptionType = if ($exception) { $exception.Exception.GetType().Name } else { $null }
-            Message       = if ($exception) { $exception.Exception.Message } else { $reason }
+            ExceptionType = if ($exception) {
+                $exception.Exception.GetType().Name 
+            }
+            else {
+                $null 
+            }
+            Message       = if ($exception) {
+                $exception.Exception.Message 
+            }
+            else {
+                $reason 
+            }
             ExitCode      = $code
         }
     }
     $generated = Get-Date
     $modelArgument = @{ Path = $Path; MaxDepth = $MaxDepth; Top = $Top; CatalogPath = $CatalogPath }
-    if ($PSBoundParameters.ContainsKey('Scan')) { $modelArgument.Scan = $Scan }
-    if ($PSBoundParameters.ContainsKey('Finding')) { $modelArgument.Finding = $Finding }
+    if ($PSBoundParameters.ContainsKey('Scan')) {
+        $modelArgument.Scan = $Scan 
+    }
+    if ($PSBoundParameters.ContainsKey('Finding')) {
+        $modelArgument.Finding = $Finding 
+    }
     $model = Get-KeeperMapModel @modelArgument
     if (-not $model.Success) {
         Write-Log "HtmlPage has nothing to draw for '$Path': $($model.Reason)" -Severity Warning

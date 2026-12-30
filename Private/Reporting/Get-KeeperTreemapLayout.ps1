@@ -4,14 +4,23 @@ function Get-KeeperTreemapLayout {
     .SYNOPSIS
         Lays values out as a squarified treemap and returns one rectangle per positive value.
     .NOTES
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
-        -  Author:        Curtis Leggett                                  -
-        =  Copyright:     2026 Divergent Cortex                           =
-        -  Organization:  Divergent Cortex                                -
-        =  Version:       See docs/CHANGELOG.md                           =
-        =-=-                       =-=-=-=-=-=-=-=                     -=-=
-        -  it is not water they seek, but the truth beneath the trees     -
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+        #  /====================================================================\
+        #  |                                                                    |
+        #  |   .---.     G R O U N D S K E E P E R                              |
+        #  |   |___|                                                            |
+        #  |     |       D I V E R G E N T   C O R T E X                        |
+        #  |     |                                                              |
+        #  |   .-^-.     Author     : Curtis Leggett                            |
+        #  |   |   |     Copyright  : 2026 Divergent Cortex                     |
+        #  |    \ /      License    : MIT                                       |
+        #  |     V       Version    : See docs/CHANGELOG.md                     |
+        #  |                                                                    |
+        #  |====================================================================|
+        #  |                                                                    |
+        #  |         One man's preservation...                                  |
+        #  |                       is another man's infestation.                |
+        #  |                                                                    |
+        #  \====================================================================/
     .DESCRIPTION
         Bruls, Huizing and van Wijk squarified layout. Values are placed largest first in rows along
         the shorter side of the space left, and a row grows while adding the next value keeps the
@@ -45,9 +54,13 @@ function Get-KeeperTreemapLayout {
     )
 
     $order = @(0..($Value.Count - 1) | Where-Object { $Value[$_] -gt 0 } | Sort-Object -Property @{ Expression = { $Value[$_] }; Descending = $true }, @{ Expression = { $_ } })
-    if ($order.Count -eq 0) { return }
+    if ($order.Count -eq 0) {
+        return 
+    }
     $sum = 0.0
-    foreach ($at in $order) { $sum += $Value[$at] }
+    foreach ($at in $order) {
+        $sum += $Value[$at] 
+    }
     $scale = ($Width * $Height) / $sum
 
     $worst = {
@@ -57,8 +70,12 @@ function Get-KeeperTreemapLayout {
         $low = [double]::MaxValue
         foreach ($area in $areaList) {
             $rowSum += $area
-            if ($area -gt $high) { $high = $area }
-            if ($area -lt $low) { $low = $area }
+            if ($area -gt $high) {
+                $high = $area 
+            }
+            if ($area -lt $low) {
+                $low = $area 
+            }
         }
         $squared = $side * $side
         $rowSquared = $rowSum * $rowSum
@@ -74,7 +91,9 @@ function Get-KeeperTreemapLayout {
 
     $placeRow = {
         $rowTotal = 0.0
-        foreach ($area in $rowArea) { $rowTotal += $area }
+        foreach ($area in $rowArea) {
+            $rowTotal += $area 
+        }
         if ($freeWidth -ge $freeHeight) {
             $columnWidth = $rowTotal / $freeHeight
             $offset = $top
@@ -109,10 +128,14 @@ function Get-KeeperTreemapLayout {
             $candidate = [System.Collections.Generic.List[double]]::new($rowArea)
             $candidate.Add($area)
             $after = & $worst $candidate $side
-            if ($after -gt $before) { & $placeRow }
+            if ($after -gt $before) {
+                & $placeRow 
+            }
         }
         $rowIndex.Add($at)
         $rowArea.Add($area)
     }
-    if ($rowArea.Count -gt 0) { & $placeRow }
+    if ($rowArea.Count -gt 0) {
+        & $placeRow 
+    }
 }

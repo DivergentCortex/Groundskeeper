@@ -4,14 +4,23 @@ function ConvertTo-KeeperHtmlReport {
     .SYNOPSIS
         Builds the self-contained HTML storage report from a map model, the cleanup list totals and the drives.
     .NOTES
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
-        -  Author:        Curtis Leggett                                  -
-        =  Copyright:     2026 Divergent Cortex                           =
-        -  Organization:  Divergent Cortex                                -
-        =  Version:       See docs/CHANGELOG.md                           =
-        =-=-                       =-=-=-=-=-=-=-=                     -=-=
-        -  it is not water they seek, but the truth beneath the trees     -
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+        #  /====================================================================\
+        #  |                                                                    |
+        #  |   .---.     G R O U N D S K E E P E R                              |
+        #  |   |___|                                                            |
+        #  |     |       D I V E R G E N T   C O R T E X                        |
+        #  |     |                                                              |
+        #  |   .-^-.     Author     : Curtis Leggett                            |
+        #  |   |   |     Copyright  : 2026 Divergent Cortex                     |
+        #  |    \ /      License    : MIT                                       |
+        #  |     V       Version    : See docs/CHANGELOG.md                     |
+        #  |                                                                    |
+        #  |====================================================================|
+        #  |                                                                    |
+        #  |         One man's preservation...                                  |
+        #  |                       is another man's infestation.                |
+        #  |                                                                    |
+        #  \====================================================================/
     .DESCRIPTION
         Returns one HTML document as text: the header totals, the cleanup list with a checkbox on every
         place that is safe to clean and ready, a box that builds the Invoke-Groundskeeper command from the
@@ -74,8 +83,18 @@ function ConvertTo-KeeperHtmlReport {
             Success       = $success
             Html          = $html
             Reason        = $reason
-            ExceptionType = if ($exception) { $exception.Exception.GetType().Name } else { $null }
-            Message       = if ($exception) { $exception.Exception.Message } else { $reason }
+            ExceptionType = if ($exception) {
+                $exception.Exception.GetType().Name 
+            }
+            else {
+                $null 
+            }
+            Message       = if ($exception) {
+                $exception.Exception.Message 
+            }
+            else {
+                $reason 
+            }
             ExitCode      = $code
         }
     }
@@ -86,12 +105,38 @@ function ConvertTo-KeeperHtmlReport {
 
     $invariant = [System.Globalization.CultureInfo]::InvariantCulture
     $enc = { param($text) [System.Net.WebUtility]::HtmlEncode([string]$text) }
-    $percent = { param($part, $whole) if ($whole -gt 0) { [Math]::Min(100.0, [Math]::Max(0.0, 100.0 * $part / $whole)).ToString('F1', $invariant) } else { '0.0' } }
-    $tagClass = { param($text) switch ($text) { 'safe to clean' { 'safe' } 'investigate' { 'call' } default { '' } } }
-    $markText = { param($text) switch ($text) { 'safe' { 'Safe to clean' } 'call' { 'Investigate' } default { '' } } }
+    $percent = { param($part, $whole) if ($whole -gt 0) {
+            [Math]::Min(100.0, [Math]::Max(0.0, 100.0 * $part / $whole)).ToString('F1', $invariant) 
+        }
+        else {
+            '0.0' 
+        } }
+    $tagClass = { param($text) switch ($text) {
+            'safe to clean' {
+                'safe' 
+            } 'investigate' {
+                'call' 
+            } default {
+                '' 
+            } 
+        } }
+    $markText = { param($text) switch ($text) {
+            'safe' {
+                'Safe to clean' 
+            } 'call' {
+                'Investigate' 
+            } default {
+                '' 
+            } 
+        } }
     $ageText = {
         param($ticks)
-        if ([long]$ticks -gt 0) { Format-KeeperAge -Timestamp ([datetime]::new([long]$ticks, [System.DateTimeKind]::Utc).ToLocalTime()) -Now $GeneratedAt } else { '' }
+        if ([long]$ticks -gt 0) {
+            Format-KeeperAge -Timestamp ([datetime]::new([long]$ticks, [System.DateTimeKind]::Utc).ToLocalTime()) -Now $GeneratedAt 
+        }
+        else {
+            '' 
+        }
     }
 
     try {
@@ -102,8 +147,15 @@ function ConvertTo-KeeperHtmlReport {
         $null = $html.AppendLine('<!DOCTYPE html>')
         $null = $html.AppendLine('<html lang="en"><head><meta charset="utf-8">')
         $null = $html.AppendLine('<meta name="viewport" content="width=device-width, initial-scale=1">')
-        $connectPolicy = if ($Live) { "; connect-src 'self'" } else { '' }
-        if ($Live) { $null = $html.AppendLine('<meta name="keeper-live" content="1">') }
+        $connectPolicy = if ($Live) {
+            "; connect-src 'self'" 
+        }
+        else {
+            '' 
+        }
+        if ($Live) {
+            $null = $html.AppendLine('<meta name="keeper-live" content="1">') 
+        }
         $null = $html.AppendLine("<meta http-equiv=""Content-Security-Policy"" content=""default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'$connectPolicy"">")
         $null = $html.AppendLine("<title>Groundskeeper report: $(& $enc $Model.RootPath)</title>")
         $null = $html.AppendLine('<style>')
@@ -112,8 +164,18 @@ function ConvertTo-KeeperHtmlReport {
 
         $safeTotal = @($Total | Where-Object { $_.Group -eq 'Safe to clean' })[0]
         $callTotal = @($Total | Where-Object { $_.Group -eq 'Investigate' })[0]
-        $safeReady = if ($safeTotal) { [long]$safeTotal.ReadyBytes } else { [long]0 }
-        $callBytes = if ($callTotal) { [long]$callTotal.SizeBytes } else { [long]0 }
+        $safeReady = if ($safeTotal) {
+            [long]$safeTotal.ReadyBytes 
+        }
+        else {
+            [long]0 
+        }
+        $callBytes = if ($callTotal) {
+            [long]$callTotal.SizeBytes 
+        }
+        else {
+            [long]0 
+        }
         $null = $html.AppendLine('<section><h1>Groundskeeper storage report</h1>')
         $null = $html.AppendLine("<div class=""muted"">Folder <code>$(& $enc $Model.RootPath)</code>, scanned $(& $enc $GeneratedAt.ToString('yyyy-MM-dd HH:mm')) in $(& $enc ([double]$scan.Seconds).ToString('F1', $invariant)) s. Nothing was changed.</div>")
         if (-not $scan.Complete) {
@@ -134,9 +196,24 @@ function ConvertTo-KeeperHtmlReport {
         $null = $html.AppendLine('<p class="muted">Safe to clean places are rebuilt or downloaded again by the program that owns them. Investigate places are never cleaned by Groundskeeper.</p>')
         $null = $html.AppendLine('<table><thead><tr><th><input type="checkbox" id="pickall" title="Tick every place that can be cleaned"></th><th>Group</th><th>Place</th><th>If it goes</th><th class="num">Size</th><th class="num">Files</th><th class="num">Last used</th><th>Status</th></tr></thead><tbody>')
         foreach ($item in @($Model.Finding)) {
-            $itemClass = if ($item.Group -eq 'Safe to clean') { 'safe' } else { 'call' }
-            $box = if ($item.CanClean) { "<input type=""checkbox"" class=""pick"" data-id=""$(& $enc $item.Id)"" data-bytes=""$([long]$item.SizeBytes)"">" } else { '' }
-            $age = if ($null -ne $item.LastUsed) { Format-KeeperAge -Timestamp ([datetime]$item.LastUsed) -Now $GeneratedAt } else { '' }
+            $itemClass = if ($item.Group -eq 'Safe to clean') {
+                'safe' 
+            }
+            else {
+                'call' 
+            }
+            $box = if ($item.CanClean) {
+                "<input type=""checkbox"" class=""pick"" data-id=""$(& $enc $item.Id)"" data-bytes=""$([long]$item.SizeBytes)"">" 
+            }
+            else {
+                '' 
+            }
+            $age = if ($null -ne $item.LastUsed) {
+                Format-KeeperAge -Timestamp ([datetime]$item.LastUsed) -Now $GeneratedAt 
+            }
+            else {
+                '' 
+            }
             $null = $html.AppendLine("<tr class=""$itemClass""><td>$box</td><td><span class=""mark $itemClass"">$(& $enc $item.Group)</span></td><td><b>$(& $enc $item.Name)</b><br><span class=""muted"">$(& $enc $item.What)</span></td><td>$(& $enc $item.IfGone)</td><td class=""num"">$(& $enc (Format-KeeperSize -DataValue $item.SizeBytes))</td><td class=""num"">$(& $enc ('{0:N0}' -f [long]$item.FileCount))</td><td class=""num"">$(& $enc $age)</td><td>$(& $enc $item.Status)</td></tr>")
         }
         if (@($Model.Finding).Count -eq 0) {
@@ -170,8 +247,18 @@ function ConvertTo-KeeperHtmlReport {
             $at = $tileNode[$tile.Index]
             $node = $nodeList[$at]
             $class = ('tile ' + (& $tagClass $node.Tag)).Trim()
-            $href = if ($node.Kind -in 'Folder', 'File') { " href=""#n$at""" } else { '' }
-            $label = if (($tile.Width * $tile.Height / 100.0) -ge 1.5) { "<b>$(& $enc $node.Name)</b>$(& $enc (Format-KeeperSize -DataValue $node.Bytes))" } else { '' }
+            $href = if ($node.Kind -in 'Folder', 'File') {
+                " href=""#n$at""" 
+            }
+            else {
+                '' 
+            }
+            $label = if (($tile.Width * $tile.Height / 100.0) -ge 1.5) {
+                "<b>$(& $enc $node.Name)</b>$(& $enc (Format-KeeperSize -DataValue $node.Bytes))" 
+            }
+            else {
+                '' 
+            }
             $position = 'left:{0}%;top:{1}%;width:{2}%;height:{3}%' -f $tile.X.ToString('F3', $invariant), $tile.Y.ToString('F3', $invariant), $tile.Width.ToString('F3', $invariant), $tile.Height.ToString('F3', $invariant)
             $null = $html.AppendLine("<a class=""$class""$href style=""$position"" title=""$(& $enc $node.Name): $(& $enc (Format-KeeperSize -DataValue $node.Bytes))"">$label</a>")
         }
@@ -184,7 +271,9 @@ function ConvertTo-KeeperHtmlReport {
             $mine = (-not [string]::IsNullOrEmpty($nodeList[$i].Tag)) -or $carry[$depth + 1]
             $hasTag[$i] = $mine
             $carry[$depth + 1] = $false
-            if ($mine) { $carry[$depth] = $true }
+            if ($mine) {
+                $carry[$depth] = $true 
+            }
         }
 
         $null = $html.AppendLine("<section><h2>Folder tree</h2><div class=""tools""><button id=""expand"" type=""button"">Expand all</button><button id=""collapse"" type=""button"">Collapse all</button></div><div id=""tree"">")
@@ -198,28 +287,69 @@ function ConvertTo-KeeperHtmlReport {
                 $open.RemoveAt($open.Count - 1)
                 $openBytes.RemoveAt($openBytes.Count - 1)
             }
-            $parentBytes = if ($openBytes.Count -gt 0) { $openBytes[$openBytes.Count - 1] } else { $rootBytes }
+            $parentBytes = if ($openBytes.Count -gt 0) {
+                $openBytes[$openBytes.Count - 1] 
+            }
+            else {
+                $rootBytes 
+            }
             $tag = & $tagClass $node.Tag
             $name = switch ($node.Kind) {
-                'Link' { "$($node.Name) (link, not followed)" }
-                'Boundary' { "$($node.Name) (other filesystem, not entered)" }
-                default { $node.Name }
+                'Link' {
+                    "$($node.Name) (link, not followed)" 
+                }
+                'Boundary' {
+                    "$($node.Name) (other filesystem, not entered)" 
+                }
+                default {
+                    $node.Name 
+                }
             }
-            $barCell = if ($null -ne $node.Bytes) { "<span class=""bar""><i style=""width:$(& $percent ([long]$node.Bytes) $parentBytes)%""></i></span>" } else { '<span></span>' }
-            $sizeCell = if ($null -ne $node.Bytes) { "<span class=""num"">$(& $enc (Format-KeeperSize -DataValue $node.Bytes))</span>" } else { '<span></span>' }
-            $filesCell = if ($null -ne $node.Files) { "<span class=""num files"">$(& $enc ('{0:N0}' -f [long]$node.Files)) $(if ([long]$node.Files -eq 1) { 'file' } else { 'files' })</span>" } else { '<span></span>' }
+            $barCell = if ($null -ne $node.Bytes) {
+                "<span class=""bar""><i style=""width:$(& $percent ([long]$node.Bytes) $parentBytes)%""></i></span>" 
+            }
+            else {
+                '<span></span>' 
+            }
+            $sizeCell = if ($null -ne $node.Bytes) {
+                "<span class=""num"">$(& $enc (Format-KeeperSize -DataValue $node.Bytes))</span>" 
+            }
+            else {
+                '<span></span>' 
+            }
+            $filesCell = if ($null -ne $node.Files) {
+                "<span class=""num files"">$(& $enc ('{0:N0}' -f [long]$node.Files)) $(if ([long]$node.Files -eq 1) { 'file' } else { 'files' })</span>" 
+            }
+            else {
+                '<span></span>' 
+            }
             $ageCell = "<span class=""num age"">$(& $enc (& $ageText $node.NewestTicks))</span>"
-            $markCell = if ($tag) { "<span class=""mark $tag"">$(& $markText $tag)</span>" } else { '<span></span>' }
+            $markCell = if ($tag) {
+                "<span class=""mark $tag"">$(& $markText $tag)</span>" 
+            }
+            else {
+                '<span></span>' 
+            }
             $cells = "<span class=""name"" title=""$(& $enc $node.Path)"">$(& $enc $name)</span>$barCell$sizeCell$filesCell$ageCell$markCell"
             $hasChild = ($node.Kind -eq 'Folder') -and ($i + 1 -lt $nodeList.Count) -and ([int]$nodeList[$i + 1].Depth -gt $depth)
             if ($hasChild) {
-                $openAttribute = if ($hasTag[$i]) { ' open' } else { '' }
+                $openAttribute = if ($hasTag[$i]) {
+                    ' open' 
+                }
+                else {
+                    '' 
+                }
                 $null = $html.AppendLine("<details$openAttribute><summary class=""row"" id=""n$i"">$cells</summary>")
                 $open.Add($depth)
                 $openBytes.Add([long]$node.Bytes)
             }
             else {
-                $dim = if ($node.Kind -in 'Folder', 'File') { '' } else { ' dim' }
+                $dim = if ($node.Kind -in 'Folder', 'File') {
+                    '' 
+                }
+                else {
+                    ' dim' 
+                }
                 $null = $html.AppendLine("<div class=""row leaf$dim"" id=""n$i"">$cells</div>")
             }
         }
@@ -233,7 +363,9 @@ function ConvertTo-KeeperHtmlReport {
         foreach ($space in @($Drive)) {
             $null = $html.AppendLine("<tr><td>$(& $enc $space.Mount)</td><td>$(& $enc $space.Format)</td><td class=""num"">$(& $enc (Format-KeeperSize -DataValue $space.TotalBytes))</td><td class=""num"">$(& $enc (Format-KeeperSize -DataValue $space.UsedBytes))</td><td class=""num"">$(& $enc (Format-KeeperSize -DataValue $space.FreeBytes))</td><td><span class=""bar used""><i style=""width:$(& $percent ([long]$space.UsedBytes) ([long]$space.TotalBytes))%""></i></span></td></tr>")
         }
-        if (@($Drive).Count -eq 0) { $null = $html.AppendLine('<tr><td colspan="6" class="muted">No drive could be read.</td></tr>') }
+        if (@($Drive).Count -eq 0) {
+            $null = $html.AppendLine('<tr><td colspan="6" class="muted">No drive could be read.</td></tr>') 
+        }
         $null = $html.AppendLine('</tbody></table></section>')
 
         $null = $html.AppendLine('<section><h2>What the scan skipped</h2><ul class="skipped">')

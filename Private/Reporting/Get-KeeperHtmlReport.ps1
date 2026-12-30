@@ -4,14 +4,23 @@ function Get-KeeperHtmlReport {
     .SYNOPSIS
         Scans a folder, builds the HTML storage report and writes it to a file.
     .NOTES
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
-        -  Author:        Curtis Leggett                                  -
-        =  Copyright:     2026 Divergent Cortex                           =
-        -  Organization:  Divergent Cortex                                -
-        =  Version:       See docs/CHANGELOG.md                           =
-        =-=-                       =-=-=-=-=-=-=-=                     -=-=
-        -  it is not water they seek, but the truth beneath the trees     -
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+        #  /====================================================================\
+        #  |                                                                    |
+        #  |   .---.     G R O U N D S K E E P E R                              |
+        #  |   |___|                                                            |
+        #  |     |       D I V E R G E N T   C O R T E X                        |
+        #  |     |                                                              |
+        #  |   .-^-.     Author     : Curtis Leggett                            |
+        #  |   |   |     Copyright  : 2026 Divergent Cortex                     |
+        #  |    \ /      License    : MIT                                       |
+        #  |     V       Version    : See docs/CHANGELOG.md                     |
+        #  |                                                                    |
+        #  |====================================================================|
+        #  |                                                                    |
+        #  |         One man's preservation...                                  |
+        #  |                       is another man's infestation.                |
+        #  |                                                                    |
+        #  \====================================================================/
     .DESCRIPTION
         Checks the file name first, then builds the page with Get-KeeperHtmlPage and writes it as UTF-8
         without a byte order mark. The file name must end in .html or .htm, so the report can never
@@ -74,19 +83,36 @@ function Get-KeeperHtmlReport {
             Success       = $success
             Report        = $report
             Reason        = $reason
-            ExceptionType = if ($exception) { $exception.Exception.GetType().Name } else { $null }
-            Message       = if ($exception) { $exception.Exception.Message } else { $reason }
+            ExceptionType = if ($exception) {
+                $exception.Exception.GetType().Name 
+            }
+            else {
+                $null 
+            }
+            Message       = if ($exception) {
+                $exception.Exception.Message 
+            }
+            else {
+                $reason 
+            }
             ExitCode      = $code
         }
     }
     if ([string]::IsNullOrWhiteSpace($OutFile)) {
         $settingArgument = @{}
-        if ($PSBoundParameters.ContainsKey('SettingsPath')) { $settingArgument.SettingsPath = $SettingsPath }
+        if ($PSBoundParameters.ContainsKey('SettingsPath')) {
+            $settingArgument.SettingsPath = $SettingsPath 
+        }
         $folderName = [string](Get-KeeperSetting @settingArgument).Setting.ReportFolder
         if ($folderName -eq '~' -or $folderName -like '~/*' -or $folderName -like '~\*') {
             $folderName = Join-Path $HOME $folderName.Substring(1).TrimStart('/', '\')
         }
-        $reportFolder = if ([System.IO.Path]::IsPathRooted($folderName)) { $folderName } else { Join-Path $script:KeeperRoot $folderName }
+        $reportFolder = if ([System.IO.Path]::IsPathRooted($folderName)) {
+            $folderName 
+        }
+        else {
+            Join-Path $script:KeeperRoot $folderName 
+        }
         $OutFile = Join-Path $reportFolder ('Groundskeeper-{0}.html' -f (Get-Date).ToString('yyyyMMdd-HHmmss'))
     }
     $full = $OutFile
@@ -108,8 +134,12 @@ function Get-KeeperHtmlReport {
     }
 
     $pageArgument = @{ Path = $Path; MaxDepth = $MaxDepth; Top = $Top; CatalogPath = $CatalogPath }
-    if ($PSBoundParameters.ContainsKey('Scan')) { $pageArgument.Scan = $Scan }
-    if ($PSBoundParameters.ContainsKey('Finding')) { $pageArgument.Finding = $Finding }
+    if ($PSBoundParameters.ContainsKey('Scan')) {
+        $pageArgument.Scan = $Scan 
+    }
+    if ($PSBoundParameters.ContainsKey('Finding')) {
+        $pageArgument.Finding = $Finding 
+    }
     $page = Get-KeeperHtmlPage @pageArgument
     if (-not $page.Success) {
         return (& $outcome $false $null $page.Reason $null $page.ExitCode)
@@ -120,7 +150,9 @@ function Get-KeeperHtmlReport {
     try {
         Write-Log "Attempting HtmlReport write to '$full'" -Severity Verbose
         $folder = [System.IO.Path]::GetDirectoryName($full)
-        if (-not [System.IO.Directory]::Exists($folder)) { $null = [System.IO.Directory]::CreateDirectory($folder) }
+        if (-not [System.IO.Directory]::Exists($folder)) {
+            $null = [System.IO.Directory]::CreateDirectory($folder) 
+        }
         [System.IO.File]::WriteAllText($full, $page.Html, [System.Text.UTF8Encoding]::new($false))
         $size = ([System.IO.FileInfo]::new($full)).Length
     }
@@ -130,7 +162,9 @@ function Get-KeeperHtmlReport {
     }
 
     $ready = [long]0
-    foreach ($row in $page.Total) { $ready += [long]$row.ReadyBytes }
+    foreach ($row in $page.Total) {
+        $ready += [long]$row.ReadyBytes 
+    }
     $report = [pscustomobject]@{
         RecordType    = 'HtmlReport'
         Path          = $full

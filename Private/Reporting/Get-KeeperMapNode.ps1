@@ -4,14 +4,23 @@ function Get-KeeperMapNode {
     .SYNOPSIS
         Turns a directory scan model into the ordered lines of a storage tree, largest first at every level.
     .NOTES
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
-        -  Author:        Curtis Leggett                                  -
-        =  Copyright:     2026 Divergent Cortex                           =
-        -  Organization:  Divergent Cortex                                -
-        =  Version:       See docs/CHANGELOG.md                           =
-        =-=-                       =-=-=-=-=-=-=-=                     -=-=
-        -  it is not water they seek, but the truth beneath the trees     -
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+        #  /====================================================================\
+        #  |                                                                    |
+        #  |   .---.     G R O U N D S K E E P E R                              |
+        #  |   |___|                                                            |
+        #  |     |       D I V E R G E N T   C O R T E X                        |
+        #  |     |                                                              |
+        #  |   .-^-.     Author     : Curtis Leggett                            |
+        #  |   |   |     Copyright  : 2026 Divergent Cortex                     |
+        #  |    \ /      License    : MIT                                       |
+        #  |     V       Version    : See docs/CHANGELOG.md                     |
+        #  |                                                                    |
+        #  |====================================================================|
+        #  |                                                                    |
+        #  |         One man's preservation...                                  |
+        #  |                       is another man's infestation.                |
+        #  |                                                                    |
+        #  \====================================================================/
         Adapted from Dowser: Public/Get-DowserMap.ps1 (folders first, then files, one line each).
     .DESCRIPTION
         Walks the model from one root and lists, inside each folder, its sub-folders largest first,
@@ -70,18 +79,38 @@ function Get-KeeperMapNode {
             Success       = $success
             Node          = @($node)
             Reason        = $reason
-            ExceptionType = if ($exception) { $exception.Exception.GetType().Name } else { $null }
-            Message       = if ($exception) { $exception.Exception.Message } else { $reason }
+            ExceptionType = if ($exception) {
+                $exception.Exception.GetType().Name 
+            }
+            else {
+                $null 
+            }
+            Message       = if ($exception) {
+                $exception.Exception.Message 
+            }
+            else {
+                $reason 
+            }
             ExitCode      = $code
         }
     }
     $ignoreCase = -not ($IsLinux -or $IsMacOS)
-    $comparer = if ($ignoreCase) { [System.StringComparer]::OrdinalIgnoreCase } else { [System.StringComparer]::Ordinal }
+    $comparer = if ($ignoreCase) {
+        [System.StringComparer]::OrdinalIgnoreCase 
+    }
+    else {
+        [System.StringComparer]::Ordinal 
+    }
     $trimChars = [char[]]@('/', '\')
     $count = @($Scan.FolderPath).Count
     $start = $RootIndex
     if ($start -eq -2) {
-        $start = if (@($Scan.RootIndex).Count -gt 0) { [int]@($Scan.RootIndex)[0] } else { -1 }
+        $start = if (@($Scan.RootIndex).Count -gt 0) {
+            [int]@($Scan.RootIndex)[0] 
+        }
+        else {
+            -1 
+        }
     }
     if ($count -eq 0 -or $start -lt 0 -or $start -ge $count) {
         Write-Log "MapNode found no folder at index $start in a model of $count folder(s)" -Severity Warning
@@ -99,7 +128,12 @@ function Get-KeeperMapNode {
     $folderPath = $Scan.FolderPath
     $folderParent = $Scan.FolderParent
     $totalBytes = $Scan.FolderTotalBytes
-    $nameBytes = if ($NameShare -gt 0) { [long][math]::Ceiling([double]$totalBytes[$start] * $NameShare) } else { [long]::MaxValue }
+    $nameBytes = if ($NameShare -gt 0) {
+        [long][math]::Ceiling([double]$totalBytes[$start] * $NameShare) 
+    }
+    else {
+        [long]::MaxValue 
+    }
     $totalFiles = $Scan.FolderTotalFiles
     $newestTicks = $Scan.FolderNewestTicks
     $ownBytes = $Scan.FolderOwnBytes
@@ -109,7 +143,12 @@ function Get-KeeperMapNode {
         param($path)
         $trimmed = ([string]$path).TrimEnd($trimChars)
         $name = [System.IO.Path]::GetFileName($trimmed)
-        if ([string]::IsNullOrEmpty($name)) { $trimmed } else { $name }
+        if ([string]::IsNullOrEmpty($name)) {
+            $trimmed 
+        }
+        else {
+            $name 
+        }
     }
 
     $addLevel = {
@@ -127,9 +166,13 @@ function Get-KeeperMapNode {
                 $isForced = $forced.Contains($at)
                 $isLarge = $depth -le $MaxDepth -and [long]$totalBytes[$at] -ge $nameBytes
                 if ($isForced -or $isLarge -or ($depth -le $MaxDepth -and $shown -lt $Top)) {
-                    if (-not $isForced) { $shown++ }
+                    if (-not $isForced) {
+                        $shown++ 
+                    }
                     $tagText = $null
-                    if (-not $tag.TryGetValue($folderPath[$at], [ref]$tagText)) { $tagText = '' }
+                    if (-not $tag.TryGetValue($folderPath[$at], [ref]$tagText)) {
+                        $tagText = '' 
+                    }
                     $folderItem.Add([pscustomobject]@{
                             Depth = $depth; Kind = 'Folder'; Name = (& $leaf $folderPath[$at]); Path = $folderPath[$at]
                             Bytes = [long]$totalBytes[$at]; Files = [long]$totalFiles[$at]; NewestTicks = [long]$newestTicks[$at]
@@ -142,9 +185,16 @@ function Get-KeeperMapNode {
                     $rolledFiles += $totalFiles[$at]
                 }
             }
-            foreach ($item in $folderItem) { $level.Add($item) }
+            foreach ($item in $folderItem) {
+                $level.Add($item) 
+            }
             if ($rolledCount -gt 0 -and $depth -le $MaxDepth) {
-                $word = if ($rolledCount -eq 1) { 'smaller folder' } else { 'smaller folders' }
+                $word = if ($rolledCount -eq 1) {
+                    'smaller folder' 
+                }
+                else {
+                    'smaller folders' 
+                }
                 $level.Add([pscustomobject]@{
                         Depth = $depth; Kind = 'FolderRollup'; Name = "$rolledCount $word"; Path = ''
                         Bytes = $rolledBytes; Files = $rolledFiles; NewestTicks = [long]0
@@ -170,7 +220,12 @@ function Get-KeeperMapNode {
             }
             $otherFiles = [long]$ownFiles[$index] - $listedFiles
             if ($otherFiles -gt 0) {
-                $word = if ($otherFiles -eq 1) { 'other file' } else { 'other files' }
+                $word = if ($otherFiles -eq 1) {
+                    'other file' 
+                }
+                else {
+                    'other files' 
+                }
                 $level.Add([pscustomobject]@{
                         Depth = $depth; Kind = 'FileRollup'; Name = "$otherFiles $word"; Path = ''
                         Bytes = [long]$ownBytes[$index] - $listedBytes; Files = $otherFiles; NewestTicks = [long]0
@@ -200,10 +255,14 @@ function Get-KeeperMapNode {
                 }
             }
         }
-        if ($level.Count -gt 0) { $level[$level.Count - 1].IsLast = $true }
+        if ($level.Count -gt 0) {
+            $level[$level.Count - 1].IsLast = $true 
+        }
         foreach ($item in $level) {
             $nodes.Add($item)
-            if ($item.Kind -eq 'Folder') { & $addLevel $item.Index ($depth + 1) }
+            if ($item.Kind -eq 'Folder') {
+                & $addLevel $item.Index ($depth + 1) 
+            }
         }
     }
 
@@ -226,26 +285,37 @@ function Get-KeeperMapNode {
             $trimmed = ([string]$path).TrimEnd($trimChars)
             $parent = [System.IO.Path]::GetDirectoryName($trimmed)
             $at = -1
-            if (-not [string]::IsNullOrEmpty($parent) -and $indexByPath.TryGetValue($parent, [ref]$at)) { $at } else { -1 }
+            if (-not [string]::IsNullOrEmpty($parent) -and $indexByPath.TryGetValue($parent, [ref]$at)) {
+                $at 
+            }
+            else {
+                -1 
+            }
         }
         foreach ($file in @($Scan.LargeFile)) {
             $at = & $parentOf $file.Path
             if ($at -ge 0) {
-                if (-not $fileIn.ContainsKey($at)) { $fileIn[$at] = [System.Collections.Generic.List[object]]::new() }
+                if (-not $fileIn.ContainsKey($at)) {
+                    $fileIn[$at] = [System.Collections.Generic.List[object]]::new() 
+                }
                 $fileIn[$at].Add($file)
             }
         }
         foreach ($entry in @($Scan.Link)) {
             $at = & $parentOf $entry
             if ($at -ge 0) {
-                if (-not $linkIn.ContainsKey($at)) { $linkIn[$at] = [System.Collections.Generic.List[string]]::new() }
+                if (-not $linkIn.ContainsKey($at)) {
+                    $linkIn[$at] = [System.Collections.Generic.List[string]]::new() 
+                }
                 $linkIn[$at].Add([string]$entry)
             }
         }
         foreach ($entry in @($Scan.Boundary)) {
             $at = & $parentOf $entry
             if ($at -ge 0) {
-                if (-not $boundaryIn.ContainsKey($at)) { $boundaryIn[$at] = [System.Collections.Generic.List[string]]::new() }
+                if (-not $boundaryIn.ContainsKey($at)) {
+                    $boundaryIn[$at] = [System.Collections.Generic.List[string]]::new() 
+                }
                 $boundaryIn[$at].Add([string]$entry)
             }
         }
@@ -253,7 +323,9 @@ function Get-KeeperMapNode {
             $tag[[string]$key] = [string]$TagByPath[$key]
             $at = -1
             if ($indexByPath.TryGetValue([string]$key, [ref]$at)) {
-                while ($at -ge 0 -and $at -ne $start -and $forced.Add($at)) { $at = $folderParent[$at] }
+                while ($at -ge 0 -and $at -ne $start -and $forced.Add($at)) {
+                    $at = $folderParent[$at] 
+                }
             }
         }
         & $addLevel $start 0

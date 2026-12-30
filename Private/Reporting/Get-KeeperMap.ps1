@@ -4,14 +4,23 @@ function Get-KeeperMap {
     .SYNOPSIS
         Prints a folder tree of this machine's storage, largest first, marking the places Groundskeeper can clean.
     .NOTES
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
-        -  Author:        Curtis Leggett                                  -
-        =  Copyright:     2026 Divergent Cortex                           =
-        -  Organization:  Divergent Cortex                                -
-        =  Version:       See docs/CHANGELOG.md                           =
-        =-=-                       =-=-=-=-=-=-=-=                     -=-=
-        -  it is not water they seek, but the truth beneath the trees     -
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+        #  /====================================================================\
+        #  |                                                                    |
+        #  |   .---.     G R O U N D S K E E P E R                              |
+        #  |   |___|                                                            |
+        #  |     |       D I V E R G E N T   C O R T E X                        |
+        #  |     |                                                              |
+        #  |   .-^-.     Author     : Curtis Leggett                            |
+        #  |   |   |     Copyright  : 2026 Divergent Cortex                     |
+        #  |    \ /      License    : MIT                                       |
+        #  |     V       Version    : See docs/CHANGELOG.md                     |
+        #  |                                                                    |
+        #  |====================================================================|
+        #  |                                                                    |
+        #  |         One man's preservation...                                  |
+        #  |                       is another man's infestation.                |
+        #  |                                                                    |
+        #  \====================================================================/
         Adapted from Dowser: Public/Get-DowserMap.ps1 (tree characters, markers, trunk, annotations and
         summary), Public/Measure-DowserDiskUsage.ps1 (the scan) and Private/Format-DowserSize.ps1.
     .DESCRIPTION
@@ -88,8 +97,12 @@ function Get-KeeperMap {
     $showModified = $Show -contains 'Modified'
 
     $modelArgument = @{ Path = $Path; MaxDepth = $MaxDepth; Top = $Top; CatalogPath = $CatalogPath }
-    if ($null -ne $Scan) { $modelArgument.Scan = $Scan }
-    if ($null -ne $Finding) { $modelArgument.Finding = $Finding }
+    if ($null -ne $Scan) {
+        $modelArgument.Scan = $Scan 
+    }
+    if ($null -ne $Finding) {
+        $modelArgument.Finding = $Finding 
+    }
     $built = Get-KeeperMapModel @modelArgument
     if (-not $built.Success) {
         Write-Log "Get-KeeperMap has nothing to draw for '$Path': $($built.Reason)" -Severity Warning
@@ -104,7 +117,9 @@ function Get-KeeperMap {
     try {
         if (-not $Ascii) {
             $isUtf8 = ([Console]::OutputEncoding.WebName -eq 'utf-8')
-            if (-not $isUtf8) { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) }
+            if (-not $isUtf8) {
+                [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding($false) 
+            }
         }
     }
     catch {
@@ -128,7 +143,9 @@ function Get-KeeperMap {
 
     $useColor = -not $NoColor -and -not $env:NO_COLOR
     if ($useColor) {
-        try { $useColor = (-not [Console]::IsOutputRedirected) -and $Host.UI.SupportsVirtualTerminal }
+        try {
+            $useColor = (-not [Console]::IsOutputRedirected) -and $Host.UI.SupportsVirtualTerminal 
+        }
         catch {
             $useColor = $false
             Write-Log "ColorCheck could not read the console state, colour is off: $($_.Exception.GetType().Name): $($_.Exception.Message)" -Severity Verbose
@@ -137,23 +154,44 @@ function Get-KeeperMap {
     $esc = [string][char]27
     $paint = {
         param($text, $code)
-        if ($useColor -and $code) { "$esc[${code}m$text$esc[0m" } else { $text }
+        if ($useColor -and $code) {
+            "$esc[${code}m$text$esc[0m" 
+        }
+        else {
+            $text 
+        }
     }
     $sizeCode = {
         param($bytes)
-        if ($null -eq $bytes -or $rootBytes -le 0) { return '' }
+        if ($null -eq $bytes -or $rootBytes -le 0) {
+            return '' 
+        }
         $share = [double]$bytes / [double]$rootBytes
-        if ($share -ge 0.25) { '91' } elseif ($share -ge 0.10) { '93' } else { '' }
+        if ($share -ge 0.25) {
+            '91' 
+        }
+        elseif ($share -ge 0.10) {
+            '93' 
+        }
+        else {
+            '' 
+        }
     }
     $nowUtc = [datetime]::UtcNow
     $annotate = {
         param($bytes, $files, $ticks)
         $text = ''
-        if ($showSize -and $null -ne $bytes) { $text += " [$(Format-KeeperSize -DataValue $bytes)]" }
-        if ($showCount -and $null -ne $files) { $text += " [$files files]" }
+        if ($showSize -and $null -ne $bytes) {
+            $text += " [$(Format-KeeperSize -DataValue $bytes)]" 
+        }
+        if ($showCount -and $null -ne $files) {
+            $text += " [$files files]" 
+        }
         if ($showModified -and $ticks -gt 0) {
             $age = Format-KeeperAge -Timestamp ([datetime]::new([long]$ticks, [System.DateTimeKind]::Utc)) -Now $nowUtc
-            if ($age) { $text += " [$age]" }
+            if ($age) {
+                $text += " [$age]" 
+            }
         }
         $text
     }
@@ -162,11 +200,15 @@ function Get-KeeperMap {
     $segment = @()
     if ($rootPath -match '^(\\\\|//)([^\\/]+)[\\/]+([^\\/]+)[\\/]*(.*)') {
         $segment += $Matches[2]; $segment += $Matches[3]
-        if ($Matches[4]) { $segment += $Matches[4] -split '[\\/]' }
+        if ($Matches[4]) {
+            $segment += $Matches[4] -split '[\\/]' 
+        }
     }
     elseif ($rootPath -match '^([a-zA-Z]:)[\\/]*(.*)') {
         $segment += $Matches[1]
-        if ($Matches[2]) { $segment += $Matches[2] -split '[\\/]' }
+        if ($Matches[2]) {
+            $segment += $Matches[2] -split '[\\/]' 
+        }
     }
     else {
         $segment += $rootPath -split '[\\/]'
@@ -174,7 +216,12 @@ function Get-KeeperMap {
     $segment = @($segment | Where-Object { $_ -ne '' })
     $trunkIndent = ''
     for ($i = 0; $i -lt $segment.Count; $i++) {
-        $slash = if ($i -lt $segment.Count - 1) { $separator } else { '' }
+        $slash = if ($i -lt $segment.Count - 1) {
+            $separator 
+        }
+        else {
+            '' 
+        }
         $rootNote = ''
         if ($i -eq $segment.Count - 1) {
             $rootNote = & $annotate $rootBytes $Scan.FolderTotalFiles[$rootIndex] $Scan.FolderNewestTicks[$rootIndex]
@@ -187,47 +234,90 @@ function Get-KeeperMap {
     $tagged = 0
     foreach ($node in $built.Node) {
         $prefix = [string]$prefixAt[$node.Depth]
-        $connector = if ($node.IsLast) { $last } else { $branch }
-        $prefixAt[$node.Depth + 1] = $prefix + $(if ($node.IsLast) { $space } else { $pipe })
+        $connector = if ($node.IsLast) {
+            $last 
+        }
+        else {
+            $branch 
+        }
+        $prefixAt[$node.Depth + 1] = $prefix + $(if ($node.IsLast) {
+                $space 
+            }
+            else {
+                $pipe 
+            })
         $note = ''
         $marker = $folderChar
         $name = $node.Name
         switch ($node.Kind) {
-            'Folder' { $name = "$($node.Name)$separator"; $note = & $annotate $node.Bytes $node.Files $node.NewestTicks }
-            'Boundary' { $name = "$($node.Name)$separator"; $note = ' [other filesystem, not entered]' }
-            'FolderRollup' { $note = & $annotate $node.Bytes $node.Files 0 }
-            'File' { $marker = $fileChar; $note = & $annotate $node.Bytes $null 0 }
-            'FileRollup' { $marker = $fileChar; $note = & $annotate $node.Bytes $null 0 }
-            'Link' { $marker = $linkChar; $note = ' [link, not followed]' }
-            'LinkRollup' { $marker = $linkChar }
+            'Folder' {
+                $name = "$($node.Name)$separator"; $note = & $annotate $node.Bytes $node.Files $node.NewestTicks 
+            }
+            'Boundary' {
+                $name = "$($node.Name)$separator"; $note = ' [other filesystem, not entered]' 
+            }
+            'FolderRollup' {
+                $note = & $annotate $node.Bytes $node.Files 0 
+            }
+            'File' {
+                $marker = $fileChar; $note = & $annotate $node.Bytes $null 0 
+            }
+            'FileRollup' {
+                $marker = $fileChar; $note = & $annotate $node.Bytes $null 0 
+            }
+            'Link' {
+                $marker = $linkChar; $note = ' [link, not followed]' 
+            }
+            'LinkRollup' {
+                $marker = $linkChar 
+            }
         }
         $text = & $paint "$name$note" (& $sizeCode $node.Bytes)
         $mark = ''
         if ($node.Tag) {
             $tagged++
-            $markCode = if ($node.Tag -eq 'safe to clean') { '32' } else { '36' }
+            $markCode = if ($node.Tag -eq 'safe to clean') {
+                '32' 
+            }
+            else {
+                '36' 
+            }
             $mark = ' ' + (& $paint "[$($node.Tag)]" $markCode)
         }
         $line.Add("$prefix$connector $marker $text$mark")
         if ($node.Kind -eq 'Link') {
             $target = ''
-            try { $target = [string]@((Get-Item -LiteralPath $node.Path -Force -ErrorAction Stop).Target)[0] }
-            catch { Write-Log "LinkTarget could not read '$($node.Path)': $($_.Exception.GetType().Name): $($_.Exception.Message)" -Severity Verbose }
-            if ($target) { $line.Add("$($prefixAt[$node.Depth + 1]) $targetChar $target") }
+            try {
+                $target = [string]@((Get-Item -LiteralPath $node.Path -Force -ErrorAction Stop).Target)[0] 
+            }
+            catch {
+                Write-Log "LinkTarget could not read '$($node.Path)': $($_.Exception.GetType().Name): $($_.Exception.Message)" -Severity Verbose 
+            }
+            if ($target) {
+                $line.Add("$($prefixAt[$node.Depth + 1]) $targetChar $target") 
+            }
         }
     }
 
     if ($EmitSummary) {
         $line.Add('Summary:')
         $line.Add("  Scan: MaxDepth=$MaxDepth, Top=$Top, other filesystems and links are listed, not followed")
-        if (-not $Scan.Complete) { $line.Add("  Scan stopped early: $($Scan.Reason); the totals cover what was read") }
+        if (-not $Scan.Complete) {
+            $line.Add("  Scan stopped early: $($Scan.Reason); the totals cover what was read") 
+        }
         $line.Add("  Folders: $($Scan.DirectoryCount)")
         $line.Add("  Files: $($Scan.TotalFiles)")
-        if ($Scan.LinkCount -gt 0) { $line.Add("  Symlinks: $($Scan.LinkCount) (not followed)") }
-        if ($Scan.BoundaryCount -gt 0) { $line.Add("  Other filesystems: $($Scan.BoundaryCount) (not entered)") }
+        if ($Scan.LinkCount -gt 0) {
+            $line.Add("  Symlinks: $($Scan.LinkCount) (not followed)") 
+        }
+        if ($Scan.BoundaryCount -gt 0) {
+            $line.Add("  Other filesystems: $($Scan.BoundaryCount) (not entered)") 
+        }
         if ($Scan.UnreadableCount -gt 0) {
             $line.Add("  Skipped: $($Scan.UnreadableCount) place(s) could not be read")
-            foreach ($skipped in @($Scan.Unreadable | Select-Object -First 5)) { $line.Add("    $($skipped.Path) ($($skipped.ExceptionType))") }
+            foreach ($skipped in @($Scan.Unreadable | Select-Object -First 5)) {
+                $line.Add("    $($skipped.Path) ($($skipped.ExceptionType))") 
+            }
         }
         $line.Add("  Total size: $(Format-KeeperSize -DataValue $rootBytes)")
         $line.Add("  Scanned in: $($Scan.Seconds) s")
