@@ -1,0 +1,63 @@
+function Get-KeeperSmartAssessment {
+    <#
+    .SYNOPSIS
+        Separates current SMART failures, incomplete queries and historical warnings.
+    .PARAMETER Data
+        Parsed smartctl JSON.
+    .PARAMETER ExitCode
+        Native smartctl status bitmask.
+    .OUTPUTS
+        Health status, reason and reported media counters. Missing counters remain null.
+    #>
+    [CmdletBinding()]
+    [OutputType([pscustomobject])]
+    param(
+        [Parameter(Mandatory = $true)]$Data,
+        [Parameter(Mandatory = $true)][int]$ExitCode
+    )
+
+    $nvme = $Data.nvme_smart_health_information_log
+    $result = [pscustomobject]@{
+        HealthStatus = 'Unknown'
+        Reason = 'SmartDataUnavailable'
+        CriticalWarning = $nvme.critical_warning
+        MediaErrors = $nvme.media_errors
+        ReallocatedSectors = $null
+        PendingSectors = $null
+        OfflineUncorrectable = $null
+    }
+    foreach ($attribute in $Data.ata_smart_attributes.table) {
+        switch ($attribute.name) {
+            'Reallocated_Sector_Ct' { $result.ReallocatedSectors = $attribute.raw.value }
+            'Current_Pending_Sector' { $result.PendingSectors = $attribute.raw.value }
+            'Offline_Uncorrectable' { $result.OfflineUncorrectable = $attribute.raw.value }
+        }
+    }
+
+    # smartctl(8) EXIT STATUS: bits 3/4 current failures, 0-2 query errors, 5-7 history.
+    $passed = $Data.smart_status.passed
+    if ($ExitCode -lt 0 -or $ExitCode -gt 255) {
+        $result.Reason = 'SmartQueryIncomplete'
+    }
+    elseif (($ExitCode -band 24) -or ($passed -is [bool] -and -not $passed) -or $result.CriticalWarning -gt 0) {
+        $result.HealthStatus = 'Unhealthy'
+        $result.Reason = 'SmartFailure'
+    }
+    elseif ($ExitCode -band 7) {
+        $result.Reason = 'SmartQueryIncomplete'
+    }
+    elseif ($result.MediaErrors -gt 0 -or $result.PendingSectors -gt 0 -or
+            $result.ReallocatedSectors -gt 0 -or $result.OfflineUncorrectable -gt 0) {
+        $result.HealthStatus = 'Warning'
+        $result.Reason = 'MediaErrorsReported'
+    }
+    elseif ($ExitCode -band 224) {
+        $result.HealthStatus = 'Warning'
+        $result.Reason = 'SmartHistoryWarning'
+    }
+    elseif ($passed -is [bool] -and $passed) {
+        $result.HealthStatus = 'Healthy'
+        $result.Reason = $null
+    }
+    return $result
+}
