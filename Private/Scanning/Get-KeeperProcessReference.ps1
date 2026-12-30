@@ -3,14 +3,23 @@ function Get-KeeperProcessReference {
     .SYNOPSIS
         Lists the strings one Linux process holds that mention any of the given folders.
     .NOTES
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
-        -  Author:        Curtis Leggett                                  -
-        =  Copyright:     2026 Divergent Cortex                           =
-        -  Organization:  Divergent Cortex                                -
-        =  Version:       See docs/CHANGELOG.md                           =
-        =-=-                       =-=-=-=-=-=-=-=                     -=-=
-        -  it is not water they seek, but the truth beneath the trees     -
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+        #  /====================================================================\
+        #  |                                                                    |
+        #  |   .---.     G R O U N D S K E E P E R                              |
+        #  |   |___|                                                            |
+        #  |     |       D I V E R G E N T   C O R T E X                        |
+        #  |     |                                                              |
+        #  |   .-^-.     Author     : Curtis Leggett                            |
+        #  |   |   |     Copyright  : 2026 Divergent Cortex                     |
+        #  |    \ /      License    : MIT                                       |
+        #  |     V       Version    : See docs/CHANGELOG.md                     |
+        #  |                                                                    |
+        #  |====================================================================|
+        #  |                                                                    |
+        #  |         One man's preservation...                                  |
+        #  |                       is another man's infestation.                |
+        #  |                                                                    |
+        #  \====================================================================/
     .DESCRIPTION
         Reads, from one /proc/<pid> folder, the working directory, the executable, every open
         file descriptor, the mapped files, the command line arguments and the environment, and
@@ -58,7 +67,9 @@ function Get-KeeperProcessReference {
     $unreadable = 0
     $keepIfUnderRoot = {
         param($text)
-        if ([string]::IsNullOrEmpty($text)) { return }
+        if ([string]::IsNullOrEmpty($text)) {
+            return 
+        }
         foreach ($prefix in $RootPrefix) {
             if ($text.IndexOf($prefix, [System.StringComparison]::Ordinal) -ge 0) {
                 [void]$held.Add($text)
@@ -73,11 +84,15 @@ function Get-KeeperProcessReference {
     foreach ($linkName in @('cwd', 'exe')) {
         try {
             $target = [System.IO.FileInfo]::new((Join-Path $ProcDirectory $linkName)).LinkTarget
-            if ($linkName -eq 'exe') { $exeTarget = $target }
+            if ($linkName -eq 'exe') {
+                $exeTarget = $target 
+            }
             & $keepIfUnderRoot $target
         }
         catch {
-            if (Test-Path -LiteralPath $ProcDirectory) { $unreadable++ }
+            if (Test-Path -LiteralPath $ProcDirectory) {
+                $unreadable++ 
+            }
         }
     }
 
@@ -86,7 +101,9 @@ function Get-KeeperProcessReference {
         $descriptors = [System.IO.Directory]::GetFileSystemEntries((Join-Path $ProcDirectory 'fd'))
     }
     catch {
-        if (Test-Path -LiteralPath $ProcDirectory) { $unreadable++ }
+        if (Test-Path -LiteralPath $ProcDirectory) {
+            $unreadable++ 
+        }
     }
     foreach ($descriptor in $descriptors) {
         try {
@@ -107,7 +124,9 @@ function Get-KeeperProcessReference {
         }
     }
     catch {
-        if (Test-Path -LiteralPath $ProcDirectory) { $unreadable++ }
+        if (Test-Path -LiteralPath $ProcDirectory) {
+            $unreadable++ 
+        }
     }
 
     try {
@@ -117,7 +136,9 @@ function Get-KeeperProcessReference {
         }
     }
     catch {
-        if (Test-Path -LiteralPath $ProcDirectory) { $unreadable++ }
+        if (Test-Path -LiteralPath $ProcDirectory) {
+            $unreadable++ 
+        }
     }
 
     # a seat started from a cache version keeps that path in its environment and hands it to its children
@@ -126,12 +147,16 @@ function Get-KeeperProcessReference {
             $equals = $variable.IndexOf('=')
             if ($equals -ge 0) {
                 & $keepIfUnderRoot $variable.Substring($equals + 1)
-                if ($variable.Substring(0, $equals) -ceq 'SYNAPSE_AGENT_ID') { $agentId = $variable.Substring($equals + 1) }
+                if ($variable.Substring(0, $equals) -ceq 'SYNAPSE_AGENT_ID') {
+                    $agentId = $variable.Substring($equals + 1) 
+                }
             }
         }
     }
     catch {
-        if (Test-Path -LiteralPath $ProcDirectory) { $unreadable++ }
+        if (Test-Path -LiteralPath $ProcDirectory) {
+            $unreadable++ 
+        }
     }
 
     $seat = $null
@@ -143,7 +168,9 @@ function Get-KeeperProcessReference {
         # a deleted executable reads as 'name (deleted)', and a launcher may add .exe or .js
         $programName = {
             param($path)
-            if ([string]::IsNullOrEmpty($path)) { return '' }
+            if ([string]::IsNullOrEmpty($path)) {
+                return '' 
+            }
             $live = $path -replace ' \(deleted\)$', ''
             $leaf = [System.IO.Path]::GetFileName($live)
             return ($leaf -replace '\.(exe|js)$', '')
@@ -151,24 +178,28 @@ function Get-KeeperProcessReference {
         $names = @((& $programName ($argumentList | Select-Object -First 1)), (& $programName $exeTarget))
         $programLabel = @($names | Where-Object { $_ })[0]
         foreach ($candidate in $SeatName) {
-            if ($names -contains $candidate) { $seat = $candidate; break }
+            if ($names -contains $candidate) {
+                $seat = $candidate; break 
+            }
         }
         if ($null -ne $seat -and $PSBoundParameters.ContainsKey('BootTimeUtc')) {
             $start = Get-KeeperProcessStartTime -ProcDirectory $ProcDirectory -BootTimeUtc $BootTimeUtc
             $startKnown = $start.Success
             $startUtc = $start.StartUtc
-            if (-not $start.Success) { $startReason = "$($start.Reason): $($start.Message)" }
+            if (-not $start.Success) {
+                $startReason = "$($start.Reason): $($start.Message)" 
+            }
         }
     }
 
     return [pscustomobject]@{
-        Paths          = @($held)
-        Unreadable     = $unreadable
-        ProgramName    = $programLabel
-        AgentId        = $agentId
-        SeatName       = $seat
-        SeatStartKnown = $startKnown
-        SeatStartUtc   = $startUtc
+        Paths           = @($held)
+        Unreadable      = $unreadable
+        ProgramName     = $programLabel
+        AgentId         = $agentId
+        SeatName        = $seat
+        SeatStartKnown  = $startKnown
+        SeatStartUtc    = $startUtc
         SeatStartReason = $startReason
     }
 }

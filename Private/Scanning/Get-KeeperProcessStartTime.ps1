@@ -4,14 +4,23 @@ function Get-KeeperProcessStartTime {
     .SYNOPSIS
         Reads when a Linux process started from its /proc stat file.
     .NOTES
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
-        -  Author:        Curtis Leggett                                  -
-        =  Copyright:     2026 Divergent Cortex                           =
-        -  Organization:  Divergent Cortex                                -
-        =  Version:       See docs/CHANGELOG.md                           =
-        =-=-                       =-=-=-=-=-=-=-=                     -=-=
-        -  it is not water they seek, but the truth beneath the trees     -
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+        #  /====================================================================\
+        #  |                                                                    |
+        #  |   .---.     G R O U N D S K E E P E R                              |
+        #  |   |___|                                                            |
+        #  |     |       D I V E R G E N T   C O R T E X                        |
+        #  |     |                                                              |
+        #  |   .-^-.     Author     : Curtis Leggett                            |
+        #  |   |   |     Copyright  : 2026 Divergent Cortex                     |
+        #  |    \ /      License    : MIT                                       |
+        #  |     V       Version    : See docs/CHANGELOG.md                     |
+        #  |                                                                    |
+        #  |====================================================================|
+        #  |                                                                    |
+        #  |         One man's preservation...                                  |
+        #  |                       is another man's infestation.                |
+        #  |                                                                    |
+        #  \====================================================================/
     .DESCRIPTION
         Field 22 of /proc/<pid>/stat is the start time in clock ticks since boot. The command
         name in field 2 sits in parentheses and may hold spaces, so the fields are counted from
@@ -50,8 +59,18 @@ function Get-KeeperProcessStartTime {
             Success       = $success
             StartUtc      = $start
             Reason        = $reason
-            ExceptionType = if ($exception) { $exception.Exception.GetType().Name } else { $null }
-            Message       = if ($exception) { $exception.Exception.Message } else { $reason }
+            ExceptionType = if ($exception) {
+                $exception.Exception.GetType().Name 
+            }
+            else {
+                $null 
+            }
+            Message       = if ($exception) {
+                $exception.Exception.Message 
+            }
+            else {
+                $reason 
+            }
             ExitCode      = $code
         }
     }

@@ -1,15 +1,34 @@
 #Requires -Modules @{ModuleName='Pester';ModuleVersion='5.0'}
 <#
-.SYNOPSIS
-    Pester coverage for the storage scan: the folder worker, the wave scan and the mount list.
+    .SYNOPSIS
+        Pester coverage for the storage scan: the folder worker, the wave scan and the mount list.
 
-.DESCRIPTION
-    Builds a small folder tree and proves sizes roll up across waves, links are listed and not
-    followed, other-filesystem folders are listed and not entered, unreadable folders are listed,
-    and a wave the pool reports as incomplete stops the scan with Complete false.
+    .NOTES
+        #  /====================================================================\
+        #  |                                                                    |
+        #  |   .---.     G R O U N D S K E E P E R                              |
+        #  |   |___|                                                            |
+        #  |     |       D I V E R G E N T   C O R T E X                        |
+        #  |     |                                                              |
+        #  |   .-^-.     Author     : Curtis Leggett                            |
+        #  |   |   |     Copyright  : 2026 Divergent Cortex                     |
+        #  |    \ /      License    : MIT                                       |
+        #  |     V       Version    : See docs/CHANGELOG.md                     |
+        #  |                                                                    |
+        #  |====================================================================|
+        #  |                                                                    |
+        #  |         One man's preservation...                                  |
+        #  |                       is another man's infestation.                |
+        #  |                                                                    |
+        #  \====================================================================/
 
-.EXAMPLE
-    Invoke-Pester -Path ./Tests/Get-KeeperDirectoryScan.Tests.ps1 -Output Detailed
+    .DESCRIPTION
+        Builds a small folder tree and proves sizes roll up across waves, links are listed and not
+        followed, other-filesystem folders are listed and not entered, unreadable folders are listed,
+        and a wave the pool reports as incomplete stops the scan with Complete false.
+
+    .EXAMPLE
+        Invoke-Pester -Path ./Tests/Get-KeeperDirectoryScan.Tests.ps1 -Output Detailed
 #>
 
 BeforeDiscovery {

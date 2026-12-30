@@ -5,14 +5,23 @@ function Get-KeeperDirectoryScan {
     .SYNOPSIS
         Scans one or more folder trees once on the shared runspace pool and returns the sizes of every folder in them.
     .NOTES
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
-        -  Author:        Curtis Leggett                                  -
-        =  Copyright:     2026 Divergent Cortex                           =
-        -  Organization:  Divergent Cortex                                -
-        =  Version:       See docs/CHANGELOG.md                           =
-        =-=-                       =-=-=-=-=-=-=-=                     -=-=
-        -  it is not water they seek, but the truth beneath the trees     -
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+        #  /====================================================================\
+        #  |                                                                    |
+        #  |   .---.     G R O U N D S K E E P E R                              |
+        #  |   |___|                                                            |
+        #  |     |       D I V E R G E N T   C O R T E X                        |
+        #  |     |                                                              |
+        #  |   .-^-.     Author     : Curtis Leggett                            |
+        #  |   |   |     Copyright  : 2026 Divergent Cortex                     |
+        #  |    \ /      License    : MIT                                       |
+        #  |     V       Version    : See docs/CHANGELOG.md                     |
+        #  |                                                                    |
+        #  |====================================================================|
+        #  |                                                                    |
+        #  |         One man's preservation...                                  |
+        #  |                       is another man's infestation.                |
+        #  |                                                                    |
+        #  \====================================================================/
         Adapted from Dowser: Public/Measure-DowserDiskUsage.ps1 (sizes, large files, extension totals).
     .DESCRIPTION
         Runs the trees in waves. Each wave hands a list of folders to Read-KeeperDirectoryWorker on
@@ -93,7 +102,12 @@ function Get-KeeperDirectoryScan {
     $reason = ''
     $complete = $false
     $ignoreCase = -not ($IsLinux -or $IsMacOS)
-    $comparer = if ($ignoreCase) { [System.StringComparer]::OrdinalIgnoreCase } else { [System.StringComparer]::Ordinal }
+    $comparer = if ($ignoreCase) {
+        [System.StringComparer]::OrdinalIgnoreCase 
+    }
+    else {
+        [System.StringComparer]::Ordinal 
+    }
     $root = [System.Collections.Generic.List[string]]::new()
     $missingRoot = [System.Collections.Generic.List[string]]::new()
     $boundaryPath = @()
@@ -125,9 +139,16 @@ function Get-KeeperDirectoryScan {
             Write-Log "Attempting RootResolve for '$candidate'" -Severity Verbose
             $full = [System.IO.Path]::GetFullPath($candidate)
             $trimmed = $full.TrimEnd([char[]]@('/', '\'))
-            $resolved = if ($trimmed.Length -eq 0 -or $trimmed.EndsWith(':')) { $full } else { $trimmed }
+            $resolved = if ($trimmed.Length -eq 0 -or $trimmed.EndsWith(':')) {
+                $full 
+            }
+            else {
+                $trimmed 
+            }
             if ([System.IO.Directory]::Exists($resolved)) {
-                if (-not $root.Contains($resolved)) { $root.Add($resolved) }
+                if (-not $root.Contains($resolved)) {
+                    $root.Add($resolved) 
+                }
             }
             else {
                 $missingRoot.Add($resolved)
@@ -155,13 +176,17 @@ function Get-KeeperDirectoryScan {
 
     if ($reason -eq '' -and $OnDisk) {
         $native = Initialize-KeeperDiskNative
-        if ($native.Success) { $diskSource = 'OnDisk' }
+        if ($native.Success) {
+            $diskSource = 'OnDisk' 
+        }
     }
 
     if ($reason -eq '') {
         Write-Log "DirectoryScan starting on $($root.Count) root(s) ($($root[0])): $Levels level(s) per wave, stay on one filesystem $StayOnFilesystem, $($boundaryPath.Count) other-filesystem folder(s) under them" -Severity Info
         $parentOf = @{}
-        foreach ($item in $root) { $parentOf[$item] = '' }
+        foreach ($item in $root) {
+            $parentOf[$item] = '' 
+        }
         $wave = @($root)
         while ($wave.Count -gt 0 -and $reason -eq '') {
             if ($waveCount -ge $maxWaveCount) {
@@ -190,16 +215,25 @@ function Get-KeeperDirectoryScan {
                     $globalAt = [int[]]::new(@($record.Path).Count)
                     foreach ($item in $record.Path) {
                         $globalAt[$position] = -1
-                        $parentText = if ($position -eq 0) { [string]$parentOf[[string]$record.Root] } else { [string]$record.Parent[$position] }
+                        $parentText = if ($position -eq 0) {
+                            [string]$parentOf[[string]$record.Root] 
+                        }
+                        else {
+                            [string]$record.Parent[$position] 
+                        }
                         $parentIndex = -1
                         if ($parentText -ne '' -and -not $index.TryGetValue($parentText, [ref]$parentIndex)) {
                             $parentIndex = -1
                             $unreadableCount++
-                            if ($unreadable.Count -lt $keptListCap) { $unreadable.Add([pscustomobject]@{ Path = $item; Operation = 'ParentMissing'; ExceptionType = ''; Message = "parent '$parentText' was not in the model" }) }
+                            if ($unreadable.Count -lt $keptListCap) {
+                                $unreadable.Add([pscustomobject]@{ Path = $item; Operation = 'ParentMissing'; ExceptionType = ''; Message = "parent '$parentText' was not in the model" }) 
+                            }
                         }
                         if ($index.ContainsKey($item)) {
                             $unreadableCount++
-                            if ($unreadable.Count -lt $keptListCap) { $unreadable.Add([pscustomobject]@{ Path = $item; Operation = 'DuplicatePath'; ExceptionType = ''; Message = 'the same folder was returned twice and was counted once' }) }
+                            if ($unreadable.Count -lt $keptListCap) {
+                                $unreadable.Add([pscustomobject]@{ Path = $item; Operation = 'DuplicatePath'; ExceptionType = ''; Message = 'the same folder was returned twice and was counted once' }) 
+                            }
                         }
                         else {
                             $index[$item] = $folderPath.Count
@@ -225,7 +259,9 @@ function Get-KeeperDirectoryScan {
                         $nextWave.Add([string]$pair[0])
                         $parentOf[[string]$pair[0]] = [string]$pair[1]
                     }
-                    foreach ($file in $record.LargeFile) { $largeFile.Add($file) }
+                    foreach ($file in $record.LargeFile) {
+                        $largeFile.Add($file) 
+                    }
                     if ($largeFile.Count -gt ($keptLargeFileCap * 2)) {
                         $largeFile = [System.Collections.Generic.List[object]]@($largeFile | Sort-Object -Property Bytes -Descending | Select-Object -First $keptLargeFileCap)
                     }
@@ -238,18 +274,39 @@ function Get-KeeperDirectoryScan {
                             $extension[$key] = [long[]]@($record.Extension[$key][0], $record.Extension[$key][1])
                         }
                     }
-                    foreach ($text in $record.Link) { $linkCount++; if ($link.Count -lt $keptListCap) { $link.Add([string]$text) } }
-                    foreach ($text in $record.Boundary) { $boundaryCount++; if ($boundaryFound.Count -lt $keptListCap) { $boundaryFound.Add([string]$text) } }
-                    foreach ($entry in $record.Unreadable) { $unreadableCount++; if ($unreadable.Count -lt $keptListCap) { $unreadable.Add($entry) } }
-                    foreach ($pair in $record.NameHit) { $nameHit.Add($pair) }
-                    foreach ($triple in $record.MarkerHit) { $markerHit.Add($triple) }
+                    foreach ($text in $record.Link) {
+                        $linkCount++; if ($link.Count -lt $keptListCap) {
+                            $link.Add([string]$text) 
+                        } 
+                    }
+                    foreach ($text in $record.Boundary) {
+                        $boundaryCount++; if ($boundaryFound.Count -lt $keptListCap) {
+                            $boundaryFound.Add([string]$text) 
+                        } 
+                    }
+                    foreach ($entry in $record.Unreadable) {
+                        $unreadableCount++; if ($unreadable.Count -lt $keptListCap) {
+                            $unreadable.Add($entry) 
+                        } 
+                    }
+                    foreach ($pair in $record.NameHit) {
+                        $nameHit.Add($pair) 
+                    }
+                    foreach ($triple in $record.MarkerHit) {
+                        $markerHit.Add($triple) 
+                    }
                 }
                 Write-Log "DirectoryWave $waveCount read $($wave.Count) folder(s), $($nextWave.Count) more queued, $($folderPath.Count) folder(s) in the model" -Severity Verbose
                 $wave = @($nextWave)
                 if ($ExpectedBytes -gt 0) {
                     try {
                         $percent = [int][math]::Min(99, [math]::Floor(100.0 * $scannedSoFar / $ExpectedBytes))
-                        $remaining = if ($percent -gt 0) { [int][math]::Max(0, $timer.Elapsed.TotalSeconds * (100 - $percent) / $percent) } else { -1 }
+                        $remaining = if ($percent -gt 0) {
+                            [int][math]::Max(0, $timer.Elapsed.TotalSeconds * (100 - $percent) / $percent) 
+                        }
+                        else {
+                            -1 
+                        }
                         $status = "$($folderPath.Count) folders, $(Format-KeeperSize -DataValue $scannedSoFar) found of about $(Format-KeeperSize -DataValue $ExpectedBytes) in use"
                         Write-Progress -Id 1 -Activity "$ProgressActivity, whole drive" -Status $status -PercentComplete $percent -SecondsRemaining $remaining -ErrorAction Stop
                         $overallShown = $true
@@ -265,10 +322,16 @@ function Get-KeeperDirectoryScan {
                 Write-Log "DirectoryWave $waveCount failed: $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Error
             }
         }
-        if ($reason -eq '') { $complete = $true }
+        if ($reason -eq '') {
+            $complete = $true 
+        }
         if ($overallShown) {
-            try { Write-Progress -Id 1 -Activity "$ProgressActivity, whole drive" -Completed -ErrorAction Stop }
-            catch { Write-Log "DirectoryScan could not close the overall progress bar: $($_.Exception.Message)" -Severity Warning }
+            try {
+                Write-Progress -Id 1 -Activity "$ProgressActivity, whole drive" -Completed -ErrorAction Stop 
+            }
+            catch {
+                Write-Log "DirectoryScan could not close the overall progress bar: $($_.Exception.Message)" -Severity Warning 
+            }
         }
     }
 
@@ -289,7 +352,9 @@ function Get-KeeperDirectoryScan {
             $totalBytes[$parentIndex] += $totalBytes[$i]
             $totalLength[$parentIndex] += $totalLength[$i]
             $totalFiles[$parentIndex] += $totalFiles[$i]
-            if ($totalNewest[$i] -gt $totalNewest[$parentIndex]) { $totalNewest[$parentIndex] = $totalNewest[$i] }
+            if ($totalNewest[$i] -gt $totalNewest[$parentIndex]) {
+                $totalNewest[$parentIndex] = $totalNewest[$i] 
+            }
         }
     }
     $rootIndex = [System.Collections.Generic.List[int]]::new()

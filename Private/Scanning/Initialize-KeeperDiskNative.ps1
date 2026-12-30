@@ -4,14 +4,23 @@ function Initialize-KeeperDiskNative {
     .SYNOPSIS
         Loads the small native helper that reads the space a file really uses on disk.
     .NOTES
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
-        -  Author:        Curtis Leggett                                  -
-        =  Copyright:     2026 Divergent Cortex                           =
-        -  Organization:  Divergent Cortex                                -
-        =  Version:       See docs/CHANGELOG.md                           =
-        =-=-                       =-=-=-=-=-=-=-=                     -=-=
-        -  it is not water they seek, but the truth beneath the trees     -
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+        #  /====================================================================\
+        #  |                                                                    |
+        #  |   .---.     G R O U N D S K E E P E R                              |
+        #  |   |___|                                                            |
+        #  |     |       D I V E R G E N T   C O R T E X                        |
+        #  |     |                                                              |
+        #  |   .-^-.     Author     : Curtis Leggett                            |
+        #  |   |   |     Copyright  : 2026 Divergent Cortex                     |
+        #  |    \ /      License    : MIT                                       |
+        #  |     V       Version    : See docs/CHANGELOG.md                     |
+        #  |                                                                    |
+        #  |====================================================================|
+        #  |                                                                    |
+        #  |         One man's preservation...                                  |
+        #  |                       is another man's infestation.                |
+        #  |                                                                    |
+        #  \====================================================================/
     .DESCRIPTION
         A file's length is not the space it uses: a sparse file or a compressed one uses less, and
         every small file uses a whole block. The helper reads the allocated blocks of a file on
@@ -95,7 +104,15 @@ public static class KeeperDiskNative
 }
 '@
 
-    $mode = if ($IsLinux) { 1 } elseif ($IsWindows) { 2 } else { 0 }
+    $mode = if ($IsLinux) {
+        1 
+    }
+    elseif ($IsWindows) {
+        2 
+    }
+    else {
+        0 
+    }
     $modeName = @('None', 'Linux', 'Windows')[$mode]
     if ($mode -eq 0) {
         Write-Log "DiskNative has no on-disk reader for this platform, so sizes are file lengths" -Severity Warning

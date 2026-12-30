@@ -3,14 +3,23 @@ function Get-KeeperActiveProcessPath {
     .SYNOPSIS
         Collects every path under the given folders that a running process started on or has open, and the running seats with their start times.
     .NOTES
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
-        -  Author:        Curtis Leggett                                  -
-        =  Copyright:     2026 Divergent Cortex                           =
-        -  Organization:  Divergent Cortex                                -
-        =  Version:       See docs/CHANGELOG.md                           =
-        =-=-                       =-=-=-=-=-=-=-=                     -=-=
-        -  it is not water they seek, but the truth beneath the trees     -
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+        #  /====================================================================\
+        #  |                                                                    |
+        #  |   .---.     G R O U N D S K E E P E R                              |
+        #  |   |___|                                                            |
+        #  |     |       D I V E R G E N T   C O R T E X                        |
+        #  |     |                                                              |
+        #  |   .-^-.     Author     : Curtis Leggett                            |
+        #  |   |   |     Copyright  : 2026 Divergent Cortex                     |
+        #  |    \ /      License    : MIT                                       |
+        #  |     V       Version    : See docs/CHANGELOG.md                     |
+        #  |                                                                    |
+        #  |====================================================================|
+        #  |                                                                    |
+        #  |         One man's preservation...                                  |
+        #  |                       is another man's infestation.                |
+        #  |                                                                    |
+        #  \====================================================================/
     .DESCRIPTION
         On Linux every /proc/<pid> is read through Get-KeeperProcessReference for its working
         directory, executable, open descriptors, mapped files, command line and environment. On
@@ -57,8 +66,18 @@ function Get-KeeperActiveProcessPath {
             Unreadable    = $unreadable
             Reduced       = $reduced
             Reason        = $reason
-            ExceptionType = if ($exception) { $exception.Exception.GetType().Name } else { $null }
-            Message       = if ($exception) { $exception.Exception.Message } else { $reason }
+            ExceptionType = if ($exception) {
+                $exception.Exception.GetType().Name 
+            }
+            else {
+                $null 
+            }
+            Message       = if ($exception) {
+                $exception.Exception.Message 
+            }
+            else {
+                $reason 
+            }
             ExitCode      = $code
         }
     }
@@ -93,7 +112,9 @@ function Get-KeeperActiveProcessPath {
             }
         }
         $workerArgument = @{ RootPrefix = $RootPrefix; SeatName = $SeatName }
-        if ($null -ne $bootTimeUtc) { $workerArgument['BootTimeUtc'] = $bootTimeUtc }
+        if ($null -ne $bootTimeUtc) {
+            $workerArgument['BootTimeUtc'] = $bootTimeUtc 
+        }
         $references = @(Invoke-RunspacePool -InputObject $processFolders -WorkerName 'Read-KeeperProcessWorker' -Argument $workerArgument `
                 -ProgressActivity 'Scanning /proc for programs holding the folders' -SyncHash $script:SyncHash)
         $workerFailures = @($script:SyncHash['InvokeRunspacePool_Errors'])
@@ -142,20 +163,29 @@ function Get-KeeperActiveProcessPath {
                 foreach ($text in @($process.Path)) {
                     if ($text) {
                         foreach ($prefix in $RootPrefix) {
-                            if ($text.IndexOf($prefix, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) { [void]$held.Add($text) }
+                            if ($text.IndexOf($prefix, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {
+                                [void]$held.Add($text) 
+                            }
                         }
                     }
                 }
                 if ($SeatName -contains $process.ProcessName) {
                     $started = $null
-                    try { $started = $process.StartTime.ToUniversalTime() } catch { $started = $null }
+                    try {
+                        $started = $process.StartTime.ToUniversalTime() 
+                    }
+                    catch {
+                        $started = $null 
+                    }
                     $seats.Add([pscustomobject]@{ ProcessId = [string]$process.Id; Name = $process.ProcessName; StartKnown = ($null -ne $started); StartUtc = $started })
                 }
             }
             if ($IsWindows -ne $false) {
                 foreach ($cim in Get-CimInstance -ClassName Win32_Process -ErrorAction Stop) {
                     foreach ($prefix in $RootPrefix) {
-                        if ($cim.CommandLine -and $cim.CommandLine.IndexOf($prefix, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) { [void]$held.Add($cim.CommandLine) }
+                        if ($cim.CommandLine -and $cim.CommandLine.IndexOf($prefix, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {
+                            [void]$held.Add($cim.CommandLine) 
+                        }
                     }
                 }
             }
@@ -168,7 +198,9 @@ function Get-KeeperActiveProcessPath {
 
     # other users' processes are always unreadable, so only a reduced scan is worth a warning
     $severity = 'Success'
-    if ($reduced) { $severity = 'Warning' }
+    if ($reduced) {
+        $severity = 'Warning' 
+    }
     $unknownStarts = @($seats | Where-Object { -not $_.StartKnown }).Count
     Write-Log "ProcessScan succeeded: $count process(es) scanned, $($held.Count) held path(s), $($seats.Count) seat(s) matched ($unknownStarts with an unknown start time), $unreadable unreadable read(s) skipped, reduced=$reduced, duration_ms=$([int]$timer.ElapsedMilliseconds)" -Severity $severity
     return (& $outcome $true @($held) $seats.ToArray() $count $unreadable $reduced $null $null 0)

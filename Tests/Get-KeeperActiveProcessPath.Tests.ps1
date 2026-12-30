@@ -2,7 +2,24 @@
 <#
 .SYNOPSIS
     Pester coverage for the pooled /proc scan result in Get-KeeperActiveProcessPath.
-
+.NOTES
+    #  /====================================================================\
+    #  |                                                                    |
+    #  |   .---.     G R O U N D S K E E P E R                              |
+    #  |   |___|                                                            |
+    #  |     |       D I V E R G E N T   C O R T E X                        |
+    #  |     |                                                              |
+    #  |   .-^-.     Author     : Curtis Leggett                            |
+    #  |   |   |     Copyright  : 2026 Divergent Cortex                     |
+    #  |    \ /      License    : MIT                                       |
+    #  |     V       Version    : See docs/CHANGELOG.md                     |
+    #  |                                                                    |
+    #  |====================================================================|
+    #  |                                                                    |
+    #  |         One man's preservation...                                  |
+    #  |                       is another man's infestation.                |
+    #  |                                                                    |
+    #  \====================================================================/
 .DESCRIPTION
     Invoke-RunspacePool is mocked inside the Groundskeeper module so each test decides what the
     pool returned and what it left in the SyncHash the scan passed in. The scan must fail closed

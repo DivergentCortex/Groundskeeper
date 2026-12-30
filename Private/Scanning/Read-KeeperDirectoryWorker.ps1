@@ -3,15 +3,24 @@ function Read-KeeperDirectoryWorker {
     <#
     .SYNOPSIS
         Lists one folder and a few levels below it for the storage scan, inside the shared runspace pool.
-    .NOTES
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
-        -  Author:        Curtis Leggett                                  -
-        =  Copyright:     2026 Divergent Cortex                           =
-        -  Organization:  Divergent Cortex                                -
-        =  Version:       See docs/CHANGELOG.md                           =
-        =-=-                       =-=-=-=-=-=-=-=                     -=-=
-        -  it is not water they seek, but the truth beneath the trees     -
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+     .NOTES
+        #  /====================================================================\
+        #  |                                                                    |
+        #  |   .---.     G R O U N D S K E E P E R                              |
+        #  |   |___|                                                            |
+        #  |     |       D I V E R G E N T   C O R T E X                        |
+        #  |     |                                                              |
+        #  |   .-^-.     Author     : Curtis Leggett                            |
+        #  |   |   |     Copyright  : 2026 Divergent Cortex                     |
+        #  |    \ /      License    : MIT                                       |
+        #  |     V       Version    : See docs/CHANGELOG.md                     |
+        #  |                                                                    |
+        #  |====================================================================|
+        #  |                                                                    |
+        #  |         One man's preservation...                                  |
+        #  |                       is another man's infestation.                |
+        #  |                                                                    |
+        #  \====================================================================/
         Adapted from Dowser: Public/Measure-DowserDiskUsage.ps1 (the folder walk and size credit)
         and Private/Invoke-DowserMapIndexWorker.ps1 (one worker lists folders for the pool).
     .DESCRIPTION
@@ -67,18 +76,30 @@ function Read-KeeperDirectoryWorker {
         [bool]$OnDisk = $false
     )
 
-    $comparer = if ($IgnoreCase) { [System.StringComparer]::OrdinalIgnoreCase } else { [System.StringComparer]::Ordinal }
+    $comparer = if ($IgnoreCase) {
+        [System.StringComparer]::OrdinalIgnoreCase 
+    }
+    else {
+        [System.StringComparer]::Ordinal 
+    }
     $boundary = [System.Collections.Generic.HashSet[string]]::new([string[]]@($BoundaryPath), $comparer)
     $nameLookup = [System.Collections.Generic.HashSet[string]]::new([string[]]@($NameSet), [System.StringComparer]::OrdinalIgnoreCase)
     $markerLookup = [System.Collections.Generic.HashSet[string]]::new([string[]]@($MarkerSet), [System.StringComparer]::OrdinalIgnoreCase)
     $markerLength = [System.Collections.Generic.HashSet[int]]::new()
-    foreach ($text in $MarkerSet) { $null = $markerLength.Add($text.Length) }
+    foreach ($text in $MarkerSet) {
+        $null = $markerLength.Add($text.Length) 
+    }
     $cacheTagSignature = 'Signature: 8a477f597d28d172789f06886806bc55'
     $nameHit = [System.Collections.Generic.List[object]]::new()
     $markerHit = [System.Collections.Generic.List[object]]::new()
     $hardLink = [System.Collections.Generic.List[object]]::new()
     $lengthList = [System.Collections.Generic.List[long]]::new()
-    $native = if ($OnDisk) { 'KeeperDiskNative' -as [type] } else { $null }
+    $native = if ($OnDisk) {
+        'KeeperDiskNative' -as [type] 
+    }
+    else {
+        $null 
+    }
     $meta = [long[]]::new(3)
     $reparse = [System.IO.FileAttributes]::ReparsePoint
     $paths = [System.Collections.Generic.List[string]]::new()
@@ -103,7 +124,9 @@ function Read-KeeperDirectoryWorker {
         $directLength = [long]0
         $directFiles = 0
         $directNewest = [long]0
-        if ($null -ne $native) { $directBytes += $native::Allocated($path, 0, $meta) }
+        if ($null -ne $native) {
+            $directBytes += $native::Allocated($path, 0, $meta) 
+        }
         try {
             foreach ($child in [System.IO.DirectoryInfo]::new($path).EnumerateFileSystemInfos()) {
                 try {
@@ -112,7 +135,9 @@ function Read-KeeperDirectoryWorker {
                         continue
                     }
                     if ($child -is [System.IO.DirectoryInfo]) {
-                        if ($nameLookup.Contains($child.Name)) { $nameHit.Add(@($child.FullName, $child.Name)) }
+                        if ($nameLookup.Contains($child.Name)) {
+                            $nameHit.Add(@($child.FullName, $child.Name)) 
+                        }
                         if ($boundary.Contains($child.FullName)) {
                             $boundaryFound.Add($child.FullName)
                         }
@@ -128,13 +153,17 @@ function Read-KeeperDirectoryWorker {
                     $disk = $length
                     if ($null -ne $native) {
                         $disk = $native::Allocated($child.FullName, $length, $meta)
-                        if ($meta[0] -gt 1) { $hardLink.Add(@($paths.Count, ('{0}:{1}' -f $meta[2], $meta[1]), $disk, $length)) }
+                        if ($meta[0] -gt 1) {
+                            $hardLink.Add(@($paths.Count, ('{0}:{1}' -f $meta[2], $meta[1]), $disk, $length)) 
+                        }
                     }
                     $directBytes += $disk
                     $directLength += $length
                     $directFiles++
                     $written = $child.LastWriteTimeUtc.Ticks
-                    if ($written -gt $directNewest) { $directNewest = $written }
+                    if ($written -gt $directNewest) {
+                        $directNewest = $written 
+                    }
                     if ($markerLength.Contains($child.Name.Length) -and $markerLookup.Contains($child.Name)) {
                         $valid = $true
                         if ($child.Name -eq 'CACHEDIR.TAG') {
@@ -146,13 +175,21 @@ function Read-KeeperDirectoryWorker {
                                 $got = $stream.Read($head, 0, $head.Length)
                                 $valid = ($got -eq $head.Length) -and ([System.Text.Encoding]::ASCII.GetString($head) -ceq $cacheTagSignature)
                             }
-                            catch { $valid = $false }
-                            finally { if ($null -ne $stream) { $stream.Dispose() } }
+                            catch {
+                                $valid = $false 
+                            }
+                            finally {
+                                if ($null -ne $stream) {
+                                    $stream.Dispose() 
+                                } 
+                            }
                         }
                         $markerHit.Add(@($path, $child.Name, $valid))
                     }
                     $key = $child.Extension.ToLowerInvariant()
-                    if ([string]::IsNullOrEmpty($key)) { $key = '<none>' }
+                    if ([string]::IsNullOrEmpty($key)) {
+                        $key = '<none>' 
+                    }
                     if ($extension.ContainsKey($key)) {
                         $extension[$key][0] += $disk
                         $extension[$key][1] += 1
@@ -185,21 +222,21 @@ function Read-KeeperDirectoryWorker {
     }
 
     [pscustomobject]@{
-        Root        = $Item
-        Path        = $paths.ToArray()
-        Parent      = $parents.ToArray()
-        DirectBytes = $bytesList.ToArray()
+        Root         = $Item
+        Path         = $paths.ToArray()
+        Parent       = $parents.ToArray()
+        DirectBytes  = $bytesList.ToArray()
         DirectLength = $lengthList.ToArray()
-        HardLink    = $hardLink.ToArray()
-        DirectFiles = $filesList.ToArray()
+        HardLink     = $hardLink.ToArray()
+        DirectFiles  = $filesList.ToArray()
         DirectNewest = $newestList.ToArray()
-        Frontier    = $frontier.ToArray()
-        LargeFile   = $largeFile.ToArray()
-        Extension   = $extension
-        Link        = $link.ToArray()
-        Boundary    = $boundaryFound.ToArray()
-        Unreadable  = $unreadable.ToArray()
-        NameHit     = $nameHit.ToArray()
-        MarkerHit   = $markerHit.ToArray()
+        Frontier     = $frontier.ToArray()
+        LargeFile    = $largeFile.ToArray()
+        Extension    = $extension
+        Link         = $link.ToArray()
+        Boundary     = $boundaryFound.ToArray()
+        Unreadable   = $unreadable.ToArray()
+        NameHit      = $nameHit.ToArray()
+        MarkerHit    = $markerHit.ToArray()
     }
 }

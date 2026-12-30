@@ -4,14 +4,23 @@ function Get-KeeperMountPoint {
     .SYNOPSIS
         Lists the mount points of the machine so the storage scan can stay on one filesystem.
     .NOTES
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
-        -  Author:        Curtis Leggett                                  -
-        =  Copyright:     2026 Divergent Cortex                           =
-        -  Organization:  Divergent Cortex                                -
-        =  Version:       See docs/CHANGELOG.md                           =
-        =-=-                       =-=-=-=-=-=-=-=                     -=-=
-        -  it is not water they seek, but the truth beneath the trees     -
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+        #  /====================================================================\
+        #  |                                                                    |
+        #  |   .---.     G R O U N D S K E E P E R                              |
+        #  |   |___|                                                            |
+        #  |     |       D I V E R G E N T   C O R T E X                        |
+        #  |     |                                                              |
+        #  |   .-^-.     Author     : Curtis Leggett                            |
+        #  |   |   |     Copyright  : 2026 Divergent Cortex                     |
+        #  |    \ /      License    : MIT                                       |
+        #  |     V       Version    : See docs/CHANGELOG.md                     |
+        #  |                                                                    |
+        #  |====================================================================|
+        #  |                                                                    |
+        #  |         One man's preservation...                                  |
+        #  |                       is another man's infestation.                |
+        #  |                                                                    |
+        #  \====================================================================/
     .DESCRIPTION
         On Linux this reads /proc/self/mountinfo and returns the mount point of every entry,
         decoding the octal escapes the kernel writes for spaces. Windows has one folder tree per
@@ -46,9 +55,13 @@ function Get-KeeperMountPoint {
     $mountPoint = [System.Collections.Generic.List[string]]::new()
     foreach ($line in $lines) {
         $field = $line.Split(' ')
-        if ($field.Count -lt 5) { continue }
+        if ($field.Count -lt 5) {
+            continue 
+        }
         $decoded = [regex]::Replace($field[4], '\\([0-7]{3})', { param($match) [string][char][Convert]::ToInt32($match.Groups[1].Value, 8) })
-        if ($decoded -ne '/') { $mountPoint.Add($decoded) }
+        if ($decoded -ne '/') {
+            $mountPoint.Add($decoded) 
+        }
     }
     return $mountPoint.ToArray()
 }
