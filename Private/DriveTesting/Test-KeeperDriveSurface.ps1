@@ -22,6 +22,8 @@ function Test-KeeperDriveSurface {
         #  \====================================================================/
     .DESCRIPTION
         Streams sequential reads from a validated physical device and records incomplete ranges.
+        The system retries a dropped connection by itself, so the scan also looks in the system
+        log for resets and I/O errors of this disk. A scan with any of those does not pass.
     .PARAMETER Path
         Whole disk path.
     .OUTPUTS
@@ -30,88 +32,83 @@ function Test-KeeperDriveSurface {
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Path)
 
-    $record = [pscustomobject]@{
-        RecordType = 'DriveTest'; TestMode = 'SurfaceScan'; Path = $Path
-        Status = 'NotRun'; Success = $false; Reason = 'InvalidSurfaceTarget'
-        SizeBytes = [long]0; BytesRead = [long]0; BytesWritten = [long]0
-        FailedRangeStart = $null; FailedRangeBytes = $null; DurationMilliseconds = [long]0
+    $record = New-KeeperDriveTestRecord -TestMode SurfaceScan -Path $Path -Reason InvalidSurfaceTarget
+    $target = Get-KeeperSurfaceTarget -Path $Path
+    if (-not $target.Success) {
+        return $record
     }
+    $record.Device = $Path
+    $record.SizeBytes = $target.SizeBytes
+    $link = Get-KeeperDiskLink -Path $Path
+    $started = [datetimeoffset]::Now
     $clock = [System.Diagnostics.Stopwatch]::StartNew()
-    $stream = $null
-    $next = 1
-    try {
-        $target = Get-KeeperSurfaceTarget -Path $Path
-        if (-not $target.Success) {
-            return $record
+    Write-Log "Reading $Path from byte zero through $($target.SizeBytes) bytes" -Severity Info
+    $read = Read-KeeperDisk -Path $target.Path -SizeBytes $record.SizeBytes
+    if ($read.Reason -eq 'SurfaceAccessDenied') {
+        $record.AccessDenied = $true
+        if ($IsLinux) {
+            $read = Invoke-KeeperLinuxDiskRead -Device $Path -Operation Surface -SizeBytes $record.SizeBytes
         }
-        $record.SizeBytes = $target.SizeBytes
-        $record.Reason = 'SurfaceOpenFailed'
-        Write-Log "Reading $Path from byte zero through $($target.SizeBytes) bytes" -Severity Info
-        try {
-            Write-Log "Attempting OpenReadOnlyDisk on '$Path'" -Severity Verbose
-            $stream = [System.IO.FileStream]::new($target.Path, [System.IO.FileMode]::Open,
-                        [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite, 4096, [System.IO.FileOptions]::SequentialScan)
-            Write-Log "OpenReadOnlyDisk completed on '$Path'" -Severity Verbose
+        elseif ($IsWindows -and $Path -match '\A\\\\\.\\PhysicalDrive([0-9]{1,9})\z') {
+            $read = Invoke-KeeperWindowsDiskRead -Operation Surface -Number ([uint32]$Matches[1]) -SizeBytes $record.SizeBytes
         }
-        catch {
-            Write-Log "OpenReadOnlyDisk failed on '$Path': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
-            return $record
-        }
-        $record.Status = 'Failed'
-        $record.Reason = 'SurfaceReadFailed'
-        $buffer = [byte[]]::new(1MB)
-        try {
-            Write-Log "Starting sequential disk read on '$Path'" -Severity Verbose
-            while ($record.BytesRead -lt $record.SizeBytes) {
-                $count = [int][math]::Min([long]$buffer.Length, [long]($record.SizeBytes - $record.BytesRead))
-                $record.FailedRangeStart = $record.BytesRead
-                $record.FailedRangeBytes = $count
-                $read = $stream.Read($buffer, 0, $count)
-                if ($read -eq 0) {
-                    $record.Reason = 'UnexpectedEndOfDevice'
-                    Write-Log "Disk '$Path' ended at $($record.BytesRead) of $($record.SizeBytes) bytes" -Severity Warning
-                    return $record
-                }
-                $record.BytesRead += $read
-                if ($clock.Elapsed.TotalSeconds -ge $next) {
-                    $next = $clock.Elapsed.TotalSeconds + 1
-                    $eta = [math]::Min([int]::MaxValue, $clock.Elapsed.TotalSeconds * ($record.SizeBytes - $record.BytesRead) / $record.BytesRead)
-                    Write-Progress -SecondsRemaining ([int]$eta) -Id 5 -Activity "Surface scan of $Path" -Status "$($record.BytesRead) of $($record.SizeBytes) bytes read" -PercentComplete ([int](100.0 * $record.BytesRead / $record.SizeBytes))
-                }
-            }
-            Write-Log "Read $($record.BytesRead) bytes from '$Path'" -Severity Verbose
-        }
-        catch {
-            Write-Log "Disk read failed for '$Path' at byte $($record.BytesRead): $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
-            return $record
-        }
-        $record.FailedRangeStart = $record.FailedRangeBytes = $null
-        $record.Reason = 'DeviceChanged'
+    }
+    $record.BytesRead = [long]$read.BytesRead
+    $record.Reason = $read.Reason
+    $record.Message = $read.Message
+    $record.DurationMilliseconds = $clock.ElapsedMilliseconds
+
+    $complete = $read.Success -and $record.BytesRead -eq $record.SizeBytes
+    # the elevated Windows reader already checked the disk again
+    if ($complete -and -not ($IsWindows -and $record.AccessDenied)) {
         $after = Get-KeeperSurfaceTarget -Path $Path
         if (-not $after.Success -or $after.SizeBytes -ne $record.SizeBytes) {
-            Write-Log "Cannot confirm original disk size at '$Path' after scan" -Severity Warning
-            return $record
+            $complete = $false
+            $record.Reason = 'DeviceChanged'
         }
-        $record.Status = 'Passed'
-        $record.Success = $true
-        $record.Reason = $null
     }
-    finally {
-        if ($null -ne $stream) {
-            try {
-                Write-Log "Attempting CloseDisk on '$Path'" -Severity Verbose
-                $stream.Dispose()
-                Write-Log "CloseDisk completed on '$Path'" -Severity Verbose
-            }
-            catch {
-                Write-Log "CloseDisk failed on '$Path': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
-                $record.Status = 'Failed'
-                $record.Success = $false
-                $record.Reason = 'SurfaceCloseFailed'
-            }
+    # only an error from the disk itself counts as a failed scan
+    if ($record.Reason -in 'SurfaceReadFailed', 'UnexpectedEndOfDevice', 'DeviceChanged') {
+        $record.Status = 'Failed'
+        if ($record.BytesRead -lt $record.SizeBytes) {
+            $record.FailedRangeStart = $record.BytesRead
+            $record.FailedRangeBytes = [math]::Min([long]1MB, ($record.SizeBytes - $record.BytesRead))
         }
-        $record.DurationMilliseconds = $clock.ElapsedMilliseconds
-        Write-Progress -Id 5 -Activity 'Surface scan' -Completed
+    }
+    if ($complete -or $record.Status -eq 'Failed') {
+        $record.AccessDenied = $false
+    }
+    if ($record.BytesRead -gt 0 -or $record.Status -eq 'Failed') {
+        $log = Get-KeeperDiskEvent -Path $Path -Link $link -Since $started
+        $record.SystemLogRead = $log.Success
+        if ($log.Success) {
+            $record.SystemLogEventCount = $log.Count
+            $record.SystemLogEvent = $log.Event
+        }
+    }
+    if ($complete -and $record.SystemLogEventCount -gt 0) {
+        $complete = $false
+        $record.Status = 'Failed'
+        $record.Reason = 'ConnectionUnstable'
+        $record.Message = "Every byte of $Path was read, but the system logged $($record.SystemLogEventCount) reset or I/O error line(s) for it during the scan. Try another cable or port and scan again. If it happens again, do not trust this drive."
+    }
+    if (-not $complete) {
+        if (-not $record.Message) {
+            $record.Message = Get-KeeperReasonText -Reason $record.Reason -Target $Path
+        }
+        if ($record.SystemLogEventCount -gt 0 -and $record.Reason -ne 'ConnectionUnstable') {
+            $record.Message += " The system also logged $($record.SystemLogEventCount) reset or I/O error line(s) for it during the scan."
+        }
+        Write-Log $record.Message -Severity Warning -WriteBackToHost $true
+        return $record
+    }
+    $record.Status = 'Passed'
+    $record.Success = $true
+    $record.Message = if ($record.SystemLogRead) {
+        "Every byte of $Path was read, and the system logged no resets or I/O errors for it."
+    }
+    else {
+        "Every byte of $Path was read. The system log could not be read, so dropped connections during the scan cannot be ruled out."
     }
     return $record
 }

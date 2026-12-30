@@ -39,68 +39,70 @@ function Test-KeeperDriveRead {
         [int]$Passes = 2
     )
 
-    $bufferSize = 1048576
-    $progressId = 4
-    $progressIntervalSeconds = 1
-    $record = [pscustomobject]@{
-        RecordType           = 'DriveTest'
-        TestMode             = 'Read'
-        Path                 = $Path
-        Status               = 'Failed'
-        Success              = $false
-        PassCount            = $Passes
-        SizeBytes            = [long]0
-        BytesWritten         = [long]0
-        BytesRead            = [long]0
-        ExpectedHash         = $null
-        ObservedHash         = $null
-        Stable               = $false
-        TemporaryFilePath    = $null
-        TemporaryFileRemoved = $null
-        DurationMilliseconds = [long]0
-        Reason               = 'ReadFailed'
-    }
+    $record = New-KeeperDriveTestRecord -TestMode Read -Path $Path -Reason ReadFailed
+    $record.Status = 'Failed'
+    $record.PassCount = $Passes
 
     $fullPath = $null
     try {
+        Write-Log "Resolving read path '$Path'" -Severity Verbose
         $fullPath = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($Path)
         if (-not [System.IO.File]::Exists($fullPath)) {
             $record.Reason = 'FileNotFound'
             Write-Log "DriveRead refused '$fullPath': the target is not an existing file" -Severity Warning
             return $record
         }
+        Write-Log "Resolved file '$fullPath'" -Severity Verbose
+    }
+    catch {
+        $record.Reason = 'PathUnreadable'
+        Write-Log "Resolve read path '$Path' failed: $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
+        return $record
+    }
+    try {
+        Write-Log "Inspecting read target '$fullPath'" -Severity Verbose
         $item = Get-Item -LiteralPath $fullPath -Force -ErrorAction Stop
         if (($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -or
             ($IsLinux -and $item.UnixStat.ItemType -ne 'File')) {
+            Write-Log "DriveRead refused '$fullPath' because it is linked or not a regular file" -Severity Warning
             $record.Reason = 'NotRegularFile'
             return $record
         }
         $record.SizeBytes = [long]$item.Length
         if ($record.SizeBytes -eq 0) {
+            Write-Log "DriveRead refused empty file '$fullPath'" -Severity Warning
             $record.Reason = 'EmptyFile'
             return $record
         }
+        Write-Log "Inspected '$fullPath', bytes=$($record.SizeBytes)" -Severity Verbose
     }
     catch {
         $record.Reason = 'PathUnreadable'
-        Write-Log "DriveRead could not resolve '$Path': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
+        Write-Log "DriveRead could not inspect '$Path': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
         return $record
     }
 
-    $stream = $null
-    $hash = $null
+    try {
+        Write-Log "Attempting OpenReadStream on '$fullPath'" -Severity Verbose
+        $stream = [System.IO.File]::Open($fullPath, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
+        Write-Log "OpenReadStream completed on '$fullPath'" -Severity Verbose
+    }
+    catch {
+        Write-Log "OpenReadStream failed on '$fullPath': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
+        return $record
+    }
+
+    $hash = [System.Security.Cryptography.SHA256]::Create()
     $hashes = [System.Collections.Generic.List[string]]::new()
     $timer = [System.Diagnostics.Stopwatch]::StartNew()
-    $lastProgress = [double]0
-    $progressShown = $false
+    $nextUpdate = 1
     $expectedTotal = [long]$record.SizeBytes * $Passes
     $readTotal = [long]0
-    $buffer = [byte[]]::new($bufferSize)
+    $buffer = [byte[]]::new(1MB)
     try {
         Write-Log "Attempting DriveRead on '$fullPath' for $Passes pass(es), $($record.SizeBytes) byte(s) per pass" -Severity Info
-        $stream = [System.IO.File]::Open($fullPath, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::Read)
-        $hash = [System.Security.Cryptography.SHA256]::Create()
         for ($pass = 1; $pass -le $Passes; $pass++) {
+            Write-Log "Reading pass $pass of $Passes on '$fullPath'" -Severity Verbose
             $hash.Initialize()
             $stream.Position = 0
             $passBytes = [long]0
@@ -108,33 +110,15 @@ function Test-KeeperDriveRead {
                 $count = [int][math]::Min([long]$buffer.Length, ($record.SizeBytes - $passBytes))
                 $read = $stream.Read($buffer, 0, $count)
                 if ($read -eq 0) {
-                    break 
+                    break
                 }
                 $null = $hash.TransformBlock($buffer, 0, $read, $buffer, 0)
                 $passBytes += $read
                 $readTotal += $read
-                if ($timer.Elapsed.TotalSeconds -ge ($lastProgress + $progressIntervalSeconds)) {
-                    $lastProgress = $timer.Elapsed.TotalSeconds
-                    $percent = if ($expectedTotal -gt 0) {
-                        [int][math]::Min(99, 100 * $readTotal / $expectedTotal) 
-                    }
-                    else {
-                        99 
-                    }
-                    $remaining = if ($readTotal -gt 0) {
-                        [int][math]::Max(0, $timer.Elapsed.TotalSeconds * ($expectedTotal - $readTotal) / $readTotal) 
-                    }
-                    else {
-                        -1 
-                    }
-                    try {
-                        Write-Progress -Id $progressId -Activity 'Reading drive test file' -Status "Pass $pass of $Passes, $readTotal byte(s) read" -PercentComplete $percent -SecondsRemaining $remaining -ErrorAction Stop
-                        $progressShown = $true
-                    }
-                    catch {
-                        Write-Log "DriveRead progress failed for '$fullPath': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
-                        $progressIntervalSeconds = [double]::MaxValue
-                    }
+                if ($timer.Elapsed.TotalSeconds -ge $nextUpdate) {
+                    $nextUpdate = $timer.Elapsed.TotalSeconds + 1
+                    $eta = [math]::Min([int]::MaxValue, $timer.Elapsed.TotalSeconds * ($expectedTotal - $readTotal) / $readTotal)
+                    Write-Progress -Id 4 -Activity 'Reading drive test file' -Status "Pass $pass of $Passes, $([math]::Floor($readTotal / 1MB)) of $([math]::Ceiling($expectedTotal / 1MB)) MiB read" -PercentComplete (100 * $readTotal / $expectedTotal) -SecondsRemaining ([int]$eta)
                 }
             }
             $null = $hash.TransformFinalBlock([byte[]]::new(0), 0, 0)
@@ -143,6 +127,7 @@ function Test-KeeperDriveRead {
                 $record.Reason = 'FileSizeChangedDuringRead'
                 break
             }
+            Write-Log "Completed pass $pass on '$fullPath', bytes=$passBytes" -Severity Verbose
         }
         if ($hashes.Count -gt 0) {
             $record.ExpectedHash = $hashes[0]
@@ -153,7 +138,8 @@ function Test-KeeperDriveRead {
             $record.Status = 'Passed'
             $record.Success = $true
             $record.Reason = $null
-            Write-Log "DriveRead succeeded on '$fullPath': $Passes matching pass(es), $readTotal byte(s) read, SHA256=$($record.ObservedHash)" -Severity Success
+            $record.Message = "All $Passes reads returned the same data. Repeat reads can be answered from memory, so this does not prove the drive was read every time."
+            Write-Log "Matched $Passes passes on '$fullPath', bytes=$readTotal" -Severity Verbose
         }
         elseif ($record.Reason -ne 'FileSizeChangedDuringRead') {
             $record.Reason = 'ContentChangedBetweenReads'
@@ -169,22 +155,10 @@ function Test-KeeperDriveRead {
     }
     finally {
         $record.BytesRead = $readTotal
-        if ($null -ne $hash) {
-            $hash.Dispose() 
-        }
-        if ($null -ne $stream) {
-            $stream.Dispose() 
-        }
-        $timer.Stop()
-        $record.DurationMilliseconds = [long]$timer.ElapsedMilliseconds
-        if ($progressShown) {
-            try {
-                Write-Progress -Id $progressId -Activity 'Reading drive test file' -Completed -ErrorAction Stop 
-            }
-            catch {
-                Write-Log "DriveRead could not close progress for '$fullPath': $($_.Exception.Message)" -Severity Warning 
-            }
-        }
+        $hash.Dispose()
+        $stream.Dispose()
+        $record.DurationMilliseconds = $timer.ElapsedMilliseconds
+        Write-Progress -Id 4 -Activity 'Reading drive test file' -Completed
     }
     return $record
 }

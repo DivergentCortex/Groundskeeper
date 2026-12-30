@@ -22,7 +22,10 @@ function Test-KeeperDriveWrite {
         #  \====================================================================/
     .DESCRIPTION
         Uses a newly created file in the selected directory. It never writes to a raw device or
-        replaces an existing file. Pester runs are restricted to their TestDrive directory.
+        replaces an existing file. The data is read back past the system's file cache where the
+        filesystem allows it. CacheBypassed says whether that worked, because a match read from
+        memory does not prove the drive returned the data. Pester runs are restricted to their
+        TestDrive directory.
     .PARAMETER Path
         Existing directory on the drive to test.
     .PARAMETER SizeMB
@@ -40,39 +43,23 @@ function Test-KeeperDriveWrite {
         [int]$SizeMB = 64
     )
 
-    $bytesPerMegabyte = [long]1048576
-    $bufferSize = 1048576
-    $progressId = 4
-    $progressIntervalSeconds = 1
-    $freeSpaceReserve = [long]268435456
-    $sizeBytes = [long]$SizeMB * $bytesPerMegabyte
-    $record = [pscustomobject]@{
-        RecordType           = 'DriveTest'
-        TestMode             = 'WriteVerify'
-        Path                 = $Path
-        Status               = 'Failed'
-        Success              = $false
-        PassCount            = 1
-        SizeBytes            = $sizeBytes
-        BytesWritten         = [long]0
-        BytesRead            = [long]0
-        ExpectedHash         = $null
-        ObservedHash         = $null
-        Stable               = $false
-        TemporaryFilePath    = $null
-        TemporaryFileRemoved = $null
-        DurationMilliseconds = [long]0
-        Reason               = 'WriteTestFailed'
-    }
+    $freeSpaceReserve = 256MB
+    $sizeBytes = [long]$SizeMB * 1MB
+    $record = New-KeeperDriveTestRecord -TestMode WriteVerify -Path $Path -Reason WriteFailed
+    $record.Status = 'Failed'
+    $record.PassCount = 1
+    $record.SizeBytes = $sizeBytes
 
     $fullPath = $null
     try {
+        Write-Log "Resolving write directory '$Path'" -Severity Verbose
         $fullPath = $PSCmdlet.GetUnresolvedProviderPathFromPSPath($Path)
         if (-not [System.IO.Directory]::Exists($fullPath)) {
             $record.Reason = 'DirectoryNotFound'
             Write-Log "DriveWriteVerify refused '$fullPath': the target is not an existing directory" -Severity Warning
             return $record
         }
+        Write-Log "Resolved write directory '$fullPath'" -Severity Verbose
     }
     catch {
         $record.Reason = 'PathUnreadable'
@@ -87,8 +74,9 @@ function Test-KeeperDriveWrite {
         return $record
     }
 
-    $freeBytes = Get-KeeperDriveTestSpace -Path $fullPath
-    if ($null -eq $freeBytes) {
+    $space = Get-KeeperDriveTestSpace -Path $fullPath
+    $freeBytes = $space.FreeBytes
+    if (-not $space.Success -or $null -eq $freeBytes) {
         $record.Reason = 'DriveSpaceUnknown'
         Write-Log "DriveWriteVerify refused '$fullPath': Groundskeeper could not confirm free space on the target volume" -Severity Warning
         return $record
@@ -100,153 +88,62 @@ function Test-KeeperDriveWrite {
         return $record
     }
 
-    $tempPath = [System.IO.Path]::Combine($fullPath, ('.groundskeeper-drive-test-{0}.bin' -f [guid]::NewGuid().ToString('N')))
-    $record.TemporaryFilePath = $tempPath
+    $file = [pscustomobject]@{
+        Path      = Join-Path $fullPath ('.groundskeeper-drive-test-{0}.bin' -f [guid]::NewGuid().ToString('N'))
+        SizeBytes = $sizeBytes; BytesWritten = [long]0; Prefix = $null; Hash = $null
+        Created   = $false; Complete = $false
+    }
+    $record.TemporaryFilePath = $file.Path
     $timer = [System.Diagnostics.Stopwatch]::StartNew()
-    $lastProgress = [double]0
-    $progressShown = $false
-    $totalWork = $sizeBytes * 2
-    $completedWork = [long]0
-    $random = [System.Security.Cryptography.RandomNumberGenerator]::Create()
-    $writeHash = [System.Security.Cryptography.SHA256]::Create()
-    $readHash = [System.Security.Cryptography.SHA256]::Create()
-    $buffer = [byte[]]::new($bufferSize)
-    $stream = $null
-    $fileCreated = $false
-    $verified = $false
-
+    Write-Log "Attempting DriveWriteVerify on '$fullPath': $sizeBytes byte(s) in a new temporary file" -Severity Info
     try {
-        Write-Log "Attempting DriveWriteVerify on '$fullPath': $sizeBytes byte(s) in a new temporary file" -Severity Info
-        try {
-            $stream = [System.IO.FileStream]::new($tempPath, [System.IO.FileMode]::CreateNew, [System.IO.FileAccess]::Write, [System.IO.FileShare]::None, $bufferSize, [System.IO.FileOptions]::SequentialScan)
-            $fileCreated = $true
-            while ($record.BytesWritten -lt $sizeBytes) {
-                $random.GetBytes($buffer)
-                $null = $writeHash.TransformBlock($buffer, 0, $buffer.Length, $buffer, 0)
-                $stream.Write($buffer, 0, $buffer.Length)
-                $record.BytesWritten += $buffer.Length
-                $completedWork += $buffer.Length
-                if ($timer.Elapsed.TotalSeconds -ge ($lastProgress + $progressIntervalSeconds)) {
-                    $lastProgress = $timer.Elapsed.TotalSeconds
-                    $percent = [int][math]::Min(99, 100 * $completedWork / $totalWork)
-                    $remaining = if ($completedWork -gt 0) {
-                        [int][math]::Max(0, $timer.Elapsed.TotalSeconds * ($totalWork - $completedWork) / $completedWork) 
-                    }
-                    else {
-                        -1 
-                    }
-                    try {
-                        Write-Progress -Id $progressId -Activity 'Writing and verifying drive test file' -Status "Writing $($record.BytesWritten) of $sizeBytes byte(s)" -PercentComplete $percent -SecondsRemaining $remaining -ErrorAction Stop
-                        $progressShown = $true
-                    }
-                    catch {
-                        Write-Log "DriveWriteVerify progress failed for '$fullPath': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
-                        $progressIntervalSeconds = [double]::MaxValue
-                    }
-                }
+        Write-KeeperDriveTestFile -File $file
+        if ($file.Complete) {
+            $record.CacheBypassed = $true
+            $read = Read-KeeperDriveTestFile -Path $file.Path -SizeBytes $sizeBytes -Direct
+            # a refusal is safe to retry, a read error is a result
+            if ($read.Reason -eq 'DirectReadUnsupported') {
+                $record.CacheBypassed = $false
+                $read = Read-KeeperDriveTestFile -Path $file.Path -SizeBytes $sizeBytes
             }
-            $stream.Flush($true)
-            $stream.Dispose()
-            $stream = $null
-            $null = $writeHash.TransformFinalBlock([byte[]]::new(0), 0, 0)
-            $record.ExpectedHash = [System.BitConverter]::ToString($writeHash.Hash).Replace('-', '')
-        }
-        catch {
-            $record.Reason = 'WriteFailed'
-            Write-Log "DriveWriteVerify failed writing '$tempPath': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
-        }
-        finally {
-            if ($null -ne $stream) {
-                $stream.Dispose() 
-            }
-        }
-
-        if ($fileCreated -and $record.Reason -ne 'WriteFailed') {
-            $readStream = $null
-            try {
-                $readStream = [System.IO.File]::OpenRead($tempPath)
-                while (($read = $readStream.Read($buffer, 0, $buffer.Length)) -gt 0) {
-                    $null = $readHash.TransformBlock($buffer, 0, $read, $buffer, 0)
-                    $record.BytesRead += $read
-                    $completedWork += $read
-                    if ($timer.Elapsed.TotalSeconds -ge ($lastProgress + $progressIntervalSeconds)) {
-                        $lastProgress = $timer.Elapsed.TotalSeconds
-                        $percent = [int][math]::Min(99, 100 * $completedWork / $totalWork)
-                        $remaining = if ($completedWork -gt 0) {
-                            [int][math]::Max(0, $timer.Elapsed.TotalSeconds * ($totalWork - $completedWork) / $completedWork) 
-                        }
-                        else {
-                            -1 
-                        }
-                        try {
-                            Write-Progress -Id $progressId -Activity 'Writing and verifying drive test file' -Status "Verifying $($record.BytesRead) of $sizeBytes byte(s)" -PercentComplete $percent -SecondsRemaining $remaining -ErrorAction Stop
-                            $progressShown = $true
-                        }
-                        catch {
-                            Write-Log "DriveWriteVerify progress failed for '$fullPath': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
-                            $progressIntervalSeconds = [double]::MaxValue
-                        }
-                    }
-                }
-                $null = $readHash.TransformFinalBlock([byte[]]::new(0), 0, 0)
-                $record.ObservedHash = [System.BitConverter]::ToString($readHash.Hash).Replace('-', '')
-                $verified = $record.BytesRead -eq $sizeBytes -and $record.ExpectedHash -ceq $record.ObservedHash
-                if (-not $verified) {
-                    $record.Reason = 'ContentMismatch'
-                    Write-Log "DriveWriteVerify detected different data at '$tempPath': wrote $($record.BytesWritten), read $($record.BytesRead) byte(s)" -Severity Warning
-                }
-            }
-            catch {
-                $record.Reason = 'ReadbackFailed'
-                Write-Log "DriveWriteVerify failed reading '$tempPath': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
-            }
-            finally {
-                if ($null -ne $readStream) {
-                    $readStream.Dispose() 
-                }
-            }
+            $record.BytesRead = $read.BytesRead
+            $record.ObservedHash = $read.Hash
+            $record.Reason = $read.Reason
         }
     }
     finally {
-        if ($fileCreated) {
-            try {
-                [System.IO.File]::Delete($tempPath)
-                $record.TemporaryFileRemoved = -not [System.IO.File]::Exists($tempPath)
-                if (-not $record.TemporaryFileRemoved) {
-                    $record.Reason = 'TemporaryFileRemains'
-                    Write-Log "DriveWriteVerify could not confirm removal of '$tempPath'" -Severity Warning
-                }
-            }
-            catch {
-                $record.TemporaryFileRemoved = $false
-                $record.Reason = 'TemporaryFileCleanupFailed'
-                Write-Log "DriveWriteVerify could not remove '$tempPath': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
-            }
+        $record.BytesWritten = $file.BytesWritten
+        $record.ExpectedHash = $file.Hash
+        if ($file.Created) {
+            $cleanup = Remove-KeeperDriveTestFile -Path $file.Path -Length $sizeBytes -Prefix $file.Prefix -Incomplete:(-not $file.Complete)
+            $record.TemporaryFileRemoved = $cleanup.Success
         }
+        $record.DurationMilliseconds = $timer.ElapsedMilliseconds
+    }
 
-        $random.Dispose()
-        $writeHash.Dispose()
-        $readHash.Dispose()
-        $timer.Stop()
-        $record.DurationMilliseconds = [long]$timer.ElapsedMilliseconds
-        if ($progressShown) {
-            try {
-                Write-Progress -Id $progressId -Activity 'Writing and verifying drive test file' -Completed -ErrorAction Stop 
-            }
-            catch {
-                Write-Log "DriveWriteVerify could not close progress for '$fullPath': $($_.Exception.Message)" -Severity Warning 
-            }
-        }
+    if ($record.Reason) {
+        Write-Log "DriveWriteVerify did not complete on '$fullPath' ($($record.Reason)): wrote $($record.BytesWritten), read $($record.BytesRead) of $sizeBytes byte(s)" -Severity Warning
+        return $record
     }
-    if ($verified -and $record.TemporaryFileRemoved) {
-        $record.Status = 'Passed'
-        $record.Success = $true
-        $record.Stable = $true
-        $record.Reason = $null
-        Write-Log "DriveWriteVerify succeeded on '$fullPath': $sizeBytes byte(s) written and verified, temporary file removed, duration_ms=$($record.DurationMilliseconds)" -Severity Success
+    if ($record.BytesRead -ne $sizeBytes -or $record.ExpectedHash -cne $record.ObservedHash) {
+        $record.Reason = 'ContentMismatch'
+        Write-Log "DriveWriteVerify read different data back from '$($file.Path)': wrote $($record.BytesWritten), read $($record.BytesRead) byte(s)" -Severity Warning
+        return $record
     }
-    elseif ($record.Reason -eq 'WriteTestFailed') {
-        Write-Log "DriveWriteVerify did not complete on '$fullPath': $($record.Reason)" -Severity Warning
+    $record.Stable = $true
+    if (-not $record.TemporaryFileRemoved) {
+        $record.Reason = 'TemporaryFileCleanupFailed'
+        Write-Log "DriveWriteVerify matched on '$fullPath' but '$($file.Path)' could not be removed" -Severity Warning
+        return $record
     }
+    $record.Status = 'Passed'
+    $record.Success = $true
+    $record.Message = if ($record.CacheBypassed) {
+        "Wrote $SizeMB MiB, read it back from the drive and it matched."
+    }
+    else {
+        "Wrote $SizeMB MiB and it matched, but only a normal read was possible here. The data may have come from memory, so this does not prove the drive returned it."
+    }
+    Write-Log "DriveWriteVerify succeeded on '$fullPath': $sizeBytes byte(s) written and verified, cache bypassed=$($record.CacheBypassed), temporary file removed, duration_ms=$($record.DurationMilliseconds)" -Severity Success
     return $record
 }

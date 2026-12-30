@@ -29,6 +29,9 @@ function Remove-KeeperDriveTestFile {
         Expected file length in bytes.
     .PARAMETER Prefix
         First 32 random bytes retained in memory as base64.
+    .PARAMETER Incomplete
+        The write stopped early, so the file may be empty or shorter than Length. A file with
+        any data must still start with the random prefix.
     .OUTPUTS
         Success and Reason for this file.
     #>
@@ -36,7 +39,8 @@ function Remove-KeeperDriveTestFile {
     param(
         [Parameter(Mandatory)][string]$Path,
         [Parameter(Mandatory)][long]$Length,
-        [AllowNull()][string]$Prefix
+        [AllowNull()][string]$Prefix,
+        [switch]$Incomplete
     )
 
     $result = [pscustomobject]@{ Success = $false; Reason = 'OwnershipUnverified' }
@@ -47,7 +51,8 @@ function Remove-KeeperDriveTestFile {
     try {
         Write-Log "Attempting CheckTestFile on '$Path'" -Severity Verbose
         $info = Get-Item -LiteralPath $Path -Force -ErrorAction Stop
-        if ($info.Length -ne $Length -or ($info.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -or
+        $wrongLength = if ($Incomplete) { $info.Length -gt $Length } else { $info.Length -ne $Length }
+        if ($wrongLength -or ($info.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -or
             ($IsLinux -and $info.UnixStat.ItemType -ne 'File')) {
             Write-Log "Preserved changed file '$Path', expected $Length bytes" -Severity Warning
             return $result
@@ -70,7 +75,10 @@ function Remove-KeeperDriveTestFile {
     try {
         Write-Log "Attempting VerifyTestPrefix on '$Path'" -Severity Verbose
         $header = [byte[]]::new(32)
-        if ($check.Read($header, 0, 32) -ne 32 -or [Convert]::ToBase64String($header) -cne $Prefix) {
+        $count = $check.Read($header, 0, 32)
+        # an interrupted write can leave an empty file, which holds nothing to protect
+        $unused = $Incomplete -and $count -eq 0
+        if (-not $unused -and ($count -ne 32 -or [Convert]::ToBase64String($header) -cne $Prefix)) {
             Write-Log "Preserved '$Path' because the original test prefix did not match" -Severity Warning
             return $result
         }
@@ -81,18 +89,7 @@ function Remove-KeeperDriveTestFile {
         return $result
     }
     finally {
-        try {
-            Write-Log "Attempting CloseOwnershipCheck on '$Path'" -Severity Verbose
-            $check.Dispose()
-            Write-Log "CloseOwnershipCheck completed on '$Path'" -Severity Verbose
-        }
-        catch {
-            Write-Log "CloseOwnershipCheck failed on '$Path': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
-            $result.Reason = 'CloseFailed'
-        }
-    }
-    if ($result.Reason -eq 'CloseFailed') {
-        return $result
+        $check.Dispose()
     }
     $result.Reason = 'DeleteFailed'
     try {
