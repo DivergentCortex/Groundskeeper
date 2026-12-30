@@ -5,14 +5,23 @@ function Get-KeeperScanCoverage {
     .SYNOPSIS
         States how much of the used drive space a scan accounted for and what likely holds the rest.
     .NOTES
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
-        -  Author:        Curtis Leggett                                  -
-        =  Copyright:     2026 Divergent Cortex                           =
-        -  Organization:  Divergent Cortex                                -
-        =  Version:       See docs/CHANGELOG.md                           =
-        =-=-                       =-=-=-=-=-=-=-=                     -=-=
-        -  it is not water they seek, but the truth beneath the trees     -
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+        #  /====================================================================\
+        #  |                                                                    |
+        #  |   .---.     G R O U N D S K E E P E R                              |
+        #  |   |___|                                                            |
+        #  |     |       D I V E R G E N T   C O R T E X                        |
+        #  |     |                                                              |
+        #  |   .-^-.     Author     : Curtis Leggett                            |
+        #  |   |   |     Copyright  : 2026 Divergent Cortex                     |
+        #  |    \ /      License    : MIT                                       |
+        #  |     V       Version    : See docs/CHANGELOG.md                     |
+        #  |                                                                    |
+        #  |====================================================================|
+        #  |                                                                    |
+        #  |         One man's preservation...                                  |
+        #  |                       is another man's infestation.                |
+        #  |                                                                    |
+        #  \====================================================================/
     .DESCRIPTION
         Compares the bytes a scan found with the space the drives report as used and returns one
         record with the percent accounted for, the bytes that are not, and a sentence that names

@@ -5,14 +5,23 @@ function Get-KeeperScanHistory {
     .SYNOPSIS
         Reads the saved scan snapshots from the history file.
     .NOTES
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
-        -  Author:        Curtis Leggett                                  -
-        =  Copyright:     2026 Divergent Cortex                           =
-        -  Organization:  Divergent Cortex                                -
-        =  Version:       See docs/CHANGELOG.md                           =
-        =-=-                       =-=-=-=-=-=-=-=                     -=-=
-        -  it is not water they seek, but the truth beneath the trees     -
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+        #  /====================================================================\
+        #  |                                                                    |
+        #  |   .---.     G R O U N D S K E E P E R                              |
+        #  |   |___|                                                            |
+        #  |     |       D I V E R G E N T   C O R T E X                        |
+        #  |     |                                                              |
+        #  |   .-^-.     Author     : Curtis Leggett                            |
+        #  |   |   |     Copyright  : 2026 Divergent Cortex                     |
+        #  |    \ /      License    : MIT                                       |
+        #  |     V       Version    : See docs/CHANGELOG.md                     |
+        #  |                                                                    |
+        #  |====================================================================|
+        #  |                                                                    |
+        #  |         One man's preservation...                                  |
+        #  |                       is another man's infestation.                |
+        #  |                                                                    |
+        #  \====================================================================/
     .DESCRIPTION
         A file that does not exist yet is an empty history, not a failure. A snapshot that is
         missing its time or its places is skipped and counted. A file that is not valid JSON is
@@ -46,10 +55,14 @@ function Get-KeeperScanHistory {
             $data = ConvertFrom-Json -InputObject ([System.IO.File]::ReadAllText($Path)) -ErrorAction Stop
             $list = [System.Collections.Generic.List[object]]::new()
             foreach ($entry in @($data.Snapshot)) {
-                if ($null -eq $entry -or $null -eq $entry.Ticks -or $null -eq $entry.Place) { $outcome.Skipped++; continue }
+                if ($null -eq $entry -or $null -eq $entry.Ticks -or $null -eq $entry.Place) {
+                    $outcome.Skipped++; continue 
+                }
                 $place = @(foreach ($row in @($entry.Place)) {
-                    if ($row.Id) { [pscustomobject]@{ Id = [string]$row.Id; Name = [string]$row.Name; SizeBytes = [long]$row.SizeBytes } }
-                })
+                        if ($row.Id) {
+                            [pscustomobject]@{ Id = [string]$row.Id; Name = [string]$row.Name; SizeBytes = [long]$row.SizeBytes } 
+                        }
+                    })
                 $list.Add([pscustomobject]@{ Ticks = [long]$entry.Ticks; UsedBytes = [long]$entry.UsedBytes; ScannedBytes = [long]$entry.ScannedBytes; Place = $place })
             }
             $outcome.Snapshot = @($list | Sort-Object { $_.Ticks })

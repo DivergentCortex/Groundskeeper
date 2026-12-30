@@ -5,14 +5,23 @@ function Get-KeeperHitPlace {
     .SYNOPSIS
         Turns the folder names and marker files a scan found into places, using the catalog rules.
     .NOTES
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
-        -  Author:        Curtis Leggett                                  -
-        =  Copyright:     2026 Divergent Cortex                           =
-        -  Organization:  Divergent Cortex                                -
-        =  Version:       See docs/CHANGELOG.md                           =
-        =-=-                       =-=-=-=-=-=-=-=                     -=-=
-        -  it is not water they seek, but the truth beneath the trees     -
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+        #  /====================================================================\
+        #  |                                                                    |
+        #  |   .---.     G R O U N D S K E E P E R                              |
+        #  |   |___|                                                            |
+        #  |     |       D I V E R G E N T   C O R T E X                        |
+        #  |     |                                                              |
+        #  |   .-^-.     Author     : Curtis Leggett                            |
+        #  |   |   |     Copyright  : 2026 Divergent Cortex                     |
+        #  |    \ /      License    : MIT                                       |
+        #  |     V       Version    : See docs/CHANGELOG.md                     |
+        #  |                                                                    |
+        #  |====================================================================|
+        #  |                                                                    |
+        #  |         One man's preservation...                                  |
+        #  |                       is another man's infestation.                |
+        #  |                                                                    |
+        #  \====================================================================/
     .DESCRIPTION
         A name rule claims a folder whose name is on its list and, when the rule names roots, that
         lies under one of them; a rule with roots wins over one that applies anywhere. A marker rule
@@ -55,7 +64,12 @@ function Get-KeeperHitPlace {
     )
 
     $separator = [System.IO.Path]::DirectorySeparatorChar
-    $comparer = if ($IsLinux -or $IsMacOS) { [System.StringComparer]::Ordinal } else { [System.StringComparer]::OrdinalIgnoreCase }
+    $comparer = if ($IsLinux -or $IsMacOS) {
+        [System.StringComparer]::Ordinal 
+    }
+    else {
+        [System.StringComparer]::OrdinalIgnoreCase 
+    }
     $homeFull = [System.IO.Path]::GetFullPath($HOME).TrimEnd([char[]]@('/', '\'))
     $minimumOwn = [long]$Catalog.Review['FoundPlaceMinimumBytes']
     $minimumSafe = [long]$Catalog.Review['SmallPlaceBytes']
@@ -63,14 +77,23 @@ function Get-KeeperHitPlace {
     $claimedInvestigate = [System.Collections.Generic.List[string]]::new()
     for ($i = 0; $i -lt $ClaimedFolder.Count; $i++) {
         $null = $claimed.Add($ClaimedFolder[$i])
-        if ($i -lt $ClaimedGroup.Count -and $ClaimedGroup[$i] -eq 'Investigate') { $claimedInvestigate.Add($ClaimedFolder[$i]) }
+        if ($i -lt $ClaimedGroup.Count -and $ClaimedGroup[$i] -eq 'Investigate') {
+            $claimedInvestigate.Add($ClaimedFolder[$i]) 
+        }
     }
-    $text = { param($entry, $name, $fallback) if ($entry.ContainsKey($name) -and -not [string]::IsNullOrWhiteSpace([string]$entry[$name])) { [string]$entry[$name] } else { $fallback } }
+    $text = { param($entry, $name, $fallback) if ($entry.ContainsKey($name) -and -not [string]::IsNullOrWhiteSpace([string]$entry[$name])) {
+            [string]$entry[$name] 
+        }
+        else {
+            $fallback 
+        } }
     $insideSet = {
         param($path, $set)
         $walk = $path
         while ($walk) {
-            if ($set.Contains($walk)) { return $true }
+            if ($set.Contains($walk)) {
+                return $true 
+            }
             $walk = [System.IO.Path]::GetDirectoryName($walk)
         }
         return $false
@@ -81,30 +104,44 @@ function Get-KeeperHitPlace {
     foreach ($wantRoots in @($true, $false)) {
         foreach ($rule in @($Catalog.NameRule)) {
             $written = @($rule['Roots'] | Where-Object { -not [string]::IsNullOrWhiteSpace([string]$_) })
-            if (($written.Count -gt 0) -ne $wantRoots) { continue }
+            if (($written.Count -gt 0) -ne $wantRoots) {
+                continue 
+            }
             $root = [System.Collections.Generic.List[string]]::new()
             foreach ($item in $written) {
                 $expanded = Expand-KeeperCatalogPath -Text ([string]$item)
-                if ($expanded.Success) { $root.Add($expanded.Path) }
+                if ($expanded.Success) {
+                    $root.Add($expanded.Path) 
+                }
             }
-            if ($written.Count -gt 0 -and $root.Count -eq 0) { continue }
+            if ($written.Count -gt 0 -and $root.Count -eq 0) {
+                continue 
+            }
             $info = [pscustomobject]@{ Rule = $rule; Root = $root.ToArray() }
             foreach ($name in @($rule['Names'])) {
-                if (-not $byName.ContainsKey([string]$name)) { $byName[[string]$name] = [System.Collections.Generic.List[object]]::new() }
+                if (-not $byName.ContainsKey([string]$name)) {
+                    $byName[[string]$name] = [System.Collections.Generic.List[object]]::new() 
+                }
                 $byName[[string]$name].Add($info)
             }
         }
     }
-    foreach ($rule in @($Catalog.MarkerRule)) { $byMarker[[string]$rule['Marker']] = $rule }
+    foreach ($rule in @($Catalog.MarkerRule)) {
+        $byMarker[[string]$rule['Marker']] = $rule 
+    }
 
     $candidate = [System.Collections.Generic.List[object]]::new()
     foreach ($pair in @($Scan.NameHit)) {
         $path = [string]$pair[0]
-        if (-not $byName.ContainsKey([string]$pair[1])) { continue }
+        if (-not $byName.ContainsKey([string]$pair[1])) {
+            continue 
+        }
         $match = $null
         $owner = ''
         foreach ($info in $byName[[string]$pair[1]]) {
-            if ($info.Root.Count -eq 0) { $match = $info; $owner = ''; break }
+            if ($info.Root.Count -eq 0) {
+                $match = $info; $owner = ''; break 
+            }
             foreach ($root in $info.Root) {
                 if ($path.StartsWith($root + $separator, [System.StringComparison]::OrdinalIgnoreCase)) {
                     $match = $info
@@ -112,12 +149,18 @@ function Get-KeeperHitPlace {
                     break
                 }
             }
-            if ($match) { break }
+            if ($match) {
+                break 
+            }
         }
-        if ($match) { $candidate.Add([pscustomobject]@{ Path = $path; Rule = $match.Rule; Owner = $owner }) }
+        if ($match) {
+            $candidate.Add([pscustomobject]@{ Path = $path; Rule = $match.Rule; Owner = $owner }) 
+        }
     }
     foreach ($triple in @($Scan.MarkerHit)) {
-        if (-not $triple[2] -or -not $byMarker.ContainsKey([string]$triple[1])) { continue }
+        if (-not $triple[2] -or -not $byMarker.ContainsKey([string]$triple[1])) {
+            continue 
+        }
         $candidate.Add([pscustomobject]@{ Path = [string]$triple[0]; Rule = $byMarker[[string]$triple[1]]; Owner = '' })
     }
 
@@ -127,21 +170,41 @@ function Get-KeeperHitPlace {
     # investigate first so a removable rule never takes a folder a rule says to look at; ordinal order
     # puts every folder before the folders inside it, which the nesting check relies on
     $candidate.Sort([System.Comparison[object]] {
-        param($left, $right)
-        $leftRank = if ([string]$left.Rule['Group'] -eq 'Investigate') { 0 } else { 1 }
-        $rightRank = if ([string]$right.Rule['Group'] -eq 'Investigate') { 0 } else { 1 }
-        if ($leftRank -ne $rightRank) { return $leftRank - $rightRank }
-        return $comparer.Compare($left.Path, $right.Path)
-    })
+            param($left, $right)
+            $leftRank = if ([string]$left.Rule['Group'] -eq 'Investigate') {
+                0 
+            }
+            else {
+                1 
+            }
+            $rightRank = if ([string]$right.Rule['Group'] -eq 'Investigate') {
+                0 
+            }
+            else {
+                1 
+            }
+            if ($leftRank -ne $rightRank) {
+                return $leftRank - $rightRank 
+            }
+            return $comparer.Compare($left.Path, $right.Path)
+        })
     foreach ($item in $candidate) {
         $group = [string]$item.Rule['Group']
         $at = $null
-        if (-not $Scan.Index.TryGetValue($item.Path, [ref]$at)) { continue }
-        if (& $insideSet $item.Path $claimed) { continue }
-        if (& $insideSet $item.Path $accepted[$group]) { continue }
+        if (-not $Scan.Index.TryGetValue($item.Path, [ref]$at)) {
+            continue 
+        }
+        if (& $insideSet $item.Path $claimed) {
+            continue 
+        }
+        if (& $insideSet $item.Path $accepted[$group]) {
+            continue 
+        }
         $full = $item.Path.TrimEnd([char[]]@('/', '\'))
         # a folder that holds an existing place is a container, its places are listed on their own
-        if (@($ClaimedFolder | Where-Object { $_.StartsWith($full + $separator, [System.StringComparison]::OrdinalIgnoreCase) }).Count -gt 0) { continue }
+        if (@($ClaimedFolder | Where-Object { $_.StartsWith($full + $separator, [System.StringComparison]::OrdinalIgnoreCase) }).Count -gt 0) {
+            continue 
+        }
         if ($group -eq 'Safe') {
             $isRoot = [System.IO.Path]::GetPathRoot($item.Path).TrimEnd([char[]]@('/', '\')) -eq $full
             $holdsHome = ($homeFull + $separator).StartsWith($full + $separator, [System.StringComparison]::OrdinalIgnoreCase)
@@ -154,7 +217,9 @@ function Get-KeeperHitPlace {
         }
         else {
             $walk = [System.IO.Path]::GetDirectoryName($full)
-            while ($walk) { $null = $investigateAbove.Add($walk); $walk = [System.IO.Path]::GetDirectoryName($walk) }
+            while ($walk) {
+                $null = $investigateAbove.Add($walk); $walk = [System.IO.Path]::GetDirectoryName($walk) 
+            }
         }
         $null = $accepted[$group].Add($item.Path)
         $hit.Add([pscustomobject]@{ Path = $item.Path; Rule = $item.Rule; Owner = $item.Owner; Bytes = [long]$Scan.FolderTotalBytes[$at] })
@@ -179,22 +244,39 @@ function Get-KeeperHitPlace {
     }
     foreach ($ruleGroup in @($hit | Group-Object -Property { [string]$_.Rule['Id'] })) {
         $rule = $ruleGroup.Group[0].Rule
-        $threshold = if ([string]$rule['Group'] -eq 'Safe') { $minimumSafe } else { $minimumOwn }
+        $threshold = if ([string]$rule['Group'] -eq 'Safe') {
+            $minimumSafe 
+        }
+        else {
+            $minimumOwn 
+        }
         $small = [System.Collections.Generic.List[string]]::new()
         $smallBytes = [long]0
         foreach ($owner in @($ruleGroup.Group | Group-Object -Property Owner)) {
             $members = @($owner.Group)
             if ($owner.Name -eq '') {
                 foreach ($one in $members) {
-                    if ($one.Bytes -ge $threshold) { $place.Add((& $make $rule "$($rule['Id']):$($one.Path)" ([string]$rule['Name']) $one.Path)) }
-                    else { $small.Add($one.Path); $smallBytes += $one.Bytes }
+                    if ($one.Bytes -ge $threshold) {
+                        $place.Add((& $make $rule "$($rule['Id']):$($one.Path)" ([string]$rule['Name']) $one.Path)) 
+                    }
+                    else {
+                        $small.Add($one.Path); $smallBytes += $one.Bytes 
+                    }
                 }
                 continue
             }
             $sum = [long]0
-            foreach ($one in $members) { $sum += $one.Bytes }
-            if ($sum -ge $threshold) { $place.Add((& $make $rule "$($rule['Id']):$($owner.Name)" "$($rule['Name']) ($($owner.Name))" @($members | ForEach-Object { $_.Path }))) }
-            else { foreach ($one in $members) { $small.Add($one.Path) }; $smallBytes += $sum }
+            foreach ($one in $members) {
+                $sum += $one.Bytes 
+            }
+            if ($sum -ge $threshold) {
+                $place.Add((& $make $rule "$($rule['Id']):$($owner.Name)" "$($rule['Name']) ($($owner.Name))" @($members | ForEach-Object { $_.Path }))) 
+            }
+            else {
+                foreach ($one in $members) {
+                    $small.Add($one.Path) 
+                }; $smallBytes += $sum 
+            }
         }
         if ($small.Count -gt 0 -and ([string]$rule['Group'] -eq 'Safe' -or $smallBytes -ge $minimumOwn)) {
             $place.Add((& $make $rule "$($rule['Id']):smaller" "$($rule['Name']) (smaller ones)" $small.ToArray()))

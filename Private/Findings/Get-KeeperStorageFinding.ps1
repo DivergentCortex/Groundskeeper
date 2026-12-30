@@ -5,14 +5,23 @@ function Get-KeeperStorageFinding {
     .SYNOPSIS
         Finds the places on this machine that hold cleanable or reviewable storage, measures each one and judges which are safe to clean.
     .NOTES
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
-        -  Author:        Curtis Leggett                                  -
-        =  Copyright:     2026 Divergent Cortex                           =
-        -  Organization:  Divergent Cortex                                -
-        =  Version:       See docs/CHANGELOG.md                           =
-        =-=-                       =-=-=-=-=-=-=-=                     -=-=
-        -  it is not water they seek, but the truth beneath the trees     -
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+        #  /====================================================================\
+        #  |                                                                    |
+        #  |   .---.     G R O U N D S K E E P E R                              |
+        #  |   |___|                                                            |
+        #  |     |       D I V E R G E N T   C O R T E X                        |
+        #  |     |                                                              |
+        #  |   .-^-.     Author     : Curtis Leggett                            |
+        #  |   |   |     Copyright  : 2026 Divergent Cortex                     |
+        #  |    \ /      License    : MIT                                       |
+        #  |     V       Version    : See docs/CHANGELOG.md                     |
+        #  |                                                                    |
+        #  |====================================================================|
+        #  |                                                                    |
+        #  |         One man's preservation...                                  |
+        #  |                       is another man's infestation.                |
+        #  |                                                                    |
+        #  \====================================================================/
     .DESCRIPTION
         Reads the catalog, turns its items, tool rules and child rules into folders that exist on
         this machine, then scans every local fixed drive in one pass on the shared pool with the
@@ -69,9 +78,22 @@ function Get-KeeperStorageFinding {
         }
     }
     $separator = [System.IO.Path]::DirectorySeparatorChar
-    $comparison = if ($IsLinux -or $IsMacOS) { [System.StringComparison]::Ordinal } else { [System.StringComparison]::OrdinalIgnoreCase }
+    $comparison = if ($IsLinux -or $IsMacOS) {
+        [System.StringComparison]::Ordinal 
+    }
+    else {
+        [System.StringComparison]::OrdinalIgnoreCase 
+    }
     $groupText = @{ Safe = 'Safe to clean'; Investigate = 'Investigate' }
-    $platform = if ($IsLinux) { 'Linux' } elseif ($IsWindows) { 'Windows' } else { 'Other' }
+    $platform = if ($IsLinux) {
+        'Linux' 
+    }
+    elseif ($IsWindows) {
+        'Windows' 
+    }
+    else {
+        'Other' 
+    }
     # a Pester run never scans the real drives unless it names the folders to scan
     $testRun = (Test-KeeperTestBoundary -Path $HOME).UnderTest -and @($ScanRoot).Count -eq 0
     $catalogOnlyRun = $CatalogOnly.IsPresent -or @($ItemId).Count -gt 0 -or $testRun
@@ -79,7 +101,9 @@ function Get-KeeperStorageFinding {
         param($folder, $rootList)
         foreach ($candidate in $rootList) {
             $trimmed = $candidate.TrimEnd([char[]]@('/', '\'))
-            if ($folder.Equals($trimmed, $comparison) -or $folder.StartsWith($trimmed + $separator, $comparison)) { return $true }
+            if ($folder.Equals($trimmed, $comparison) -or $folder.StartsWith($trimmed + $separator, $comparison)) {
+                return $true 
+            }
         }
         return $false
     }
@@ -90,8 +114,18 @@ function Get-KeeperStorageFinding {
         return (& $outcome $false @() @() $catalog.Reason 0 $catalog.ExceptionType $catalog.Message $catalog.ExitCode $null)
     }
     $rejected = @($catalog.Rejected)
-    $rejectedReason = if ($rejected.Count -gt 0) { 'EntryRejected' } else { $null }
-    $rejectedCode = if ($rejected.Count -gt 0) { Get-WindowsErrorCode -HResult 0x8007000D } else { 0 }
+    $rejectedReason = if ($rejected.Count -gt 0) {
+        'EntryRejected' 
+    }
+    else {
+        $null 
+    }
+    $rejectedCode = if ($rejected.Count -gt 0) {
+        Get-WindowsErrorCode -HResult 0x8007000D 
+    }
+    else {
+        0 
+    }
 
     $place = [System.Collections.Generic.List[object]]::new()
     foreach ($item in @(Get-KeeperCatalogPlace -Catalog $catalog -ItemId $ItemId -Platform $platform)) {
@@ -110,7 +144,13 @@ function Get-KeeperStorageFinding {
     $usedBytes = [long]0
     $scanOption = @{}
     if ($catalogOnlyRun) {
-        foreach ($item in $place) { foreach ($folder in $item.Folder) { if (-not $root.Contains($folder)) { $root.Add($folder) } } }
+        foreach ($item in $place) {
+            foreach ($folder in $item.Folder) {
+                if (-not $root.Contains($folder)) {
+                    $root.Add($folder) 
+                } 
+            } 
+        }
     }
     else {
         $activity = 'Scanning drives'
@@ -118,11 +158,15 @@ function Get-KeeperStorageFinding {
         if ($written.Count -eq 0) {
             $space = Get-KeeperDriveSpace
             $written = @($space.Drive | ForEach-Object { $_.Mount })
-            foreach ($drive in @($space.Drive)) { $usedBytes += [long]$drive.UsedBytes }
+            foreach ($drive in @($space.Drive)) {
+                $usedBytes += [long]$drive.UsedBytes 
+            }
         }
         foreach ($text in $written) {
             $expanded = Expand-KeeperCatalogPath -Text ([string]$text)
-            if ($expanded.Success -and [System.IO.Directory]::Exists($expanded.Path) -and -not $root.Contains($expanded.Path)) { $root.Add($expanded.Path) }
+            if ($expanded.Success -and [System.IO.Directory]::Exists($expanded.Path) -and -not $root.Contains($expanded.Path)) {
+                $root.Add($expanded.Path) 
+            }
         }
         if ($root.Count -eq 0) {
             Write-Log 'StorageFinding found no drive or folder to scan' -Severity Warning
@@ -131,13 +175,17 @@ function Get-KeeperStorageFinding {
         $scanned = @($root)
         foreach ($item in $place) {
             foreach ($folder in $item.Folder) {
-                if (-not (& $underRoot $folder $scanned) -and -not (& $underRoot $folder @($root | Where-Object { $scanned -notcontains $_ }))) { $root.Add($folder) }
+                if (-not (& $underRoot $folder $scanned) -and -not (& $underRoot $folder @($root | Where-Object { $scanned -notcontains $_ }))) {
+                    $root.Add($folder) 
+                }
             }
         }
         $nameSet = @($catalog.NameRule | ForEach-Object { $_['Names'] } | Where-Object { $_ } | Sort-Object -Unique)
         $markerSet = @($catalog.MarkerRule | ForEach-Object { $_['Marker'] } | Where-Object { $_ } | Sort-Object -Unique)
         $scanOption['LargeFileBytes'] = [long]$catalog.Review['LargeFileListBytes']
-        if ($usedBytes -gt 0) { $scanOption['ExpectedBytes'] = $usedBytes }
+        if ($usedBytes -gt 0) {
+            $scanOption['ExpectedBytes'] = $usedBytes 
+        }
     }
 
     $scan = Get-KeeperDirectoryScan -Path $root.ToArray() -Levels 4 -NameSet $nameSet -MarkerSet $markerSet -ProgressActivity $activity @scanOption
@@ -147,7 +195,9 @@ function Get-KeeperStorageFinding {
     }
     if (-not $catalogOnlyRun) {
         $claimedFolder = @($place | ForEach-Object { $_.Folder })
-        $claimedGroup = @($place | ForEach-Object { $group = $_.Group; foreach ($folder in $_.Folder) { $group } })
+        $claimedGroup = @($place | ForEach-Object { $group = $_.Group; foreach ($folder in $_.Folder) {
+                    $group 
+                } })
         foreach ($item in @(Get-KeeperHitPlace -Catalog $catalog -Scan $scan -ClaimedFolder $claimedFolder -ClaimedGroup $claimedGroup)) {
             $item | Add-Member -NotePropertyName Origin -NotePropertyValue 'Scan'
             $place.Add($item)
@@ -164,7 +214,12 @@ function Get-KeeperStorageFinding {
     $removable = @($place | Where-Object { $_.Origin -eq 'Catalog' -and $_.Group -eq 'Safe' -and $_.Mode -eq 'Contents' })
     if ($removable.Count -gt 0) {
         $holders = Get-KeeperActiveProcessPath -RootPrefix @($removable | ForEach-Object { $_.Folder })
-        if ($holders.Success) { $held = @($holders.Paths) } else { $holdKnown = $false }
+        if ($holders.Success) {
+            $held = @($holders.Paths) 
+        }
+        else {
+            $holdKnown = $false 
+        }
     }
 
     $finding = [System.Collections.Generic.List[object]]::new()
@@ -187,54 +242,95 @@ function Get-KeeperStorageFinding {
                     $bytes += $scan.FolderTotalBytes[$position]
                     $length += $scan.FolderTotalLength[$position]
                     $files += $scan.FolderTotalFiles[$position]
-                    if ($scan.FolderNewestTicks[$position] -gt $newest) { $newest = $scan.FolderNewestTicks[$position] }
+                    if ($scan.FolderNewestTicks[$position] -gt $newest) {
+                        $newest = $scan.FolderNewestTicks[$position] 
+                    }
                 }
             }
         }
-        if ($files -eq 0) { continue }
-        $newestDate = if ($newest -gt 0) { [datetime]::new($newest, [System.DateTimeKind]::Utc).ToLocalTime() } else { $null }
-        $ageDays = if ($newest -gt 0) { [int][math]::Floor(($reference - [datetime]::new($newest, [System.DateTimeKind]::Utc)).TotalDays) } else { $null }
+        if ($files -eq 0) {
+            continue 
+        }
+        $newestDate = if ($newest -gt 0) {
+            [datetime]::new($newest, [System.DateTimeKind]::Utc).ToLocalTime() 
+        }
+        else {
+            $null 
+        }
+        $ageDays = if ($newest -gt 0) {
+            [int][math]::Floor(($reference - [datetime]::new($newest, [System.DateTimeKind]::Utc)).TotalDays) 
+        }
+        else {
+            $null 
+        }
         $isSafe = $item.Group -eq 'Safe' -and $item.Mode -eq 'Contents'
         $inUse = $false
         $status = 'Investigate'
-        if ($isSafe -and $item.Origin -ne 'Catalog') { $status = 'Found' }
+        if ($isSafe -and $item.Origin -ne 'Catalog') {
+            $status = 'Found' 
+        }
         elseif ($isSafe) {
-            if (-not $holdKnown) { $inUse = $true; $status = 'Not checked' }
+            if (-not $holdKnown) {
+                $inUse = $true; $status = 'Not checked' 
+            }
             else {
                 $inUse = @($held | Where-Object { $text = $_; @($item.Folder | Where-Object { $text.IndexOf($_, [System.StringComparison]::OrdinalIgnoreCase) -ge 0 }).Count -gt 0 }).Count -gt 0
-                $status = if ($inUse) { 'In use' } elseif ($item.Origin -eq 'Catalog') { 'Ready' } else { 'Found' }
+                $status = if ($inUse) {
+                    'In use' 
+                }
+                elseif ($item.Origin -eq 'Catalog') {
+                    'Ready' 
+                }
+                else {
+                    'Found' 
+                }
             }
         }
         $record = [pscustomobject]@{
-            RecordType     = 'StorageFinding'
-            Group          = $groupText[$item.Group]
-            Id             = $item.Id
-            Name           = $item.Name
-            Kind           = $item.Kind
-            Why            = ("$($item.What) $($item.IfGone)").Trim()
-            What           = $item.What
-            IfGone         = $item.IfGone
-            Volatility     = $item.Volatility
-            Cleaner        = $item.Cleaner
-            SizeBytes      = $bytes
-            LengthBytes    = $length
-            FileCount      = $files
-            LastUsed       = $newestDate
-            AgeDays        = $ageDays
-            Status         = $status
-            InUse          = $inUse
-            CanClean       = ($isSafe -and -not $inUse -and $item.Origin -eq 'Catalog')
-            Path           = if (@($item.Folder).Count -gt 3) { "$(@($item.Folder)[0]) and $(@($item.Folder).Count - 1) more" } else { ($item.Folder -join '; ') }
-            PathList       = $item.Folder
+            RecordType  = 'StorageFinding'
+            Group       = $groupText[$item.Group]
+            Id          = $item.Id
+            Name        = $item.Name
+            Kind        = $item.Kind
+            Why         = ("$($item.What) $($item.IfGone)").Trim()
+            What        = $item.What
+            IfGone      = $item.IfGone
+            Volatility  = $item.Volatility
+            Cleaner     = $item.Cleaner
+            SizeBytes   = $bytes
+            LengthBytes = $length
+            FileCount   = $files
+            LastUsed    = $newestDate
+            AgeDays     = $ageDays
+            Status      = $status
+            InUse       = $inUse
+            CanClean    = ($isSafe -and -not $inUse -and $item.Origin -eq 'Catalog')
+            Path        = if (@($item.Folder).Count -gt 3) {
+                "$(@($item.Folder)[0]) and $(@($item.Folder).Count - 1) more" 
+            }
+            else {
+                ($item.Folder -join '; ') 
+            }
+            PathList    = $item.Folder
         }
         $record.PSObject.TypeNames.Insert(0, 'Groundskeeper.StorageFinding')
         $record.PSObject.TypeNames.Insert(0, 'Groundskeeper.StorageRow')
         $finding.Add($record)
         Write-Log "StorageFinding '$($item.Id)' $($record.Group): $bytes bytes in $files file(s), status $status" -Severity Verbose
     }
-    $ordered = @($finding | Sort-Object @{ Expression = { if ($_.Group -eq $groupText['Investigate']) { 0 } else { 1 } } }, @{ Expression = 'SizeBytes'; Descending = $true })
+    $ordered = @($finding | Sort-Object @{ Expression = { if ($_.Group -eq $groupText['Investigate']) {
+                    0 
+                }
+                else {
+                    1 
+                } } 
+        }, @{ Expression = 'SizeBytes'; Descending = $true })
     $safeBytes = [long]0
-    foreach ($row in $ordered) { if ($row.CanClean) { $safeBytes += $row.SizeBytes } }
+    foreach ($row in $ordered) {
+        if ($row.CanClean) {
+            $safeBytes += $row.SizeBytes 
+        } 
+    }
     Write-Log "StorageFinding completed: $($ordered.Count) place(s) with data, $safeBytes byte(s) ready to clean, $($rejected.Count) entry(ies) rejected, scan $($scan.Seconds) s" -Severity Success
     return (& $outcome ($rejected.Count -eq 0) $ordered $rejected $rejectedReason $scan.Seconds $null $rejectedReason $rejectedCode $scan $usedBytes)
 }

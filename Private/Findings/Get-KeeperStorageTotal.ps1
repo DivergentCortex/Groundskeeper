@@ -3,14 +3,23 @@ function Get-KeeperStorageTotal {
     .SYNOPSIS
         Builds the two group total rows (Investigate, Safe to clean) for a list of storage findings.
     .NOTES
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
-        -  Author:        Curtis Leggett                                  -
-        =  Copyright:     2026 Divergent Cortex                           =
-        -  Organization:  Divergent Cortex                                -
-        =  Version:       See docs/CHANGELOG.md                           =
-        =-=-                       =-=-=-=-=-=-=-=                     -=-=
-        -  it is not water they seek, but the truth beneath the trees     -
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+        #  /====================================================================\
+        #  |                                                                    |
+        #  |   .---.     G R O U N D S K E E P E R                              |
+        #  |   |___|                                                            |
+        #  |     |       D I V E R G E N T   C O R T E X                        |
+        #  |     |                                                              |
+        #  |   .-^-.     Author     : Curtis Leggett                            |
+        #  |   |   |     Copyright  : 2026 Divergent Cortex                     |
+        #  |    \ /      License    : MIT                                       |
+        #  |     V       Version    : See docs/CHANGELOG.md                     |
+        #  |                                                                    |
+        #  |====================================================================|
+        #  |                                                                    |
+        #  |         One man's preservation...                                  |
+        #  |                       is another man's infestation.                |
+        #  |                                                                    |
+        #  \====================================================================/
     .DESCRIPTION
         One row per group with the place count, the size in raw bytes, and the bytes that are
         ready to clean (a place counts as ready only when CanClean is true).
@@ -36,7 +45,9 @@ function Get-KeeperStorageTotal {
         $size = [long]0
         foreach ($item in $member) {
             $size += $item.SizeBytes
-            if ($item.CanClean) { $ready += $item.SizeBytes }
+            if ($item.CanClean) {
+                $ready += $item.SizeBytes 
+            }
         }
         $total = [pscustomobject]@{
             RecordType = 'StorageTotal'

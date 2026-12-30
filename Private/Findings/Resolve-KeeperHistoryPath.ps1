@@ -5,14 +5,23 @@ function Resolve-KeeperHistoryPath {
     .SYNOPSIS
         Names the file that keeps the saved scan history and says whether this run may touch it.
     .NOTES
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
-        -  Author:        Curtis Leggett                                  -
-        =  Copyright:     2026 Divergent Cortex                           =
-        -  Organization:  Divergent Cortex                                -
-        =  Version:       See docs/CHANGELOG.md                           =
-        =-=-                       =-=-=-=-=-=-=-=                     -=-=
-        -  it is not water they seek, but the truth beneath the trees     -
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+        #  /====================================================================\
+        #  |                                                                    |
+        #  |   .---.     G R O U N D S K E E P E R                              |
+        #  |   |___|                                                            |
+        #  |     |       D I V E R G E N T   C O R T E X                        |
+        #  |     |                                                              |
+        #  |   .-^-.     Author     : Curtis Leggett                            |
+        #  |   |   |     Copyright  : 2026 Divergent Cortex                     |
+        #  |    \ /      License    : MIT                                       |
+        #  |     V       Version    : See docs/CHANGELOG.md                     |
+        #  |                                                                    |
+        #  |====================================================================|
+        #  |                                                                    |
+        #  |         One man's preservation...                                  |
+        #  |                       is another man's infestation.                |
+        #  |                                                                    |
+        #  \====================================================================/
     .DESCRIPTION
         The default file is scans.json in a Groundskeeper folder under XDG_STATE_HOME, or under
         .local/state in the home folder when that is not set; on Windows it is under LOCALAPPDATA.
@@ -36,12 +45,19 @@ function Resolve-KeeperHistoryPath {
 
     $outcome = [pscustomobject]@{ Success = $false; Reason = ''; Message = ''; Path = '' }
     try {
-        if ($PSBoundParameters.ContainsKey('HistoryPath')) { $file = $HistoryPath }
+        if ($PSBoundParameters.ContainsKey('HistoryPath')) {
+            $file = $HistoryPath 
+        }
         elseif ([System.IO.Path]::DirectorySeparatorChar -eq '\' -and $env:LOCALAPPDATA) {
             $file = Join-Path (Join-Path $env:LOCALAPPDATA 'Groundskeeper') 'scans.json'
         }
         else {
-            $state = if ($env:XDG_STATE_HOME) { $env:XDG_STATE_HOME } else { Join-Path (Join-Path $HOME '.local') 'state' }
+            $state = if ($env:XDG_STATE_HOME) {
+                $env:XDG_STATE_HOME 
+            }
+            else {
+                Join-Path (Join-Path $HOME '.local') 'state' 
+            }
             $file = Join-Path (Join-Path $state 'Groundskeeper') 'scans.json'
         }
         $full = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($file)

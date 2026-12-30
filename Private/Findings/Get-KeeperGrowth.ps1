@@ -5,14 +5,23 @@ function Get-KeeperGrowth {
     .SYNOPSIS
         Lists the places that grew fastest since the last saved scan.
     .NOTES
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
-        -  Author:        Curtis Leggett                                  -
-        =  Copyright:     2026 Divergent Cortex                           =
-        -  Organization:  Divergent Cortex                                -
-        =  Version:       See docs/CHANGELOG.md                           =
-        =-=-                       =-=-=-=-=-=-=-=                     -=-=
-        -  it is not water they seek, but the truth beneath the trees     -
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+        #  /====================================================================\
+        #  |                                                                    |
+        #  |   .---.     G R O U N D S K E E P E R                              |
+        #  |   |___|                                                            |
+        #  |     |       D I V E R G E N T   C O R T E X                        |
+        #  |     |                                                              |
+        #  |   .-^-.     Author     : Curtis Leggett                            |
+        #  |   |   |     Copyright  : 2026 Divergent Cortex                     |
+        #  |    \ /      License    : MIT                                       |
+        #  |     V       Version    : See docs/CHANGELOG.md                     |
+        #  |                                                                    |
+        #  |====================================================================|
+        #  |                                                                    |
+        #  |         One man's preservation...                                  |
+        #  |                       is another man's infestation.                |
+        #  |                                                                    |
+        #  \====================================================================/
     .DESCRIPTION
         Compares each place of this scan with the same Id in the newest saved snapshot and returns
         one record for each place that gained at least 1 MiB, fastest first by bytes gained a day.
@@ -51,22 +60,35 @@ function Get-KeeperGrowth {
 
     $minimumChange = 1048576
     $minimumDays = 1.0 / 24.0
-    if (@($Snapshot).Count -eq 0) { return }
+    if (@($Snapshot).Count -eq 0) {
+        return 
+    }
     try {
         $last = @($Snapshot | Sort-Object { [long]$_.Ticks })[-1]
         $before = @{}
-        foreach ($row in @($last.Place)) { $before[[string]$row.Id] = [long]$row.SizeBytes }
+        foreach ($row in @($last.Place)) {
+            $before[[string]$row.Id] = [long]$row.SizeBytes 
+        }
         $days = ([datetime]::UtcNow.Ticks - [long]$last.Ticks) / [double][TimeSpan]::TicksPerDay
         $span = [math]::Max($days, $minimumDays)
         $since = [datetime]::new([long]$last.Ticks, [System.DateTimeKind]::Utc).ToLocalTime().ToString('yyyy-MM-dd')
         $grown = foreach ($item in $Finding) {
-            if (-not $item.Id -or -not $before.ContainsKey([string]$item.Id)) { continue }
+            if (-not $item.Id -or -not $before.ContainsKey([string]$item.Id)) {
+                continue 
+            }
             $change = [long]$item.SizeBytes - $before[[string]$item.Id]
-            if ($change -lt $minimumChange) { continue }
+            if ($change -lt $minimumChange) {
+                continue 
+            }
             [pscustomobject]@{ Item = $item; Change = $change; Before = $before[[string]$item.Id]; PerDay = [long]($change / $span) }
         }
         foreach ($entry in @($grown | Sort-Object { $_.PerDay } -Descending | Select-Object -First $Top)) {
-            $percent = if ($entry.Before -gt 0) { [math]::Round(100.0 * $entry.Change / $entry.Before, 1) } else { $null }
+            $percent = if ($entry.Before -gt 0) {
+                [math]::Round(100.0 * $entry.Change / $entry.Before, 1) 
+            }
+            else {
+                $null 
+            }
             $shown = [math]::Round($days, 1)
             $sentence = "$($entry.Item.Name) grew by $(Format-KeeperSize -DataValue $entry.Change) in $shown day(s) since the scan on $since, about $(Format-KeeperSize -DataValue $entry.PerDay) a day."
             $record = [pscustomobject]@{

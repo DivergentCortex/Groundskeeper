@@ -5,14 +5,23 @@ function Save-KeeperScanHistory {
     .SYNOPSIS
         Adds this scan to the saved history and keeps only the most recent snapshots.
     .NOTES
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
-        -  Author:        Curtis Leggett                                  -
-        =  Copyright:     2026 Divergent Cortex                           =
-        -  Organization:  Divergent Cortex                                -
-        =  Version:       See docs/CHANGELOG.md                           =
-        =-=-                       =-=-=-=-=-=-=-=                     -=-=
-        -  it is not water they seek, but the truth beneath the trees     -
-        =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
+        #  /====================================================================\
+        #  |                                                                    |
+        #  |   .---.     G R O U N D S K E E P E R                              |
+        #  |   |___|                                                            |
+        #  |     |       D I V E R G E N T   C O R T E X                        |
+        #  |     |                                                              |
+        #  |   .-^-.     Author     : Curtis Leggett                            |
+        #  |   |   |     Copyright  : 2026 Divergent Cortex                     |
+        #  |    \ /      License    : MIT                                       |
+        #  |     V       Version    : See docs/CHANGELOG.md                     |
+        #  |                                                                    |
+        #  |====================================================================|
+        #  |                                                                    |
+        #  |         One man's preservation...                                  |
+        #  |                       is another man's infestation.                |
+        #  |                                                                    |
+        #  \====================================================================/
     .DESCRIPTION
         Builds one snapshot from the findings of a scan: the UTC time, the used and scanned bytes
         and the largest places by Id, name and size. The snapshot is appended to the snapshots
@@ -75,7 +84,9 @@ function Save-KeeperScanHistory {
         $kept = @(@($Snapshot) + @($current)) | Select-Object -Last $Keep
         $document = [ordered]@{ Version = 1; Snapshot = @($kept) }
         $folder = [System.IO.Path]::GetDirectoryName($Path)
-        if ($folder) { [void][System.IO.Directory]::CreateDirectory($folder) }
+        if ($folder) {
+            [void][System.IO.Directory]::CreateDirectory($folder) 
+        }
         $json = ConvertTo-Json -InputObject $document -Depth 6
         [System.IO.File]::WriteAllText($temporary, $json, [System.Text.UTF8Encoding]::new($false))
         Move-Item -LiteralPath $temporary -Destination $Path -Force -ErrorAction Stop
@@ -87,8 +98,14 @@ function Save-KeeperScanHistory {
         $outcome.Reason = 'HistoryWriteFailed'
         $outcome.Message = $_.Exception.Message
         Write-Log "ScanHistory could not save '$Path': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
-        try { if (Test-Path -LiteralPath $temporary) { Remove-Item -LiteralPath $temporary -Force -ErrorAction Stop } }
-        catch { Write-Log "ScanHistory could not remove the temporary file '$temporary': $($_.Exception.Message)" -Severity Warning }
+        try {
+            if (Test-Path -LiteralPath $temporary) {
+                Remove-Item -LiteralPath $temporary -Force -ErrorAction Stop 
+            } 
+        }
+        catch {
+            Write-Log "ScanHistory could not remove the temporary file '$temporary': $($_.Exception.Message)" -Severity Warning 
+        }
     }
     return $outcome
 }
