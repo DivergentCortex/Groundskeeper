@@ -2,6 +2,24 @@ function Test-KeeperDriveWrite {
     <#
     .SYNOPSIS
         Writes a new bounded temporary file, verifies its contents, and removes it.
+    .NOTES
+        #  /====================================================================\
+        #  |                                                                    |
+        #  |   .---.     G R O U N D S K E E P E R                              |
+        #  |   |___|                                                            |
+        #  |     |       D I V E R G E N T   C O R T E X                        |
+        #  |     |                                                              |
+        #  |   .-^-.     Author     : Curtis Leggett                            |
+        #  |   |   |     Copyright  : 2026 Divergent Cortex                     |
+        #  |    \ /      License    : MIT                                       |
+        #  |     V       Version    : See docs/CHANGELOG.md                     |
+        #  |                                                                    |
+        #  |====================================================================|
+        #  |                                                                    |
+        #  |         One man's preservation...                                  |
+        #  |                       is another man's infestation.                |
+        #  |                                                                    |
+        #  \====================================================================/
     .DESCRIPTION
         Uses a newly created file in the selected directory. It never writes to a raw device or
         replaces an existing file. Pester runs are restricted to their TestDrive directory.
@@ -29,22 +47,22 @@ function Test-KeeperDriveWrite {
     $freeSpaceReserve = [long]268435456
     $sizeBytes = [long]$SizeMB * $bytesPerMegabyte
     $record = [pscustomobject]@{
-        RecordType            = 'DriveTest'
-        TestMode              = 'WriteVerify'
-        Path                  = $Path
-        Status                = 'Failed'
-        Success               = $false
-        PassCount             = 1
-        SizeBytes             = $sizeBytes
-        BytesWritten          = [long]0
-        BytesRead             = [long]0
-        ExpectedHash          = $null
-        ObservedHash          = $null
-        Stable                = $false
-        TemporaryFilePath     = $null
-        TemporaryFileRemoved  = $null
-        DurationMilliseconds  = [long]0
-        Reason                = 'WriteTestFailed'
+        RecordType           = 'DriveTest'
+        TestMode             = 'WriteVerify'
+        Path                 = $Path
+        Status               = 'Failed'
+        Success              = $false
+        PassCount            = 1
+        SizeBytes            = $sizeBytes
+        BytesWritten         = [long]0
+        BytesRead            = [long]0
+        ExpectedHash         = $null
+        ObservedHash         = $null
+        Stable               = $false
+        TemporaryFilePath    = $null
+        TemporaryFileRemoved = $null
+        DurationMilliseconds = [long]0
+        Reason               = 'WriteTestFailed'
     }
 
     $fullPath = $null
@@ -111,7 +129,12 @@ function Test-KeeperDriveWrite {
                 if ($timer.Elapsed.TotalSeconds -ge ($lastProgress + $progressIntervalSeconds)) {
                     $lastProgress = $timer.Elapsed.TotalSeconds
                     $percent = [int][math]::Min(99, 100 * $completedWork / $totalWork)
-                    $remaining = if ($completedWork -gt 0) { [int][math]::Max(0, $timer.Elapsed.TotalSeconds * ($totalWork - $completedWork) / $completedWork) } else { -1 }
+                    $remaining = if ($completedWork -gt 0) {
+                        [int][math]::Max(0, $timer.Elapsed.TotalSeconds * ($totalWork - $completedWork) / $completedWork) 
+                    }
+                    else {
+                        -1 
+                    }
                     try {
                         Write-Progress -Id $progressId -Activity 'Writing and verifying drive test file' -Status "Writing $($record.BytesWritten) of $sizeBytes byte(s)" -PercentComplete $percent -SecondsRemaining $remaining -ErrorAction Stop
                         $progressShown = $true
@@ -133,7 +156,9 @@ function Test-KeeperDriveWrite {
             Write-Log "DriveWriteVerify failed writing '$tempPath': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
         }
         finally {
-            if ($null -ne $stream) { $stream.Dispose() }
+            if ($null -ne $stream) {
+                $stream.Dispose() 
+            }
         }
 
         if ($fileCreated -and $record.Reason -ne 'WriteFailed') {
@@ -147,7 +172,12 @@ function Test-KeeperDriveWrite {
                     if ($timer.Elapsed.TotalSeconds -ge ($lastProgress + $progressIntervalSeconds)) {
                         $lastProgress = $timer.Elapsed.TotalSeconds
                         $percent = [int][math]::Min(99, 100 * $completedWork / $totalWork)
-                        $remaining = if ($completedWork -gt 0) { [int][math]::Max(0, $timer.Elapsed.TotalSeconds * ($totalWork - $completedWork) / $completedWork) } else { -1 }
+                        $remaining = if ($completedWork -gt 0) {
+                            [int][math]::Max(0, $timer.Elapsed.TotalSeconds * ($totalWork - $completedWork) / $completedWork) 
+                        }
+                        else {
+                            -1 
+                        }
                         try {
                             Write-Progress -Id $progressId -Activity 'Writing and verifying drive test file' -Status "Verifying $($record.BytesRead) of $sizeBytes byte(s)" -PercentComplete $percent -SecondsRemaining $remaining -ErrorAction Stop
                             $progressShown = $true
@@ -171,7 +201,9 @@ function Test-KeeperDriveWrite {
                 Write-Log "DriveWriteVerify failed reading '$tempPath': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
             }
             finally {
-                if ($null -ne $readStream) { $readStream.Dispose() }
+                if ($null -ne $readStream) {
+                    $readStream.Dispose() 
+                }
             }
         }
     }
@@ -198,8 +230,12 @@ function Test-KeeperDriveWrite {
         $timer.Stop()
         $record.DurationMilliseconds = [long]$timer.ElapsedMilliseconds
         if ($progressShown) {
-            try { Write-Progress -Id $progressId -Activity 'Writing and verifying drive test file' -Completed -ErrorAction Stop }
-            catch { Write-Log "DriveWriteVerify could not close progress for '$fullPath': $($_.Exception.Message)" -Severity Warning }
+            try {
+                Write-Progress -Id $progressId -Activity 'Writing and verifying drive test file' -Completed -ErrorAction Stop 
+            }
+            catch {
+                Write-Log "DriveWriteVerify could not close progress for '$fullPath': $($_.Exception.Message)" -Severity Warning 
+            }
         }
     }
     if ($verified -and $record.TemporaryFileRemoved) {

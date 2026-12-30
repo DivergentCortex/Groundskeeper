@@ -2,6 +2,24 @@ function Test-KeeperDriveRead {
     <#
     .SYNOPSIS
         Reads a selected file repeatedly and compares its SHA-256 digest.
+    .NOTES
+        #  /====================================================================\
+        #  |                                                                    |
+        #  |   .---.     G R O U N D S K E E P E R                              |
+        #  |   |___|                                                            |
+        #  |     |       D I V E R G E N T   C O R T E X                        |
+        #  |     |                                                              |
+        #  |   .-^-.     Author     : Curtis Leggett                            |
+        #  |   |   |     Copyright  : 2026 Divergent Cortex                     |
+        #  |    \ /      License    : MIT                                       |
+        #  |     V       Version    : See docs/CHANGELOG.md                     |
+        #  |                                                                    |
+        #  |====================================================================|
+        #  |                                                                    |
+        #  |         One man's preservation...                                  |
+        #  |                       is another man's infestation.                |
+        #  |                                                                    |
+        #  \====================================================================/
     .DESCRIPTION
         Reads only the file named by the caller. It does not scan raw sectors or modify the file.
     .PARAMETER Path
@@ -25,22 +43,22 @@ function Test-KeeperDriveRead {
     $progressId = 4
     $progressIntervalSeconds = 1
     $record = [pscustomobject]@{
-        RecordType            = 'DriveTest'
-        TestMode              = 'Read'
-        Path                  = $Path
-        Status                = 'Failed'
-        Success               = $false
-        PassCount             = $Passes
-        SizeBytes             = [long]0
-        BytesWritten          = [long]0
-        BytesRead             = [long]0
-        ExpectedHash          = $null
-        ObservedHash          = $null
-        Stable                = $false
-        TemporaryFilePath     = $null
-        TemporaryFileRemoved  = $null
-        DurationMilliseconds  = [long]0
-        Reason                = 'ReadFailed'
+        RecordType           = 'DriveTest'
+        TestMode             = 'Read'
+        Path                 = $Path
+        Status               = 'Failed'
+        Success              = $false
+        PassCount            = $Passes
+        SizeBytes            = [long]0
+        BytesWritten         = [long]0
+        BytesRead            = [long]0
+        ExpectedHash         = $null
+        ObservedHash         = $null
+        Stable               = $false
+        TemporaryFilePath    = $null
+        TemporaryFileRemoved = $null
+        DurationMilliseconds = [long]0
+        Reason               = 'ReadFailed'
     }
 
     $fullPath = $null
@@ -89,14 +107,26 @@ function Test-KeeperDriveRead {
             while ($passBytes -lt $record.SizeBytes) {
                 $count = [int][math]::Min([long]$buffer.Length, ($record.SizeBytes - $passBytes))
                 $read = $stream.Read($buffer, 0, $count)
-                if ($read -eq 0) { break }
+                if ($read -eq 0) {
+                    break 
+                }
                 $null = $hash.TransformBlock($buffer, 0, $read, $buffer, 0)
                 $passBytes += $read
                 $readTotal += $read
                 if ($timer.Elapsed.TotalSeconds -ge ($lastProgress + $progressIntervalSeconds)) {
                     $lastProgress = $timer.Elapsed.TotalSeconds
-                    $percent = if ($expectedTotal -gt 0) { [int][math]::Min(99, 100 * $readTotal / $expectedTotal) } else { 99 }
-                    $remaining = if ($readTotal -gt 0) { [int][math]::Max(0, $timer.Elapsed.TotalSeconds * ($expectedTotal - $readTotal) / $readTotal) } else { -1 }
+                    $percent = if ($expectedTotal -gt 0) {
+                        [int][math]::Min(99, 100 * $readTotal / $expectedTotal) 
+                    }
+                    else {
+                        99 
+                    }
+                    $remaining = if ($readTotal -gt 0) {
+                        [int][math]::Max(0, $timer.Elapsed.TotalSeconds * ($expectedTotal - $readTotal) / $readTotal) 
+                    }
+                    else {
+                        -1 
+                    }
                     try {
                         Write-Progress -Id $progressId -Activity 'Reading drive test file' -Status "Pass $pass of $Passes, $readTotal byte(s) read" -PercentComplete $percent -SecondsRemaining $remaining -ErrorAction Stop
                         $progressShown = $true
@@ -139,13 +169,21 @@ function Test-KeeperDriveRead {
     }
     finally {
         $record.BytesRead = $readTotal
-        if ($null -ne $hash) { $hash.Dispose() }
-        if ($null -ne $stream) { $stream.Dispose() }
+        if ($null -ne $hash) {
+            $hash.Dispose() 
+        }
+        if ($null -ne $stream) {
+            $stream.Dispose() 
+        }
         $timer.Stop()
         $record.DurationMilliseconds = [long]$timer.ElapsedMilliseconds
         if ($progressShown) {
-            try { Write-Progress -Id $progressId -Activity 'Reading drive test file' -Completed -ErrorAction Stop }
-            catch { Write-Log "DriveRead could not close progress for '$fullPath': $($_.Exception.Message)" -Severity Warning }
+            try {
+                Write-Progress -Id $progressId -Activity 'Reading drive test file' -Completed -ErrorAction Stop 
+            }
+            catch {
+                Write-Log "DriveRead could not close progress for '$fullPath': $($_.Exception.Message)" -Severity Warning 
+            }
         }
     }
     return $record

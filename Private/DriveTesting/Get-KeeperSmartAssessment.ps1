@@ -2,6 +2,24 @@ function Get-KeeperSmartAssessment {
     <#
     .SYNOPSIS
         Separates current SMART failures, incomplete queries and historical warnings.
+    .NOTES
+        #  /====================================================================\
+        #  |                                                                    |
+        #  |   .---.     G R O U N D S K E E P E R                              |
+        #  |   |___|                                                            |
+        #  |     |       D I V E R G E N T   C O R T E X                        |
+        #  |     |                                                              |
+        #  |   .-^-.     Author     : Curtis Leggett                            |
+        #  |   |   |     Copyright  : 2026 Divergent Cortex                     |
+        #  |    \ /      License    : MIT                                       |
+        #  |     V       Version    : See docs/CHANGELOG.md                     |
+        #  |                                                                    |
+        #  |====================================================================|
+        #  |                                                                    |
+        #  |         One man's preservation...                                  |
+        #  |                       is another man's infestation.                |
+        #  |                                                                    |
+        #  \====================================================================/
     .PARAMETER Data
         Parsed smartctl JSON.
     .PARAMETER ExitCode
@@ -18,19 +36,25 @@ function Get-KeeperSmartAssessment {
 
     $nvme = $Data.nvme_smart_health_information_log
     $result = [pscustomobject]@{
-        HealthStatus = 'Unknown'
-        Reason = 'SmartDataUnavailable'
-        CriticalWarning = $nvme.critical_warning
-        MediaErrors = $nvme.media_errors
-        ReallocatedSectors = $null
-        PendingSectors = $null
+        HealthStatus         = 'Unknown'
+        Reason               = 'SmartDataUnavailable'
+        CriticalWarning      = $nvme.critical_warning
+        MediaErrors          = $nvme.media_errors
+        ReallocatedSectors   = $null
+        PendingSectors       = $null
         OfflineUncorrectable = $null
     }
     foreach ($attribute in $Data.ata_smart_attributes.table) {
         switch ($attribute.name) {
-            'Reallocated_Sector_Ct' { $result.ReallocatedSectors = $attribute.raw.value }
-            'Current_Pending_Sector' { $result.PendingSectors = $attribute.raw.value }
-            'Offline_Uncorrectable' { $result.OfflineUncorrectable = $attribute.raw.value }
+            'Reallocated_Sector_Ct' {
+                $result.ReallocatedSectors = $attribute.raw.value 
+            }
+            'Current_Pending_Sector' {
+                $result.PendingSectors = $attribute.raw.value 
+            }
+            'Offline_Uncorrectable' {
+                $result.OfflineUncorrectable = $attribute.raw.value 
+            }
         }
     }
 
@@ -47,7 +71,7 @@ function Get-KeeperSmartAssessment {
         $result.Reason = 'SmartQueryIncomplete'
     }
     elseif ($result.MediaErrors -gt 0 -or $result.PendingSectors -gt 0 -or
-            $result.ReallocatedSectors -gt 0 -or $result.OfflineUncorrectable -gt 0) {
+        $result.ReallocatedSectors -gt 0 -or $result.OfflineUncorrectable -gt 0) {
         $result.HealthStatus = 'Warning'
         $result.Reason = 'MediaErrorsReported'
     }
@@ -57,6 +81,10 @@ function Get-KeeperSmartAssessment {
     }
     elseif ($passed -is [bool] -and $passed) {
         $result.HealthStatus = 'Healthy'
+        $result.Reason = $null
+    }
+    return $result
+}
         $result.Reason = $null
     }
     return $result

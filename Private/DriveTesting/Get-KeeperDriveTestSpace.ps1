@@ -2,6 +2,24 @@ function Get-KeeperDriveTestSpace {
     <#
     .SYNOPSIS
         Measures available space at the test directory without inventory filters.
+    .NOTES
+        #  /====================================================================\
+        #  |                                                                    |
+        #  |   .---.     G R O U N D S K E E P E R                              |
+        #  |   |___|                                                            |
+        #  |     |       D I V E R G E N T   C O R T E X                        |
+        #  |     |                                                              |
+        #  |   .-^-.     Author     : Curtis Leggett                            |
+        #  |   |   |     Copyright  : 2026 Divergent Cortex                     |
+        #  |    \ /      License    : MIT                                       |
+        #  |     V       Version    : See docs/CHANGELOG.md                     |
+        #  |                                                                    |
+        #  |====================================================================|
+        #  |                                                                    |
+        #  |         One man's preservation...                                  |
+        #  |                       is another man's infestation.                |
+        #  |                                                                    |
+        #  \====================================================================/
     .PARAMETER Path
         Absolute filesystem directory. Linked directories are refused.
     .OUTPUTS
@@ -28,6 +46,10 @@ function Get-KeeperDriveTestSpace {
         Write-Log "Test volume at '$Path' has $available available bytes" -Severity Verbose
         return $available
     }
+    catch {
+        Write-Log "Drive space check failed at '$Path': $($_.Exception.Message)" -Severity Warning
+    }
+}
     catch {
         Write-Log "Drive space check failed at '$Path': $($_.Exception.Message)" -Severity Warning
     }

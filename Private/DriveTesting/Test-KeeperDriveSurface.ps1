@@ -2,6 +2,24 @@ function Test-KeeperDriveSurface {
     <#
     .SYNOPSIS
         Reads from byte zero to the reported end of a physical disk. Stops at the first failed range.
+    .NOTES
+        #  /====================================================================\
+        #  |                                                                    |
+        #  |   .---.     G R O U N D S K E E P E R                              |
+        #  |   |___|                                                            |
+        #  |     |       D I V E R G E N T   C O R T E X                        |
+        #  |     |                                                              |
+        #  |   .-^-.     Author     : Curtis Leggett                            |
+        #  |   |   |     Copyright  : 2026 Divergent Cortex                     |
+        #  |    \ /      License    : MIT                                       |
+        #  |     V       Version    : See docs/CHANGELOG.md                     |
+        #  |                                                                    |
+        #  |====================================================================|
+        #  |                                                                    |
+        #  |         One man's preservation...                                  |
+        #  |                       is another man's infestation.                |
+        #  |                                                                    |
+        #  \====================================================================/
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Path)
@@ -43,10 +61,25 @@ function Test-KeeperDriveSurface {
         $record.FailedRangeStart = $record.FailedRangeBytes = $null
         $record.Reason = 'DeviceChanged'
         $after = Get-KeeperSurfaceTarget -Path $Path
-        if ($after.SizeBytes -ne $record.SizeBytes) { throw 'Device size changed during scan' }
+        if ($after.SizeBytes -ne $record.SizeBytes) {
+            throw 'Device size changed during scan' 
+        }
         $record.Status = 'Passed'
         $record.Success = $true
         $record.Reason = $null
+    }
+    catch {
+        Write-Log "Surface scan stopped for '$Path' at byte $($record.BytesRead): $($_.Exception.Message)" -Severity Warning
+    }
+    finally {
+        if ($null -ne $stream) {
+            $stream.Dispose() 
+        }
+        $record.DurationMilliseconds = $clock.ElapsedMilliseconds
+        Write-Progress -Id 5 -Activity 'Surface scan' -Completed
+    }
+    return $record
+}
     }
     catch {
         Write-Log "Surface scan stopped for '$Path' at byte $($record.BytesRead): $($_.Exception.Message)" -Severity Warning
