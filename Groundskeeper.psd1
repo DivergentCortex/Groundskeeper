@@ -33,6 +33,7 @@
     CompatiblePSEditions = @('Desktop', 'Core')
     FunctionsToExport = @(
         'Get-Groundskeeper',
+        'Get-GroundskeeperDriveHealth',
         'Invoke-Groundskeeper',
         'Show-Groundskeeper'
     )

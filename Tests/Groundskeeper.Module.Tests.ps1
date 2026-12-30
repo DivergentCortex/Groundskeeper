@@ -26,7 +26,7 @@ Describe 'Groundskeeper module initialization' {
         $logger.Module.Version | Should -Be ([version]$expected.ModuleVersion)
         (Get-FileHash -LiteralPath $logger.ScriptBlock.File).Hash |
             Should -Be (Get-FileHash -LiteralPath (Join-Path $witnessRoot 'Public/Write-Log.ps1')).Hash
-        @($script:Module.ExportedFunctions.Keys | Sort-Object) | Should -Be @('Get-Groundskeeper', 'Invoke-Groundskeeper', 'Show-Groundskeeper')
+        @($script:Module.ExportedFunctions.Keys | Sort-Object) | Should -Be @('Get-Groundskeeper', 'Get-GroundskeeperDriveHealth', 'Invoke-Groundskeeper', 'Show-Groundskeeper')
     }
 
     It 'loads private functions from their feature folders' {
@@ -37,6 +37,8 @@ Describe 'Groundskeeper module initialization' {
         (InModuleScope Groundskeeper { Get-Command Get-KeeperStorageFinding -CommandType Function }) |
             Should -Not -BeNullOrEmpty
         (InModuleScope Groundskeeper { Get-Command Get-KeeperDirectoryScan -CommandType Function }) |
+            Should -Not -BeNullOrEmpty
+        (InModuleScope Groundskeeper { Get-Command Get-KeeperDriveHealth -CommandType Function }) |
             Should -Not -BeNullOrEmpty
     }
 

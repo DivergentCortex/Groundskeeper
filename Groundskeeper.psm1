@@ -91,4 +91,4 @@ foreach ($name in $poolFunction.Keys) {
     }
 }
 
-Export-ModuleMember -Function Get-Groundskeeper, Invoke-Groundskeeper, Show-Groundskeeper -Variable SyncHash
+Export-ModuleMember -Function Get-Groundskeeper, Get-GroundskeeperDriveHealth, Invoke-Groundskeeper, Show-Groundskeeper -Variable SyncHash
