@@ -6,7 +6,7 @@ Groundskeeper is a storage tool and nothing else.
 
 ## Install
 
-Clone the repository and import the manifest. Nothing else needs installing: the Witness logger (`DivergentCortex.Witness`) and the runspace pool (`psrunspaces`) ship in the `Modules` folder and the module imports them from there.
+Clone the repository and import the manifest. Nothing else needs installing: the Witness logger (`DivergentCortex.Witness`) and runspace pool (`DivergentCortex.Invoke-Runspaces`) ship in the `Modules` folder and the module imports them from there.
 
 ```powershell
 git clone https://github.com/DivergentCortex/Groundskeeper.git
@@ -44,6 +44,20 @@ Get-Groundskeeper -Investigate Downloads
 ```
 
 `-Investigate` takes a catalog name or a path and lists what makes that place big: its largest folders and files and the reason each one is flagged.
+
+## Check drive health and read stability
+
+```powershell
+Get-GroundskeeperDriveHealth
+Test-GroundskeeperDrive -Path ~/Downloads/archive.bin -Passes 3
+Test-GroundskeeperDrive -Path /mnt/archive -WriteVerify -SizeMB 64 -Confirm
+```
+
+`Get-GroundskeeperDriveHealth` reports OS-provided drive status and reliability counters. Windows reads Storage data when available and falls back to disk inventory. Linux reads SMART data with `smartctl` when installed. Missing health data is `Unknown`, not a pass. The command does not start a long SMART self-test. Windows inventory alone cannot establish drive health. On Linux, review `SmartExitCode`, `CriticalWarning`, `MediaErrors`, `ReallocatedSectors`, `PendingSectors` and `OfflineUncorrectable` when available. `Warning` flags recorded errors or historical SMART warnings. A USB adapter can expose capacity and model while withholding SMART data.
+
+The default `Test-GroundskeeperDrive` mode reads a nonempty regular file 2 to 10 times and compares SHA-256 digests and byte counts. It does not modify the file, scan raw sectors, or bypass operating-system and drive caches, so it checks repeat-read consistency rather than proving the physical media is healthy.
+
+`-WriteVerify` is the only drive test that writes. It requires an existing directory, creates one unique temporary file, writes random data, flushes and reads it back, compares digests, then removes the file. It never writes to a raw device or replaces an existing file. The default is 64 MiB, the allowed range is 1 to 1024 MiB, and the target volume must have at least the requested size plus 256 MiB free. PowerShell's `ShouldProcess` confirmation applies; use `-WhatIf` to preview. Select an existing directory on the mounted drive, including USB flash or external storage. The check queries available space there directly. Directory links and Windows junctions are refused. Cleanup runs on normal completion and handled failures. A forced process exit or unplugged drive can still leave the temporary file behind. A successful sample cannot establish the device's full usable capacity. During Pester runs, writes are confined to `TestDrive`, and paths through symbolic links or junctions are refused.
 
 ## Map a folder
 

@@ -10,32 +10,28 @@
 
 ## Public commands
 
-- `Public/Get-Groundskeeper.ps1`: the storage report (with the accounted-for line and the fastest growers), `-Investigate` for one place, the folder tree and the HTML page.
-- `Public/Invoke-Groundskeeper.ps1`: previews and runs the cleanup of the safe places.
-- `Public/Show-Groundskeeper.ps1`: serves the report on loopback and cleans the safe places after one confirmation.
+- - `Public/Get-Groundskeeper.ps1`: the storage report, investigation, folder tree and HTML page.
+- `Public/Invoke-Groundskeeper.ps1`: previews and runs cleanup of safe places.
+- `Public/Show-Groundskeeper.ps1`: serves the report on loopback and cleans safe places after one confirmation.
+- `Public/Get-GroundskeeperDriveHealth.ps1`: reports Windows or Linux drive health indicators, preserving unknown health.
+- `Public/Test-GroundskeeperDrive.ps1`: repeats a selected file read or, with explicit opt-in, writes and verifies a temporary file.
 
-## Storage, scan, map, HTML and live page helpers
+## Private helpers
 
-- `Private/Get-KeeperStorageFinding.ps1`, `Private/Get-KeeperStorageTotal.ps1`: measure the places, drive wide or from the catalog only, and total them.
-- `Private/Read-KeeperCatalog.ps1`, `Private/Expand-KeeperCatalogPath.ps1`, `Private/Resolve-KeeperToolFolder.ps1`, `Private/Get-KeeperCatalogPlace.ps1`: read and validate the catalog with its review limits, expand its paths, ask a tool where its folders are, and turn catalog items into places.
-- `Private/Get-KeeperHitPlace.ps1`, `Private/Get-KeeperFoundPlace.ps1`: places the scan found by folder name or marker file, and by size and name (large, old, backup-like, log, copy, many small files, huge files, old large files by kind).
-- `Private/Get-KeeperScanCoverage.ps1`, `Private/Get-KeeperInvestigation.ps1`: the percent of used space the scan accounted for and what can hold the rest, and the look inside one place for `-Investigate`.
-- `Private/Resolve-KeeperHistoryPath.ps1`, `Private/Get-KeeperScanHistory.ps1`, `Private/Save-KeeperScanHistory.ps1`, `Private/Get-KeeperGrowth.ps1`: the saved scan history (last five scans) and the fastest growers built from it.
-- `Private/Get-KeeperSetting.ps1`, `Private/Invoke-KeeperNativeCommand.ps1`, `Private/Get-KeeperRedactedTail.ps1`: read `Config/Settings.psd1`, run a tool's own command with a bounded wait, and keep the tail of its output without secrets.
-- `Private/Remove-KeeperStorageItem.ps1`, `Private/Invoke-KeeperStorageCleanup.ps1`: delete one safe place after re-checking it, and drive the preview, prompt and force modes.
-- `Private/Test-KeeperTestBoundary.ps1`: keeps deletes inside the Pester TestDrive while a test runs.
-- `Private/Get-KeeperDirectoryScan.ps1`, `Private/Read-KeeperDirectoryWorker.ps1`: one pooled walk of a folder that counts what it could not read.
-- `Private/Initialize-KeeperDiskNative.ps1`: compiles the on-disk size reader for Linux or Windows and reports whether it loaded.
-- `Private/Get-KeeperActiveProcessPath.ps1`, `Private/Get-KeeperProcessReference.ps1`, `Private/Get-KeeperProcessStartTime.ps1`: find the programs that hold a folder open; the first two feed the in-use status.
-- `Private/Get-KeeperMapModel.ps1`, `Private/Get-KeeperMapNode.ps1`, `Private/Get-KeeperMap.ps1`, `Private/Get-KeeperTreemapLayout.ps1`: map model, nodes, console tree and treemap layout.
-- `Private/Get-KeeperDriveSpace.ps1`, `Private/Get-KeeperMountPoint.ps1`, `Private/Format-KeeperAge.ps1`, `Private/Format-KeeperSize.ps1`: drive summary and display helpers.
-- `Private/ConvertTo-KeeperHtmlReport.ps1`, `Private/Get-KeeperHtmlPage.ps1`, `Private/Get-KeeperHtmlReport.ps1`: build the page, assemble it with the assets, write it to a file.
-- `Private/New-KeeperLiveSession.ps1`, `Private/Resolve-KeeperLiveRequest.ps1`, `Private/Invoke-KeeperLiveRequest.ps1`: listener and key, the per-request checks and actions, and the request pump with its limits.
-- `Private/Get-WindowsErrorCode.ps1`: maps an exception or HRESULT to an exit code.
+- `Private/Catalog/`: catalog loading and validation, path expansion, tool cache discovery, and catalog place records.
+- `Private/Cleanup/`: safe-place cleanup, its test boundary, and the Pester-only restriction on paths outside `TestDrive` or through a reparse point.
+- `Private/DriveTesting/`: health inventory, repeated file-read verification, and the opt-in temporary-file write/read/cleanup test.
+- `Private/Errors/Get-WindowsErrorCode.ps1`: maps exceptions or HRESULTs to Windows-style error codes for execution failures on either platform.
+- `Private/Findings/`: catalog and scan findings, totals, investigation, coverage, scan history, and growth records.
+- `Private/Live/`: loopback listener setup, request validation, and request handling.
+- `Private/Reporting/`: settings, output formatting, storage map, treemap, and HTML report generation.
+- `Private/Scanning/`: pooled directory and process scans, disk-size support, mounts, and free-space inventory.
+- `Private/Utilities/`: bounded native-command execution and redacted output tails.
 
 ## Tests
 
 - `Tests/Groundskeeper.Module.Tests.ps1`: module load, exports, the storage-only command surface and pool function registration.
+- `Tests/Test-GroundskeeperDrive.Tests.ps1`: repeated reads, write opt-in, temporary-file cleanup, and unknown health values.
 - `Tests/Get-KeeperStorageFinding.Tests.ps1`, `Tests/Invoke-Groundskeeper.StorageCleanup.Tests.ps1`: catalog findings and the cleanup modes.
 - `Tests/Read-KeeperCatalog.Tests.ps1`, `Tests/Resolve-KeeperToolFolder.Tests.ps1`: catalog validation and the tool folder lookup.
 - `Tests/Get-KeeperHitPlace.Tests.ps1`, `Tests/Get-KeeperFoundPlace.Tests.ps1`, `Tests/Get-KeeperScanCoverage.Tests.ps1`, `Tests/Get-KeeperInvestigation.Tests.ps1`, `Tests/Get-KeeperScanHistory.Tests.ps1`: found places, the coverage line, `-Investigate`, and the scan history with the growth rows.
