@@ -89,6 +89,14 @@ function Get-Groundskeeper {
     .OUTPUTS
         PSCustomObject (Groundskeeper.StorageFinding, Groundskeeper.StorageTotal, Groundskeeper.DriveSpace or Groundskeeper.HtmlReport).
         With -Tree: System.String lines.
+    .INPUTS
+        None. This command does not accept pipeline input.
+    .LINK
+        Invoke-Groundskeeper
+    .LINK
+        Show-Groundskeeper
+    .LINK
+        Get-GroundskeeperDriveHealth
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
@@ -110,7 +118,7 @@ function Get-Groundskeeper {
         [string[]]$Show = @('Size'),
         [switch]$Ascii,
         [switch]$NoColor,
-        [string]$CatalogPath=(Join-Path (Join-Path $script:KeeperRoot 'Config') 'StorageCatalog.psd1'),
+        [string]$CatalogPath = (Join-Path (Join-Path $script:KeeperRoot 'Config') 'StorageCatalog.psd1'),
         [ValidateNotNullOrEmpty()]
         [string]$SettingsPath,
         [ValidateNotNullOrEmpty()]
@@ -124,29 +132,45 @@ function Get-Groundskeeper {
             $looked.Record
             Write-Log "Get-Groundskeeper completed: looked inside '$Investigate', $(@($looked.Record).Count) record(s)" -Severity Success
         }
-        else { Write-Log "Get-Groundskeeper could not look inside '$Investigate': $($looked.Message)" -Severity Warning }
+        else {
+            Write-Log "Get-Groundskeeper could not look inside '$Investigate': $($looked.Message)" -Severity Warning 
+        }
         return
     }
     if ($Tree) {
         $mapArgument = @{ MaxDepth = $MaxDepth; Top = $Top; Show = $Show; CatalogPath = $CatalogPath; EmitSummary = $true; Ascii = $Ascii; NoColor = $NoColor }
-        if ($PSBoundParameters.ContainsKey('Path')) { $mapArgument['Path'] = $Path }
+        if ($PSBoundParameters.ContainsKey('Path')) {
+            $mapArgument['Path'] = $Path 
+        }
         Get-KeeperMap @mapArgument
         return
     }
     if ($Html) {
         $reportArgument = @{ MaxDepth = $MaxDepth; Top = $Top; CatalogPath = $CatalogPath }
-        if ($PSBoundParameters.ContainsKey('Path')) { $reportArgument['Path'] = $Path }
-        if ($PSBoundParameters.ContainsKey('OutFile')) { $reportArgument['OutFile'] = $OutFile }
-        if ($PSBoundParameters.ContainsKey('SettingsPath')) { $reportArgument['SettingsPath'] = $SettingsPath }
+        if ($PSBoundParameters.ContainsKey('Path')) {
+            $reportArgument['Path'] = $Path 
+        }
+        if ($PSBoundParameters.ContainsKey('OutFile')) {
+            $reportArgument['OutFile'] = $OutFile 
+        }
+        if ($PSBoundParameters.ContainsKey('SettingsPath')) {
+            $reportArgument['SettingsPath'] = $SettingsPath 
+        }
         $written = Get-KeeperHtmlReport @reportArgument
         if ($written.Success) {
             $written.Report
             Write-Host "Report saved to: $($written.Report.Path)"
-            try { Write-Host "Open it with: $(([System.Uri]$written.Report.Path).AbsoluteUri)" }
-            catch { Write-Log "Get-Groundskeeper could not build a link for '$($written.Report.Path)': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning }
+            try {
+                Write-Host "Open it with: $(([System.Uri]$written.Report.Path).AbsoluteUri)" 
+            }
+            catch {
+                Write-Log "Get-Groundskeeper could not build a link for '$($written.Report.Path)': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning 
+            }
             Write-Log "Get-Groundskeeper completed: HTML report '$($written.Report.Path)'" -Severity Success
         }
-        else { Write-Log "Get-Groundskeeper wrote no HTML report: $($written.Reason)" -Severity Warning }
+        else {
+            Write-Log "Get-Groundskeeper wrote no HTML report: $($written.Reason)" -Severity Warning 
+        }
         return
     }
 
@@ -158,15 +182,23 @@ function Get-Groundskeeper {
     $finding = @($found.Finding)
     $finding
     Get-KeeperStorageTotal -Finding $finding
-    if ($found.UsedBytes -gt 0 -and $found.Scan) { Get-KeeperScanCoverage -Scan $found.Scan -UsedBytes $found.UsedBytes }
+    if ($found.UsedBytes -gt 0 -and $found.Scan) {
+        Get-KeeperScanCoverage -Scan $found.Scan -UsedBytes $found.UsedBytes 
+    }
     $historyArgument = @{}
-    if ($PSBoundParameters.ContainsKey('HistoryPath')) { $historyArgument['HistoryPath'] = $HistoryPath }
+    if ($PSBoundParameters.ContainsKey('HistoryPath')) {
+        $historyArgument['HistoryPath'] = $HistoryPath 
+    }
     $historyFile = Resolve-KeeperHistoryPath @historyArgument
     if ($historyFile.Success -and $found.Scan) {
         $past = Get-KeeperScanHistory -Path $historyFile.Path
-        if ($past.Success) { Get-KeeperGrowth -Finding $finding -Snapshot $past.Snapshot }
+        if ($past.Success) {
+            Get-KeeperGrowth -Finding $finding -Snapshot $past.Snapshot 
+        }
         $kept = Save-KeeperScanHistory -Path $historyFile.Path -Snapshot $past.Snapshot -Finding $finding -UsedBytes ([long]$found.UsedBytes) -ScannedBytes ([long]$found.Scan.TotalBytes)
-        if (-not $kept.Success) { Write-Log "Get-Groundskeeper did not save this scan to the history: $($kept.Reason)" -Severity Warning }
+        if (-not $kept.Success) {
+            Write-Log "Get-Groundskeeper did not save this scan to the history: $($kept.Reason)" -Severity Warning 
+        }
     }
     $space = Get-KeeperDriveSpace
     $space.Drive

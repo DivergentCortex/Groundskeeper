@@ -1,7 +1,7 @@
 function Test-GroundskeeperDrive {
     <#
     .SYNOPSIS
-        Tests file stability, whole-disk readability or USB storage integrity.
+        Tests file read stability, physical-disk readability or USB capacity.
     .NOTES
         #  /====================================================================\
         #  |                                                                    |
@@ -24,25 +24,35 @@ function Test-GroundskeeperDrive {
         The default mode reads one chosen file repeatedly and compares SHA-256 digests. The
         -WriteVerify mode creates a unique temporary file in an existing directory, writes no
         more than 1024 MiB, verifies the contents, and removes the file. It never writes to a
-        raw device or replaces an existing file. A pass covers only the bytes tested.
-        -SurfaceScan opens a whole physical disk read-only. -CapacityTest writes across an
-        empty USB filesystem and requires safe ejection and reconnection before readback.
-        A counterfeit device can corrupt its filesystem. Use only disposable empty media.
+        raw device or replaces an existing file. -SurfaceScan reads a whole physical disk without
+        writing. -CapacityTest writes random test files across an empty USB filesystem, requires
+        safe ejection and reconnection, verifies the blocks, and removes its files. A pass covers
+        only the bytes tested.
+        Repeated file reads may come from operating-system or device caches. These tests do not certify
+        media health, uncached performance or future reliability. A counterfeit USB device can
+        corrupt its filesystem. Use only disposable, empty media for -CapacityTest.
     .PARAMETER Path
-        Existing file, directory for -WriteVerify, physical disk for -SurfaceScan,
-        or exact USB mount root for -CapacityTest.
+        Existing nonempty regular file for read testing, existing directory for -WriteVerify,
+        whole physical disk path for -SurfaceScan, or exact mounted USB filesystem root for
+        -CapacityTest.
     .PARAMETER Passes
         Two to ten full reads of a nonempty regular file. Cached reads may contribute.
     .PARAMETER WriteVerify
-        Enables the temporary-file write test.
+        Enables the bounded temporary-file write and readback test. This mode writes to the
+        selected directory and removes its temporary file after verification.
     .PARAMETER SurfaceScan
-        Reads every addressable byte, stopping at the first incomplete range. May require privileges.
+        Reads the full reported size of a whole physical disk, stopping at the first incomplete
+        range. It opens the device for reading only and may require privileges.
     .PARAMETER CapacityTest
-        Checks the usable capacity of a dedicated empty USB disk. Preview with -WhatIf.
+        Tests most of the available capacity of a directly mounted, single-volume USB disk.
+        Requires an empty disposable volume, safe ejection and reconnection, and confirmation
+        with -EmptyDeviceConfirmed. Preview with -WhatIf.
     .PARAMETER EmptyDeviceConfirmed
-        Confirms this entire device is disposable and contains no needed data.
+        Confirms that the entire selected USB device is empty and disposable. Required to run
+        -CapacityTest outside -WhatIf mode.
     .PARAMETER SizeMB
-        Temporary-file size in MiB for -WriteVerify. The default is 64 MiB.
+        Temporary-file size in MiB for -WriteVerify. Valid values are 1 through 1024; the default
+        is 64 MiB. The target needs this amount plus 256 MiB free.
     .EXAMPLE
         Test-GroundskeeperDrive -Path /mnt/archive/sample.bin -Passes 3
 
@@ -59,8 +69,28 @@ function Test-GroundskeeperDrive {
         Test-GroundskeeperDrive -Path /media/usb -CapacityTest -WhatIf
 
         Previews capacity testing. A live test also requires -EmptyDeviceConfirmed.
+    .EXAMPLE
+        Test-GroundskeeperDrive -Path /media/usb -CapacityTest -EmptyDeviceConfirmed -Confirm
+
+        Runs the capacity check on an empty, disposable USB volume after explicit confirmation.
+        The command asks for safe ejection and reconnection before verifying the data.
     .OUTPUTS
-        One Groundskeeper.DriveTest record with status, byte counts, digests, duration, and cleanup result.
+        One Groundskeeper.DriveTest record. Common fields include TestMode, Path, Status, Success,
+        Reason, SizeBytes, BytesWritten, BytesRead, and DurationMilliseconds. Read tests include
+        digests and stability; surface scans include the failed byte range; write and capacity
+        tests include temporary-file cleanup state. Capacity tests also report verified and
+        unverified bytes, suspected false capacity, and mismatched blocks.
+    .NOTES
+        Read and surface-scan modes do not write to the target. Write verification creates one
+        bounded file and requires at least its size plus 256 MiB free. Capacity testing writes
+        extensively and can destroy data on counterfeit devices; only use an empty disposable
+        USB drive. SupportsShouldProcess provides -WhatIf and confirmation.
+    .INPUTS
+        None. Path is supplied as a parameter and is not accepted from the pipeline.
+    .LINK
+        Get-GroundskeeperDriveHealth
+    .LINK
+        Get-Groundskeeper
     #>
     [CmdletBinding(SupportsShouldProcess = $true, ConfirmImpact = 'High', DefaultParameterSetName = 'Read')]
     [OutputType([pscustomobject])]

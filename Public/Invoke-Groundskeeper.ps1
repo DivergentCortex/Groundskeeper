@@ -38,7 +38,8 @@ function Invoke-Groundskeeper {
     .PARAMETER CatalogPath
         The storage catalog for the storage cleanup.
     .PARAMETER ItemId
-        Limits the storage cleanup to these catalog ids.
+        Limits the cleanup to these catalog ids. Each value must match an id in the selected
+        catalog. With no values, all ready places in the Safe to clean group are considered.
     .EXAMPLE
         Invoke-Groundskeeper
 
@@ -53,6 +54,12 @@ function Invoke-Groundskeeper {
         Cleans the Safe to clean places without asking.
     .OUTPUTS
         Rows with the Groundskeeper.StorageRow type name (places, totals, drives).
+    .INPUTS
+        None. This command does not accept pipeline input.
+    .LINK
+        Get-Groundskeeper
+    .LINK
+        Show-Groundskeeper
     #>
     [CmdletBinding(SupportsShouldProcess=$true, ConfirmImpact='High')]
     [OutputType([pscustomobject])]

@@ -49,8 +49,22 @@ function Show-Groundskeeper {
         Show-Groundskeeper
 
         Scans the home folder, opens the live page in the default browser and waits until it is closed.
+    .EXAMPLE
+        Show-Groundskeeper -Path ~/Projects -MaxDepth 2 -IdleMinutes 10 -NoBrowser
+
+        Serves a live report for the selected folder, prints its address, and waits for requests
+        without opening a browser. The server stops after ten idle minutes.
     .OUTPUTS
         PSCustomObject (Groundskeeper.LiveSession) with Port, Reason, Seconds, RequestCount, RefusedCount, CleanedCount, FreedBytes.
+    .NOTES
+        The live address contains a per-run key. Anyone who has it can use the page while the
+        session is active, so do not share it. The listener binds to loopback only.
+    .INPUTS
+        None. This command does not accept pipeline input.
+    .LINK
+        Get-Groundskeeper
+    .LINK
+        Invoke-Groundskeeper
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
@@ -92,9 +106,15 @@ function Show-Groundskeeper {
     if (-not $NoBrowser) {
         try {
             Write-Log "Attempting browser open for the live page on port $($session.Port)" -Severity Verbose
-            if ($IsWindows) { Start-Process -FilePath $address -ErrorAction Stop }
-            elseif ($IsMacOS) { Start-Process -FilePath 'open' -ArgumentList $address -ErrorAction Stop }
-            else { Start-Process -FilePath 'xdg-open' -ArgumentList $address -ErrorAction Stop }
+            if ($IsWindows) {
+                Start-Process -FilePath $address -ErrorAction Stop 
+            }
+            elseif ($IsMacOS) {
+                Start-Process -FilePath 'open' -ArgumentList $address -ErrorAction Stop 
+            }
+            else {
+                Start-Process -FilePath 'xdg-open' -ArgumentList $address -ErrorAction Stop 
+            }
         }
         catch {
             Write-Log "Show-Groundskeeper could not open a browser: $($_.Exception.GetType().Name): $($_.Exception.Message). Open the address by hand." -Severity Warning
@@ -105,7 +125,9 @@ function Show-Groundskeeper {
     try {
         while ($true) {
             $step = Invoke-KeeperLiveRequest -Session $session -TimeoutMs $pollMs
-            if ($step.End) { $reason = $step.Reason; break }
+            if ($step.End) {
+                $reason = $step.Reason; break 
+            }
         }
     }
     finally {
@@ -121,13 +143,13 @@ function Show-Groundskeeper {
         Write-Log "Show-Groundskeeper stopped on port $($session.Port): $reason after $seconds s, $($session.RequestCount) request(s), $($session.RefusedCount) refused, $($session.CleanedCount) place(s) cleaned, $($session.FreedBytes) byte(s) freed" -Severity Success
     }
     [pscustomobject]@{
-        PSTypeName    = 'Groundskeeper.LiveSession'
-        Port          = $session.Port
-        Reason        = $reason
-        Seconds       = $seconds
-        RequestCount  = $session.RequestCount
-        RefusedCount  = $session.RefusedCount
-        CleanedCount  = $session.CleanedCount
-        FreedBytes    = $session.FreedBytes
+        PSTypeName   = 'Groundskeeper.LiveSession'
+        Port         = $session.Port
+        Reason       = $reason
+        Seconds      = $seconds
+        RequestCount = $session.RequestCount
+        RefusedCount = $session.RefusedCount
+        CleanedCount = $session.CleanedCount
+        FreedBytes   = $session.FreedBytes
     }
 }

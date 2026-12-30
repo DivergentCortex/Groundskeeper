@@ -21,15 +21,34 @@ function Get-GroundskeeperDriveHealth {
         #  |                                                                    |
         #  \====================================================================/
     .DESCRIPTION
-        Reads Windows Storage health and reliability counters when available. On Linux it reads
-        SMART data through smartctl when installed. Unknown means the operating system did not
-        provide health data; it is not a healthy result.
+        Inventories physical drives and reports the health data exposed by the operating system.
+        Windows uses Storage health and reliability counters when available, then falls back to
+        disk inventory with unknown health. Linux identifies physical block devices through sysfs
+        and reads SMART data through smartctl when installed. The command does not start a long
+        SMART self-test and does not change drive contents.
     .EXAMPLE
         Get-GroundskeeperDriveHealth
 
-        Returns one health record per physical drive.
+        Returns one health record per discovered physical drive.
+    .EXAMPLE
+        Get-GroundskeeperDriveHealth | Select-Object Device, Model, HealthStatus, TemperatureC, PowerOnHours
+
+        Displays common health indicators while retaining the complete records for other consumers.
     .OUTPUTS
-        PSCustomObject with device identity, HealthStatus, reliability counters, data source, and check time.
+        One PSCustomObject per drive with Device, Name, Model, BusType, SizeBytes, HealthStatus,
+        OperationalStatus, TemperatureC, PowerOnHours, PowerCycleCount, WearPercent, Source,
+        CheckedAt, and any available platform-specific SMART counters or Reason.
+    .NOTES
+        Unknown means health information was unavailable, not that the drive is healthy. Windows
+        disk inventory alone cannot establish health. On Linux, smartctl must be installed and
+        the device must expose SMART data. USB adapters may report identity and capacity without
+        exposing those data.
+    .INPUTS
+        None. This command does not accept pipeline input.
+    .LINK
+        Get-Groundskeeper
+    .LINK
+        Test-GroundskeeperDrive
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
