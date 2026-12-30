@@ -21,8 +21,6 @@ function Read-KeeperDirectoryWorker {
         #  |                       is another man's infestation.                |
         #  |                                                                    |
         #  \====================================================================/
-        Adapted from Dowser: Public/Measure-DowserDiskUsage.ps1 (the folder walk and size credit)
-        and Private/Invoke-DowserMapIndexWorker.ps1 (one worker lists folders for the pool).
     .DESCRIPTION
         Walks the folder breadth first down to Levels levels and returns one record: a size and
         file count for every folder it visited, the folders it did not open yet (the frontier the
@@ -48,6 +46,8 @@ function Read-KeeperDirectoryWorker {
     .PARAMETER MarkerSet
         File names that mark their folder, matched without case. A CACHEDIR.TAG is reported valid
         only when it starts with the signature of the cache directory tagging standard.
+    .PARAMETER OnDisk
+        Count the space files take on disk instead of their length.
     .OUTPUTS
         PSCustomObject with Root, Path, Parent, DirectBytes, DirectFiles, DirectNewest (UTC ticks of
         the newest file written directly in each folder, 0 for none), Frontier, LargeFile (Path,
@@ -127,87 +127,96 @@ function Read-KeeperDirectoryWorker {
         if ($null -ne $native) {
             $directBytes += $native::Allocated($path, 0, $meta) 
         }
+        # AddRange keeps what was listed before an error, so a partly readable folder still counts
+        $children = [System.Collections.Generic.List[System.IO.FileSystemInfo]]::new()
+        $cacheTag = [System.Collections.Generic.List[System.IO.FileSystemInfo]]::new()
         try {
-            foreach ($child in [System.IO.DirectoryInfo]::new($path).EnumerateFileSystemInfos()) {
-                try {
-                    if ($child.Attributes -band $reparse) {
-                        $link.Add($child.FullName)
-                        continue
-                    }
-                    if ($child -is [System.IO.DirectoryInfo]) {
-                        if ($nameLookup.Contains($child.Name)) {
-                            $nameHit.Add(@($child.FullName, $child.Name)) 
-                        }
-                        if ($boundary.Contains($child.FullName)) {
-                            $boundaryFound.Add($child.FullName)
-                        }
-                        elseif ($depth + 1 -lt $Levels) {
-                            $queue.Enqueue(@($child.FullName, $path, ($depth + 1)))
-                        }
-                        else {
-                            $frontier.Add(@($child.FullName, $path))
-                        }
-                        continue
-                    }
-                    $length = [long]$child.Length
-                    $disk = $length
-                    if ($null -ne $native) {
-                        $disk = $native::Allocated($child.FullName, $length, $meta)
-                        if ($meta[0] -gt 1) {
-                            $hardLink.Add(@($paths.Count, ('{0}:{1}' -f $meta[2], $meta[1]), $disk, $length)) 
-                        }
-                    }
-                    $directBytes += $disk
-                    $directLength += $length
-                    $directFiles++
-                    $written = $child.LastWriteTimeUtc.Ticks
-                    if ($written -gt $directNewest) {
-                        $directNewest = $written 
-                    }
-                    if ($markerLength.Contains($child.Name.Length) -and $markerLookup.Contains($child.Name)) {
-                        $valid = $true
-                        if ($child.Name -eq 'CACHEDIR.TAG') {
-                            $valid = $false
-                            $stream = $null
-                            try {
-                                $stream = [System.IO.File]::OpenRead($child.FullName)
-                                $head = [byte[]]::new($cacheTagSignature.Length)
-                                $got = $stream.Read($head, 0, $head.Length)
-                                $valid = ($got -eq $head.Length) -and ([System.Text.Encoding]::ASCII.GetString($head) -ceq $cacheTagSignature)
-                            }
-                            catch {
-                                $valid = $false 
-                            }
-                            finally {
-                                if ($null -ne $stream) {
-                                    $stream.Dispose() 
-                                } 
-                            }
-                        }
-                        $markerHit.Add(@($path, $child.Name, $valid))
-                    }
-                    $key = $child.Extension.ToLowerInvariant()
-                    if ([string]::IsNullOrEmpty($key)) {
-                        $key = '<none>' 
-                    }
-                    if ($extension.ContainsKey($key)) {
-                        $extension[$key][0] += $disk
-                        $extension[$key][1] += 1
-                    }
-                    else {
-                        $extension[$key] = [long[]]@($disk, 1)
-                    }
-                    if ($disk -ge $LargeFileBytes) {
-                        $largeFile.Add([pscustomobject]@{ Path = $child.FullName; Bytes = $disk; Length = $length; Written = $written; Links = $meta[0] })
-                    }
-                }
-                catch {
-                    $unreadable.Add([pscustomobject]@{ Path = $child.FullName; Operation = 'EntryRead'; ExceptionType = $_.Exception.GetType().Name; Message = $_.Exception.Message })
-                }
-            }
+            $children.AddRange([System.IO.DirectoryInfo]::new($path).EnumerateFileSystemInfos())
         }
         catch {
             $unreadable.Add([pscustomobject]@{ Path = $path; Operation = 'DirectoryList'; ExceptionType = $_.Exception.GetType().Name; Message = $_.Exception.Message })
+        }
+        foreach ($child in $children) {
+            try {
+                if ($child.Attributes -band $reparse) {
+                    $link.Add($child.FullName)
+                    continue
+                }
+                if ($child -is [System.IO.DirectoryInfo]) {
+                    if ($nameLookup.Contains($child.Name)) {
+                        $nameHit.Add(@($child.FullName, $child.Name))
+                    }
+                    if ($boundary.Contains($child.FullName)) {
+                        $boundaryFound.Add($child.FullName)
+                    }
+                    elseif ($depth + 1 -lt $Levels) {
+                        $queue.Enqueue(@($child.FullName, $path, ($depth + 1)))
+                    }
+                    else {
+                        $frontier.Add(@($child.FullName, $path))
+                    }
+                    continue
+                }
+                $length = [long]$child.Length
+                $disk = $length
+                if ($null -ne $native) {
+                    $disk = $native::Allocated($child.FullName, $length, $meta)
+                    if ($meta[0] -gt 1) {
+                        $hardLink.Add(@($paths.Count, ('{0}:{1}' -f $meta[2], $meta[1]), $disk, $length))
+                    }
+                }
+                $directBytes += $disk
+                $directLength += $length
+                $directFiles++
+                $written = $child.LastWriteTimeUtc.Ticks
+                if ($written -gt $directNewest) {
+                    $directNewest = $written
+                }
+                if ($markerLength.Contains($child.Name.Length) -and $markerLookup.Contains($child.Name)) {
+                    if ($child.Name -eq 'CACHEDIR.TAG') {
+                        $cacheTag.Add($child)
+                    }
+                    else {
+                        $markerHit.Add(@($path, $child.Name, $true))
+                    }
+                }
+                $key = $child.Extension.ToLowerInvariant()
+                if ([string]::IsNullOrEmpty($key)) {
+                    $key = '<none>'
+                }
+                if ($extension.ContainsKey($key)) {
+                    $extension[$key][0] += $disk
+                    $extension[$key][1] += 1
+                }
+                else {
+                    $extension[$key] = [long[]]@($disk, 1)
+                }
+                if ($disk -ge $LargeFileBytes) {
+                    $largeFile.Add([pscustomobject]@{ Path = $child.FullName; Bytes = $disk; Length = $length; Written = $written; Links = $meta[0] })
+                }
+            }
+            catch {
+                $unreadable.Add([pscustomobject]@{ Path = $child.FullName; Operation = 'EntryRead'; ExceptionType = $_.Exception.GetType().Name; Message = $_.Exception.Message })
+            }
+        }
+        foreach ($tag in $cacheTag) {
+            $valid = $false
+            $stream = $null
+            try {
+                $stream = [System.IO.File]::OpenRead($tag.FullName)
+                $head = [byte[]]::new($cacheTagSignature.Length)
+                $got = $stream.Read($head, 0, $head.Length)
+                $valid = ($got -eq $head.Length) -and ([System.Text.Encoding]::ASCII.GetString($head) -ceq $cacheTagSignature)
+            }
+            catch {
+                $unreadable.Add([pscustomobject]@{ Path = $tag.FullName; Operation = 'CacheTagRead'; ExceptionType = $_.Exception.GetType().Name; Message = $_.Exception.Message })
+            }
+            finally {
+                if ($null -ne $stream) {
+                    $stream.Dispose()
+                }
+            }
+            $markerHit.Add(@($path, $tag.Name, $valid))
         }
         $paths.Add($path)
         $parents.Add([string]$entry[1])

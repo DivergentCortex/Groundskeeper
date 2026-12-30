@@ -299,22 +299,11 @@ function Get-KeeperDirectoryScan {
                 Write-Log "DirectoryWave $waveCount read $($wave.Count) folder(s), $($nextWave.Count) more queued, $($folderPath.Count) folder(s) in the model" -Severity Verbose
                 $wave = @($nextWave)
                 if ($ExpectedBytes -gt 0) {
-                    try {
-                        $percent = [int][math]::Min(99, [math]::Floor(100.0 * $scannedSoFar / $ExpectedBytes))
-                        $remaining = if ($percent -gt 0) {
-                            [int][math]::Max(0, $timer.Elapsed.TotalSeconds * (100 - $percent) / $percent) 
-                        }
-                        else {
-                            -1 
-                        }
-                        $status = "$($folderPath.Count) folders, $(Format-KeeperSize -DataValue $scannedSoFar) found of about $(Format-KeeperSize -DataValue $ExpectedBytes) in use"
-                        Write-Progress -Id 1 -Activity "$ProgressActivity, whole drive" -Status $status -PercentComplete $percent -SecondsRemaining $remaining -ErrorAction Stop
-                        $overallShown = $true
-                    }
-                    catch {
-                        $ExpectedBytes = 0
-                        Write-Log "DirectoryScan overall progress stopped: $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
-                    }
+                    $percent = [int][math]::Min(99, [math]::Floor(100.0 * $scannedSoFar / $ExpectedBytes))
+                    $remaining = if ($percent -gt 0) { [int]($timer.Elapsed.TotalSeconds * (100 - $percent) / $percent) } else { -1 }
+                    $status = "$($folderPath.Count) folders, $(Format-KeeperSize -DataValue $scannedSoFar) found of about $(Format-KeeperSize -DataValue $ExpectedBytes) in use"
+                    Write-Progress -Id 1 -Activity "$ProgressActivity, whole drive" -Status $status -PercentComplete $percent -SecondsRemaining $remaining
+                    $overallShown = $true
                 }
             }
             catch {
@@ -326,12 +315,7 @@ function Get-KeeperDirectoryScan {
             $complete = $true 
         }
         if ($overallShown) {
-            try {
-                Write-Progress -Id 1 -Activity "$ProgressActivity, whole drive" -Completed -ErrorAction Stop 
-            }
-            catch {
-                Write-Log "DirectoryScan could not close the overall progress bar: $($_.Exception.Message)" -Severity Warning 
-            }
+            Write-Progress -Id 1 -Activity "$ProgressActivity, whole drive" -Completed
         }
     }
 

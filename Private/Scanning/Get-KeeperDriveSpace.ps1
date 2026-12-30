@@ -47,6 +47,7 @@ function Get-KeeperDriveSpace {
     try {
         Write-Log 'Attempting DriveList' -Severity Verbose
         $list = @([System.IO.DriveInfo]::GetDrives())
+        Write-Log "DriveList returned $($list.Count) mount(s)" -Severity Verbose
     }
     catch {
         Write-Log "DriveList failed: $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning

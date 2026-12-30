@@ -147,7 +147,7 @@ function Get-KeeperProcessReference {
             $equals = $variable.IndexOf('=')
             if ($equals -ge 0) {
                 & $keepIfUnderRoot $variable.Substring($equals + 1)
-                if ($variable.Substring(0, $equals) -ceq 'SYNAPSE_AGENT_ID') {
+                if ($variable.Substring(0, $equals) -ceq 'LINCHMOOT_AGENT_ID') {
                     $agentId = $variable.Substring($equals + 1) 
                 }
             }

@@ -96,6 +96,7 @@ function Get-KeeperActiveProcessPath {
         try {
             Write-Log "Attempting ProcessScan on /proc for $($RootPrefix.Count) root(s), seat names: $($SeatName -join ', ')" -Severity Info
             $processFolders = @([System.IO.Directory]::GetDirectories('/proc') | Where-Object { [System.IO.Path]::GetFileName($_) -match '^\d+$' })
+            Write-Log "Listed $($processFolders.Count) process(es) in /proc" -Severity Verbose
         }
         catch {
             Write-Log "ProcessScan failed listing /proc: $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
@@ -106,6 +107,7 @@ function Get-KeeperActiveProcessPath {
                 Write-Log 'Attempting BootTimeRead on /proc/stat' -Severity Verbose
                 $bootLine = [System.IO.File]::ReadLines('/proc/stat') | Where-Object { $_ -like 'btime *' } | Select-Object -First 1
                 $bootTimeUtc = [System.DateTimeOffset]::FromUnixTimeSeconds([long]($bootLine.Split(' ')[1])).UtcDateTime
+                Write-Log "Read the boot time $($bootTimeUtc.ToString('s'))Z from /proc/stat" -Severity Verbose
             }
             catch {
                 Write-Log "BootTimeRead failed on /proc/stat, so no seat start time can be known: $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
@@ -156,6 +158,7 @@ function Get-KeeperActiveProcessPath {
     }
     else {
         $reduced = $true
+        $seatProcess = [System.Collections.Generic.List[object]]::new()
         try {
             Write-Log "Attempting ProcessScan through Get-Process for $($RootPrefix.Count) root(s)" -Severity Verbose
             foreach ($process in Get-Process -ErrorAction Stop) {
@@ -170,14 +173,7 @@ function Get-KeeperActiveProcessPath {
                     }
                 }
                 if ($SeatName -contains $process.ProcessName) {
-                    $started = $null
-                    try {
-                        $started = $process.StartTime.ToUniversalTime() 
-                    }
-                    catch {
-                        $started = $null 
-                    }
-                    $seats.Add([pscustomobject]@{ ProcessId = [string]$process.Id; Name = $process.ProcessName; StartKnown = ($null -ne $started); StartUtc = $started })
+                    $seatProcess.Add($process)
                 }
             }
             if ($IsWindows -ne $false) {
@@ -193,6 +189,18 @@ function Get-KeeperActiveProcessPath {
         catch {
             Write-Log "ProcessScan failed through Get-Process: $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
             return (& $outcome $false @() @() 0 0 $true 'ProcessListUnreadable' $_ (Get-WindowsErrorCode -Exception $_))
+        }
+        foreach ($process in $seatProcess) {
+            $started = $null
+            try {
+                Write-Log "Reading the start time of $($process.ProcessName) pid $($process.Id)" -Severity Verbose
+                $started = $process.StartTime.ToUniversalTime()
+                Write-Log "$($process.ProcessName) pid $($process.Id) started at $($started.ToString('s'))Z" -Severity Verbose
+            }
+            catch {
+                Write-Log "ProcessStartRead failed for $($process.ProcessName) pid $($process.Id), so every version is kept: $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
+            }
+            $seats.Add([pscustomobject]@{ ProcessId = [string]$process.Id; Name = $process.ProcessName; StartKnown = ($null -ne $started); StartUtc = $started })
         }
     }
 
