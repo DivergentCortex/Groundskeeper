@@ -20,37 +20,63 @@ function Get-KeeperDriveTestSpace {
         #  |                       is another man's infestation.                |
         #  |                                                                    |
         #  \====================================================================/
+    .DESCRIPTION
+        Checks every ancestor for links before querying the containing filesystem.
     .PARAMETER Path
-        Absolute filesystem directory. Linked directories are refused.
+        Absolute directory on the selected drive.
     .OUTPUTS
-        Available bytes as Int64, or no value if the target cannot be verified.
+        Success, Reason, FreeBytes and VolumeBytes. Unknown sizes remain null.
     #>
     [CmdletBinding()]
-    [OutputType([long])]
-    param([Parameter(Mandatory = $true)][string]$Path)
+    [OutputType([pscustomobject])]
+    param([Parameter(Mandatory)][string]$Path)
 
+    $result = [pscustomobject]@{ Success = $false; Reason = 'UnsafeDirectory'; FreeBytes = $null; VolumeBytes = $null }
     try {
-        Write-Log "Checking test volume at '$Path'" -Severity Verbose
+        Write-Log "Attempting DriveDirectoryCheck on '$Path'" -Severity Verbose
         $directory = [System.IO.DirectoryInfo]::new($Path)
         while ($null -ne $directory) {
             if (-not $directory.Exists -or ($directory.Attributes -band [System.IO.FileAttributes]::ReparsePoint)) {
-                Write-Log "Cannot confirm the test volume through '$($directory.FullName)'" -Severity Warning
-                return
+                Write-Log "Unsafe or unavailable test directory '$($directory.FullName)'" -Severity Warning
+                return $result
             }
             $directory = $directory.Parent
         }
-        # Unix queries the filesystem containing this directory. Windows uses the
-        # drive root, so never cross a junction or folder-mounted volume above.
-        $target = [System.IO.DriveInfo]::new($Path)
-        $available = $target.AvailableFreeSpace
-        Write-Log "Test volume at '$Path' has $available available bytes" -Severity Verbose
-        return $available
+        Write-Log "DriveDirectoryCheck completed on '$Path'" -Severity Verbose
     }
     catch {
-        Write-Log "Drive space check failed at '$Path': $($_.Exception.Message)" -Severity Warning
+        Write-Log "DriveDirectoryCheck failed on '$Path': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
+        return $result
     }
-}
+    $result.Reason = 'DriveSpaceUnknown'
+    try {
+        Write-Log "Attempting DriveLookup on '$Path'" -Severity Verbose
+        $volume = [System.IO.DriveInfo]::new($Path)
+        Write-Log "DriveLookup completed on '$Path'" -Severity Verbose
+    }
     catch {
-        Write-Log "Drive space check failed at '$Path': $($_.Exception.Message)" -Severity Warning
+        Write-Log "DriveLookup failed on '$Path': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
+        return $result
     }
+    try {
+        Write-Log "Attempting DriveFreeSpace on '$Path'" -Severity Verbose
+        $result.FreeBytes = $volume.AvailableFreeSpace
+        Write-Log "DriveFreeSpace completed on '$Path', bytes=$($result.FreeBytes)" -Severity Verbose
+    }
+    catch {
+        Write-Log "DriveFreeSpace failed on '$Path': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
+        return $result
+    }
+    try {
+        Write-Log "Attempting DriveSize on '$Path'" -Severity Verbose
+        $result.VolumeBytes = $volume.TotalSize
+        Write-Log "DriveSize completed on '$Path', bytes=$($result.VolumeBytes)" -Severity Verbose
+    }
+    catch {
+        Write-Log "DriveSize failed on '$Path': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
+        return $result
+    }
+    $result.Success = $true
+    $result.Reason = $null
+    return $result
 }

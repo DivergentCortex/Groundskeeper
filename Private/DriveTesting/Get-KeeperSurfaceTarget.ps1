@@ -20,41 +20,79 @@ function Get-KeeperSurfaceTarget {
         #  |                       is another man's infestation.                |
         #  |                                                                    |
         #  \====================================================================/
+    .DESCRIPTION
+        Checks the disk type and obtains its reported length without opening it for writing.
+    .PARAMETER Path
+        Whole Linux disk node or Windows physical drive path.
+    .OUTPUTS
+        Success, Reason, Path and SizeBytes.
     #>
     [CmdletBinding()]
     param([Parameter(Mandatory)][string]$Path)
 
+    $result = [pscustomobject]@{ Success = $false; Reason = 'DiskLookupFailed'; Path = $Path; SizeBytes = $null }
+    Write-Log "Resolving whole disk '$Path'" -Severity Verbose
     if ($IsLinux -and $Path -cmatch '^/dev/(sd[a-z]+|vd[a-z]+|xvd[a-z]+|nvme[0-9]+n[0-9]+|mmcblk[0-9]+)$') {
         $node = Join-Path '/sys/block' $Matches[1]
         if (-not [System.IO.Directory]::Exists((Join-Path $node 'device'))) {
-            throw 'Not a physical disk' 
+            $result.Reason = 'Not a physical disk'
+            Write-Log "Rejected '$Path': $($result.Reason)" -Severity Warning
+            return $result
         }
-        $item = Get-Item -LiteralPath $Path -Force -ErrorAction Stop
+        try {
+            Write-Log "Attempting BlockDeviceLookup on '$Path'" -Severity Verbose
+            $item = Get-Item -LiteralPath $Path -Force -ErrorAction Stop
+            Write-Log "BlockDeviceLookup completed on '$Path'" -Severity Verbose
+        }
+        catch {
+            Write-Log "BlockDeviceLookup failed on '$Path': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
+            return $result
+        }
         if ($item.UnixStat.ItemType -ne 'BlockDevice') {
-            throw 'Expected a block device' 
+            $result.Reason = 'Expected a block device'
+            Write-Log "Rejected '$Path': $($result.Reason)" -Severity Warning
+            return $result
         }
-        $bytes = [long]([System.IO.File]::ReadAllText((Join-Path $node 'size')).Trim()) * 512
+        try {
+            Write-Log "Attempting DiskSizeRead on '$Path'" -Severity Verbose
+            $bytes = [long]([System.IO.File]::ReadAllText((Join-Path $node 'size')).Trim()) * 512
+            Write-Log "DiskSizeRead completed on '$Path'" -Severity Verbose
+        }
+        catch {
+            Write-Log "DiskSizeRead failed on '$Path': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
+            return $result
+        }
     }
     elseif (($IsWindows -or $PSVersionTable.PSEdition -eq 'Desktop') -and $Path -match '^\\\\\.\\PhysicalDrive([0-9]+)$') {
-        $disk = Get-Disk -Number ([int]$Matches[1]) -ErrorAction Stop
+        try {
+            Write-Log "Attempting PhysicalDiskLookup on '$Path'" -Severity Verbose
+            $disk = Get-Disk -Number ([int]$Matches[1]) -ErrorAction Stop
+            Write-Log "PhysicalDiskLookup completed on '$Path'" -Severity Verbose
+        }
+        catch {
+            Write-Log "PhysicalDiskLookup failed on '$Path': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
+            return $result
+        }
         if ($disk.IsOffline -or $disk.BusType -in 'Virtual', 'File Backed Virtual', 'Spaces') {
-            throw 'Expected an online physical disk'
+            $result.Reason = 'Expected an online physical disk'
+            Write-Log "Rejected '$Path': $($result.Reason)" -Severity Warning
+            return $result
         }
         $bytes = [long]$disk.Size
     }
     else {
-        throw 'Specify a whole disk such as /dev/sdb or \\.\PhysicalDrive2' 
+        $result.Reason = 'Specify a whole disk such as /dev/sdb or \\.\PhysicalDrive2'
+        Write-Log "Rejected '$Path': $($result.Reason)" -Severity Warning
+        return $result
     }
     if ($bytes -le 0) {
-        throw 'Unknown disk size' 
+        $result.Reason = 'Unknown disk size'
+        Write-Log "Rejected '$Path': $($result.Reason)" -Severity Warning
+        return $result
     }
-    [pscustomobject]@{ Path = $Path; SizeBytes = $bytes }
-}
-            throw 'Expected an online physical disk'
-        }
-        $bytes = [long]$disk.Size
-    }
-    else { throw 'Specify a whole disk such as /dev/sdb or \\.\PhysicalDrive2' }
-    if ($bytes -le 0) { throw 'Unknown disk size' }
-    [pscustomobject]@{ Path = $Path; SizeBytes = $bytes }
+    $result.SizeBytes = $bytes
+    $result.Success = $true
+    $result.Reason = $null
+    Write-Log "Resolved disk '$Path', bytes=$bytes" -Severity Verbose
+    return $result
 }
