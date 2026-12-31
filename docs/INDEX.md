@@ -23,7 +23,12 @@ After import, use `Get-Command -Module Groundskeeper` to list commands and `Get-
 
 - `Private/Catalog/`: catalog loading and validation, path expansion, tool cache discovery, and catalog place records.
 - `Private/Cleanup/`: safe-place cleanup, its test boundary, and the Pester-only restriction on paths outside `TestDrive` or through a reparse point.
-- `Private/DriveTesting/`: drive selection, administrator access, health inventory, file checks, ownership-checked cleanup, whole-disk read scans, the system log check, USB target validation, reconnect and capacity verification.
+- `Private/DriveTesting/`: the drive picker. The tests sit in subfolders.
+  - `Access/`: administrator rights, sudo and UAC approval.
+  - `Health/`: drive inventory, SMART and Windows health counters.
+  - `Surface/`: whole-disk read scans and the system log check for resets.
+  - `Capacity/`: USB target validation, reconnect and capacity verification.
+  - `ReadWrite/`: file reads, the bounded write test and its cleanup.
 - `Private/Errors/Get-WindowsErrorCode.ps1`: maps exceptions or HRESULTs to Windows-style error codes for execution failures on either platform.
 - `Private/Findings/`: catalog and scan findings, totals, investigation, coverage, scan history, and growth records.
 - `Private/Live/`: loopback listener setup, request validation, and request handling.
@@ -37,6 +42,7 @@ After import, use `Get-Command -Module Groundskeeper` to list commands and `Get-
 - `Tests/Test-GroundskeeperMedia.Tests.ps1`: helper syntax, Witness output, drive selection, disposable surface and USB fixtures, corruption detection and cleanup safeguards.
 - `Tests/Test-GroundskeeperDrive.Tests.ps1`: repeated reads, write opt-in, temporary-file cleanup, and unknown health values.
 - `Tests/Request-KeeperDriveAccess.Tests.ps1`: asking for administrator access, refusal, and which programs may run elevated.
+- `Tests/Update-KeeperSmartRecord.Tests.ps1`: SMART answers, including values the drive did not report.
 - `Tests/Get-KeeperDiskEvent.Tests.ps1`: resets and I/O errors in the system log, and a log that cannot be read.
 - `Tests/Get-KeeperVolumeContent.Tests.ps1`: the empty-drive check and the `lost+found` rule.
 - `Tests/Complete-KeeperDriveRecord.Tests.ps1`: plain text for every reason code and the short tables.

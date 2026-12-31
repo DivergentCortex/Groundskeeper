@@ -62,7 +62,7 @@ Get-Groundskeeper -Investigate Downloads
 Run `Test-GroundskeeperDrive` in a terminal. Match the model and size, choose a number or **A** for all drives, then choose a check. **Q** or an empty answer cancels. Both menu choices are read-only.
 
 - **H · Is my drive reporting problems?** Start here if unsure. The health report checks available warnings, wear and temperature. `Unknown` means there was too little information to judge.
-- **S · Can my computer read the entire drive?** Use a surface scan to investigate copy errors. It stops at the first failed range. This can take hours and stress failing hardware. Recover important data first. The scan also checks the system log. If the drive's connection dropped or logged I/O errors during the scan, the scan fails even when every byte was read.
+- **S · Can my computer read the entire drive?** Use a surface scan to investigate copy errors. It stops at the first failed range. This can take hours and stress failing hardware. Recover important data first. The scan also checks the system log. If the drive's connection dropped or logged I/O errors during the scan, the scan fails even when every byte was read. On Linux, several drives are read at the same time. The Windows surface scan has not been proven yet and may fail to open the drive.
 
 **Administrator rights.** When a drive refuses your account, the command asks once, then uses `sudo` on Linux or a UAC prompt on Windows. Only the disk reader runs as administrator, never the whole module. If you decline, the result says the drive was not checked. Running the whole module under `sudo` leaves log files owned by root, and later normal runs cannot write to them.
 

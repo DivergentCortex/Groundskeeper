@@ -1,5 +1,105 @@
 # Changelog
 
+## [2026.12.30.119] - Capacity test messages say what happened and what is left on the drive
+Capacity test messages say what happened and what is left on the drive
+
+- A refused capacity test now says in plain words that no drive is mounted, the drive could not be described or its free space is unknown. It used to show the internal code.
+- When the test files could not be removed, for example because the drive never came back, the message says they may still be on the drive and how their names start.
+- Four new test cases cover these messages. Full suite: 253 passed, 0 failed, 1 skipped.
+
+## [2026.12.30.118] - Say in the README how several drives are scanned
+Say in the README how several drives are scanned
+
+- The README states that Linux reads several drives at the same time and that the Windows surface scan is not proven.
+- The module version matches this entry.
+
+## [2026.12.30.117] - Document the drive testing folders and the parallel surface scan
+Document the drive testing folders and the parallel surface scan
+
+- `docs/INDEX.md` lists the five folders under `Private/DriveTesting`.
+- Architecture and runbook say that Linux reads all chosen disks at the same time, and that the Windows surface scan is unproven and expected to fail when it opens the disk.
+
+## [2026.12.30.116] - Move the read and write tests into their own folder
+Move the read and write tests into their own folder
+
+- `Private/DriveTesting/ReadWrite` holds the file read and write tests. The files are moved unchanged.
+- Two tests that inspect the drive testing code now look inside the subfolders.
+
+## [2026.12.30.115] - Move the capacity test into its own folder
+Move the capacity test into its own folder
+
+- `Private/DriveTesting/Capacity` holds the fake capacity test. The files are moved unchanged.
+
+## [2026.12.30.114] - Keep the disk reset check with the surface scan that uses it
+Keep the disk reset check with the surface scan that uses it
+
+- `Get-KeeperDiskEvent` and `Get-KeeperDiskLink` move to `Private/DriveTesting/Surface`, because only the surface scan calls them.
+- The remaining surface scan helpers join them there. The files are moved unchanged.
+
+## [2026.12.30.113] - Move the surface scan readers into their own folder
+Move the surface scan readers into their own folder
+
+- `Private/DriveTesting/Surface` holds the surface scan and its Linux and Windows disk readers. The files are moved unchanged.
+
+## [2026.12.30.112] - Move administrator access and drive health code into their own folders
+Move administrator access and drive health code into their own folders
+
+- `Private/DriveTesting/Access` holds the administrator access checks.
+- `Private/DriveTesting/Health` holds the health report and SMART code. The files are moved unchanged.
+
+## [2026.12.30.111] - Start sorting the drive testing code into folders by job
+Start sorting the drive testing code into folders by job
+
+- Administrator access code moves to `Private/DriveTesting/Access`. The files are moved unchanged.
+
+## [2026.12.30.110] - Surface scan reads several disks at the same time
+Surface scan reads several disks at the same time
+
+- `Invoke-KeeperDriveSelection` collects the chosen disks and makes one surface scan call, so administrator access is asked for once.
+- `Invoke-KeeperLinuxDiskRead` starts one `dd` per disk with 16 MiB direct reads and returns one result per disk in order.
+- Tests cover two disks read together, one approval for several disks, and the single call from the picker.
+
+## [2026.12.30.109] - Read several disks at the same time in a surface scan
+Read several disks at the same time in a surface scan
+
+- On Linux each selected disk gets its own dd reader, so scanning several disks takes about as long as the slowest one. Administrator access is asked for once for all of them, each disk has its own progress bar, and an error on one disk does not stop the others.
+- dd reads 16 MiB blocks and skips the memory cache. A pass now means the bytes came from the disk. On an NVMe drive, reading a file this way was about three times faster than with 1 MiB blocks.
+- FailedRangeBytes covers up to 16 MiB to match the block size.
+- Test-KeeperDriveSurface takes several paths. Complete-KeeperSurfaceRecord decides whether each scan passed.
+
+## [2026.12.30.108] - Build the remaining HTML report sections in their own functions
+Build the remaining HTML report sections in their own functions
+
+- Get-KeeperHtmlTreemap, Get-KeeperHtmlTree and Get-KeeperHtmlScanDetail each build one section. ConvertTo-KeeperHtmlReport puts the page together, with a try/catch only around building the sections.
+- Test suite: 247 passed, 0 failed, 1 skipped on Linux.
+
+## [2026.12.30.107] - Split the folder scan, the tree listing and the HTML report
+Split the folder scan, the tree listing and the HTML report
+
+- Get-KeeperDirectoryScan keeps only the shared pool call inside its first try/catch. Add-KeeperScanWave adds each wave to the model, and a wave that cannot be added ends the scan instead of leaving wrong sizes.
+- Get-KeeperMapNode groups the scan by folder in Get-KeeperMapIndex.
+- The HTML report is built from separate section functions instead of one 240-line try/catch.
+
+## [2026.12.30.106] - Missing SMART values stay empty
+Missing SMART values stay empty
+
+- A temperature, wear, hours, power cycles or size the drive did not report stays empty and is never shown as zero. Tests cover missing, zero and wrong-type values.
+- Get-KeeperDriveSpace, Expand-KeeperCatalogPath and Test-KeeperDriveRead keep only the risky calls inside try/catch. Results are worked out afterwards.
+
+## [2026.12.30.105] - A try/catch covers only the call that can fail
+A try/catch covers only the call that can fail
+
+- Get-KeeperGrowth has no try/catch around its arithmetic. Get-KeeperScanHistory now checks saved times and sizes when it reads them, and skips a snapshot with a bad time.
+- Reading and parsing the scan history, resolving its path and parsing SMART data each have their own small try/catch.
+- A SMART value of the wrong type is left out instead of discarding the drive's health verdict.
+- Get-KeeperFoundPlace runs its three searches one after another, so a failure in one is logged and the others still run.
+
+## [2026.12.30.104] - Split the size and name search into separate jobs
+Split the size and name search into separate jobs
+
+- Finding places by size and name was one 290-line function inside a single try/catch. The work now sits in Get-KeeperFoundFolderMap, Get-KeeperHugeFilePlace, Get-KeeperFolderReason, Get-KeeperLargeFolderPlace and Get-KeeperOldFilePlace, with New-KeeperFoundPlace and Add-KeeperListedSize shared between them.
+- ModuleVersion was set to 2026.12.30.103.
+
 ## [2026.12.30.103] - Docs match the drive checks, and the module is ready to try
 Docs match the drive checks, and the module is ready to try
 

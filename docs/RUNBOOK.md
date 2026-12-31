@@ -37,9 +37,9 @@ Test-GroundskeeperDrive -All -SurfaceScan -WhatIf
 
 Health reports are per device. On Windows, Storage may expose temperature, wear and operating hours. A Win32 inventory fallback leaves health unknown. On Linux, check `Source`, `Reason` and `SmartExitCode`. A missing `smartctl`, denied access or a USB adapter that hides SMART data can leave health unknown. Missing counters are not zero. Review `Warning` for current media errors or historical warnings. `Unhealthy` indicates a reported fault. No long SMART self-test is started.
 
-For a single surface scan, supply a whole disk such as `/dev/sdb` or `\\.\PhysicalDrive2`. A Windows drive letter names a volume. Check the disk number with `Get-Disk` before using a raw path. The picker can resolve Storage IDs for you. The batch preview above opens no disks for a scan. Removing `-WhatIf` requests confirmation for the selection and tests disks in sequence.
+For a single surface scan, supply a whole disk such as `/dev/sdb` or `\\.\PhysicalDrive2`. A Windows drive letter names a volume. Check the disk number with `Get-Disk` before using a raw path. The picker can resolve Storage IDs for you. The batch preview above opens no disks for a scan. Removing `-WhatIf` requests confirmation for the selection. Linux then reads all the disks at the same time, and Windows reads one after another. The Windows surface scan has not been proven and is expected to fail when it opens the disk.
 
-A surface failure reports `BytesRead`, `FailedRangeStart` and `FailedRangeBytes` where available. These values identify the first incomplete read, not an exact bad sector or every fault. A controller can return repeated data and still pass a surface scan.
+A surface failure reports `BytesRead`, `FailedRangeStart` and `FailedRangeBytes` where available. These values identify the first incomplete read, up to 16 MiB long, not an exact bad sector or every fault. A controller can return repeated data and still pass a surface scan.
 
 The system can hide a dropped connection by retrying the read. The scan therefore checks the system log for resets and I/O errors on that disk while it ran, and reports them in `SystemLogEventCount` and `SystemLogEvent`. When `SystemLogRead` is false the log could not be read, and a pass cannot rule out dropped connections.
 
