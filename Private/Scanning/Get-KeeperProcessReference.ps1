@@ -26,28 +26,17 @@ function Get-KeeperProcessReference {
         keeps the ones that contain any -RootPrefix text. A process that exits mid-read is not a
         failure. A read the user is not allowed to make counts in Unreadable. Nothing is logged
         per process; the caller reports the totals.
-
-        A process is also reported as a seat when its program name, taken from the last part of
-        argv[0] or of the executable link, is one of -SeatName. A seat may keep no path under the
-        folder open, because a program can read its files into memory when it starts, so the
-        paths above cannot show what it loaded. Its start time can: it loaded what the folder
-        held when it started. SeatStartKnown is false when the start time could not be read.
     .PARAMETER ProcDirectory
         The /proc/<pid> folder.
     .PARAMETER RootPrefix
         Folder paths to look for, in every spelling a process might use.
-    .PARAMETER SeatName
-        Program names that count as a seat, such as tool.
-    .PARAMETER BootTimeUtc
-        When the machine booted; needed to turn a start tick count into a time.
     .EXAMPLE
         Get-KeeperProcessReference -ProcDirectory /proc/1234 -RootPrefix '/home/me/.cache/tool'
 
         Returns the paths process 1234 holds under that folder.
     .OUTPUTS
-        PSCustomObject with Paths, Unreadable, ProgramName, AgentId, SeatName, SeatStartKnown,
-        SeatStartUtc and SeatStartReason. It never logs, because it also runs inside pool
-        runspaces where Write-Log does not exist.
+        PSCustomObject with Paths, Unreadable and ProgramName. It never logs, because it also
+        runs inside pool runspaces where Write-Log does not exist.
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
@@ -56,11 +45,7 @@ function Get-KeeperProcessReference {
         [string]$ProcDirectory,
 
         [Parameter(Mandatory = $true)]
-        [string[]]$RootPrefix,
-
-        [string[]]$SeatName = @(),
-
-        [datetime]$BootTimeUtc
+        [string[]]$RootPrefix
     )
 
     $held = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
@@ -79,7 +64,6 @@ function Get-KeeperProcessReference {
     }
 
     $exeTarget = $null
-    $agentId = $null
     $argumentList = @()
     foreach ($linkName in @('cwd', 'exe')) {
         try {
@@ -141,15 +125,12 @@ function Get-KeeperProcessReference {
         }
     }
 
-    # a seat started from a cache version keeps that path in its environment and hands it to its children
+    # a program can point at a folder through its environment without holding a file open there
     try {
         foreach ($variable in [System.IO.File]::ReadAllText((Join-Path $ProcDirectory 'environ')).Split([char]0)) {
             $equals = $variable.IndexOf('=')
             if ($equals -ge 0) {
                 & $keepIfUnderRoot $variable.Substring($equals + 1)
-                if ($variable.Substring(0, $equals) -ceq 'LINCHMOOT_AGENT_ID') {
-                    $agentId = $variable.Substring($equals + 1) 
-                }
             }
         }
     }
@@ -159,47 +140,11 @@ function Get-KeeperProcessReference {
         }
     }
 
-    $seat = $null
-    $startKnown = $false
-    $startUtc = $null
-    $startReason = $null
-    $programLabel = $null
-    if ($held.Count -gt 0 -or $SeatName.Count -gt 0) {
-        # a deleted executable reads as 'name (deleted)', and a launcher may add .exe or .js
-        $programName = {
-            param($path)
-            if ([string]::IsNullOrEmpty($path)) {
-                return '' 
-            }
-            $live = $path -replace ' \(deleted\)$', ''
-            $leaf = [System.IO.Path]::GetFileName($live)
-            return ($leaf -replace '\.(exe|js)$', '')
-        }
-        $names = @((& $programName ($argumentList | Select-Object -First 1)), (& $programName $exeTarget))
-        $programLabel = @($names | Where-Object { $_ })[0]
-        foreach ($candidate in $SeatName) {
-            if ($names -contains $candidate) {
-                $seat = $candidate; break 
-            }
-        }
-        if ($null -ne $seat -and $PSBoundParameters.ContainsKey('BootTimeUtc')) {
-            $start = Get-KeeperProcessStartTime -ProcDirectory $ProcDirectory -BootTimeUtc $BootTimeUtc
-            $startKnown = $start.Success
-            $startUtc = $start.StartUtc
-            if (-not $start.Success) {
-                $startReason = "$($start.Reason): $($start.Message)" 
-            }
-        }
-    }
-
+    $program = @(@($argumentList)[0], $exeTarget) | Where-Object { $_ } | Select-Object -First 1
     return [pscustomobject]@{
-        Paths           = @($held)
-        Unreadable      = $unreadable
-        ProgramName     = $programLabel
-        AgentId         = $agentId
-        SeatName        = $seat
-        SeatStartKnown  = $startKnown
-        SeatStartUtc    = $startUtc
-        SeatStartReason = $startReason
+        Paths       = @($held)
+        Unreadable  = $unreadable
+        # a deleted executable reads as 'name (deleted)'
+        ProgramName = if ($program) { [System.IO.Path]::GetFileName(($program -replace ' \(deleted\)$', '')) } else { $null }
     }
 }

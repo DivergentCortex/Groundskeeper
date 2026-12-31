@@ -22,8 +22,7 @@ function Get-WindowsErrorCode {
         #  |                                                                    |
         #  \====================================================================/
 
-        The file-system and exception half of the fleet exit-code mapper, with the
-        installer-specific and component-servicing tables left out.
+        Covers file system and general exceptions. Installer codes are not mapped.
 
     .DESCRIPTION
         Takes an exception, an error record, or a raw HResult and returns the matching

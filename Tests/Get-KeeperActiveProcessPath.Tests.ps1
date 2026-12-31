@@ -37,7 +37,7 @@ BeforeAll {
 
     $script:Scan = {
         InModuleScope 'Groundskeeper' {
-            Get-KeeperActiveProcessPath -RootPrefix '/nonexistent/keeper-root' -SeatName @('claude')
+            Get-KeeperActiveProcessPath -RootPrefix '/nonexistent/keeper-root'
         }
     }
 }
@@ -51,7 +51,7 @@ Describe 'pooled process scan completeness' -Skip:(-not ($IsWindows -eq $false -
             $null = $status.TryAdd(1, 'Complete')
             $SyncHash['InvokeRunspacePool_WorkerStatus'] = $status
             foreach ($item in $InputObject) {
-                [pscustomobject]@{ ProcessId = [System.IO.Path]::GetFileName($item); ProgramName = 'x'; AgentId = $null; Paths = @(); Unreadable = 0; SeatName = $null; SeatStartKnown = $false; SeatStartUtc = $null; SeatStartReason = $null }
+                [pscustomobject]@{ ProcessId = [System.IO.Path]::GetFileName($item); ProgramName = 'x'; Paths = @(); Unreadable = 0 }
             }
         }
         $result = & $script:Scan
@@ -66,7 +66,7 @@ Describe 'pooled process scan completeness' -Skip:(-not ($IsWindows -eq $false -
             $status = [System.Collections.Concurrent.ConcurrentDictionary[int, string]]::new()
             $null = $status.TryAdd(1, 'Complete')
             $SyncHash['InvokeRunspacePool_WorkerStatus'] = $status
-            [pscustomobject]@{ ProcessId = '1'; ProgramName = 'x'; AgentId = $null; Paths = @(); Unreadable = 0; SeatName = $null; SeatStartKnown = $false; SeatStartUtc = $null; SeatStartReason = $null }
+            [pscustomobject]@{ ProcessId = '1'; ProgramName = 'x'; Paths = @(); Unreadable = 0 }
         }
         $result = & $script:Scan
         $result.Success | Should -BeFalse
@@ -84,7 +84,7 @@ Describe 'pooled process scan completeness' -Skip:(-not ($IsWindows -eq $false -
             $null = $status.TryAdd(1, 'Complete')
             $SyncHash['InvokeRunspacePool_WorkerStatus'] = $status
             foreach ($item in $InputObject) {
-                [pscustomobject]@{ ProcessId = [System.IO.Path]::GetFileName($item); ProgramName = 'x'; AgentId = $null; Paths = @(); Unreadable = 0; SeatName = $null; SeatStartKnown = $false; SeatStartUtc = $null; SeatStartReason = $null }
+                [pscustomobject]@{ ProcessId = [System.IO.Path]::GetFileName($item); ProgramName = 'x'; Paths = @(); Unreadable = 0 }
             }
         }
         $result = & $script:Scan
@@ -101,7 +101,7 @@ Describe 'pooled process scan completeness' -Skip:(-not ($IsWindows -eq $false -
             $null = $status.TryAdd(2, 'Failed')
             $SyncHash['InvokeRunspacePool_WorkerStatus'] = $status
             foreach ($item in $InputObject) {
-                [pscustomobject]@{ ProcessId = [System.IO.Path]::GetFileName($item); ProgramName = 'x'; AgentId = $null; Paths = @(); Unreadable = 0; SeatName = $null; SeatStartKnown = $false; SeatStartUtc = $null; SeatStartReason = $null }
+                [pscustomobject]@{ ProcessId = [System.IO.Path]::GetFileName($item); ProgramName = 'x'; Paths = @(); Unreadable = 0 }
             }
         }
         $result = & $script:Scan
@@ -115,7 +115,7 @@ Describe 'pooled process scan completeness' -Skip:(-not ($IsWindows -eq $false -
             $SyncHash['InvokeRunspacePool_Errors'] = [System.Collections.Concurrent.ConcurrentQueue[object]]::new()
             $SyncHash['InvokeRunspacePool_WorkerStatus'] = [System.Collections.Concurrent.ConcurrentDictionary[int, string]]::new()
             foreach ($item in $InputObject) {
-                [pscustomobject]@{ ProcessId = [System.IO.Path]::GetFileName($item); ProgramName = 'x'; AgentId = $null; Paths = @(); Unreadable = 0; SeatName = $null; SeatStartKnown = $false; SeatStartUtc = $null; SeatStartReason = $null }
+                [pscustomobject]@{ ProcessId = [System.IO.Path]::GetFileName($item); ProgramName = 'x'; Paths = @(); Unreadable = 0 }
             }
         }
         $result = & $script:Scan
