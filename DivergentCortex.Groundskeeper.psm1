@@ -40,7 +40,7 @@ $script:KeeperLogPath = if ($env:KEEPER_LOG_PATH) {
 } else {
     Join-Path $script:KeeperRoot "logs/keeper.module_$(Get-Date -Format yyyyMMdd).log"
 }
-$manifestPath = Join-Path $script:KeeperRoot 'Groundskeeper.psd1'
+$manifestPath = Join-Path $script:KeeperRoot 'DivergentCortex.Groundskeeper.psd1'
 try {
     Write-Log "Attempting ModuleManifestRead on '$manifestPath'" -Severity Verbose -Logfile $script:KeeperLogPath
     $manifest = Import-PowerShellDataFile -LiteralPath $manifestPath -ErrorAction Stop
@@ -79,16 +79,12 @@ if ($consoleLog.Setting.ConsoleLog -ne 'On') {
 }
 
 $readProcess = {
-    param($Item, $SyncHash, [string[]]$RootPrefix, [string[]]$SeatName = @(), $BootTimeUtc)
-    $parameters = @{ ProcDirectory = $Item; RootPrefix = $RootPrefix; SeatName = $SeatName }
-    if ($null -ne $BootTimeUtc) { $parameters['BootTimeUtc'] = $BootTimeUtc }
-    $reference = Get-KeeperProcessReference @parameters
-    $reference | Add-Member -NotePropertyName ProcessId -NotePropertyValue ([System.IO.Path]::GetFileName($Item)) -PassThru
+    param($Item, $SyncHash, [string[]]$RootPrefix)
+    Get-KeeperProcessReference -ProcDirectory $Item -RootPrefix $RootPrefix | Add-Member -NotePropertyName ProcessId -NotePropertyValue ([System.IO.Path]::GetFileName($Item)) -PassThru
 }
 # the pool runspaces see only registered functions; none of these call Write-Log
 $poolFunction = [ordered]@{
     'Get-WindowsErrorCode'       = ${function:Get-WindowsErrorCode}
-    'Get-KeeperProcessStartTime' = ${function:Get-KeeperProcessStartTime}
     'Get-KeeperProcessReference' = ${function:Get-KeeperProcessReference}
     'Read-KeeperProcessWorker'   = $readProcess
     'Read-KeeperDirectoryWorker' = ${function:Read-KeeperDirectoryWorker}

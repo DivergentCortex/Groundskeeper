@@ -9,7 +9,7 @@
 #>
 
 BeforeAll {
-    Import-Module (Join-Path (Split-Path $PSScriptRoot) 'Groundskeeper.psd1') -Force -ErrorAction Stop
+    Import-Module (Join-Path (Split-Path $PSScriptRoot) 'DivergentCortex.Groundskeeper.psd1') -Force -ErrorAction Stop
 }
 
 Describe 'Get-KeeperDiskEvent' -Skip:(-not $IsLinux) {

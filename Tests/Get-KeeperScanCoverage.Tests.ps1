@@ -17,7 +17,7 @@
 BeforeAll {
     $script:ModuleRoot = Split-Path -Parent $PSScriptRoot
     Remove-Module Groundskeeper -Force -ErrorAction SilentlyContinue
-    Import-Module (Join-Path $script:ModuleRoot 'Groundskeeper.psd1') -Force -ErrorAction Stop
+    Import-Module (Join-Path $script:ModuleRoot 'DivergentCortex.Groundskeeper.psd1') -Force -ErrorAction Stop
 }
 
 Describe 'Get-KeeperScanCoverage' {

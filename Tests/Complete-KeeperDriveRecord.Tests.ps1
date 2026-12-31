@@ -8,7 +8,7 @@
 
 BeforeAll {
     $script:Root = Split-Path $PSScriptRoot
-    Import-Module (Join-Path $script:Root 'Groundskeeper.psd1') -Force -ErrorAction Stop
+    Import-Module (Join-Path $script:Root 'DivergentCortex.Groundskeeper.psd1') -Force -ErrorAction Stop
 }
 
 Describe 'Drive record text' {

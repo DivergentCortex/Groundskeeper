@@ -112,7 +112,7 @@ Describe 'Console log echo' {
 Describe 'Pool function registration' {
     It 'registers the process readers and the directory worker on the shared pool' {
         $record = InModuleScope Groundskeeper {
-            foreach ($name in 'Get-WindowsErrorCode', 'Get-KeeperProcessStartTime', 'Get-KeeperProcessReference', 'Read-KeeperDirectoryWorker') {
+            foreach ($name in 'Get-WindowsErrorCode', 'Get-KeeperProcessReference', 'Read-KeeperDirectoryWorker') {
                 [pscustomobject]@{ Name = $name; Registered = [bool](Register-RunspaceFunction -Name $name -ScriptBlock (Get-Command $name -CommandType Function).ScriptBlock) }
             }
         }

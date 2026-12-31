@@ -1,7 +1,7 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    Module manifest for Groundskeeper, a storage finder and cleaner.
+    Module manifest for DivergentCortex.Groundskeeper, a storage finder, cleaner and drive tester.
 
 .NOTES
 #  /====================================================================\
