@@ -67,7 +67,12 @@ function Test-KeeperDriveCapacity {
     }
     $target = Get-KeeperCapacityTarget -Path $root
     if (-not $target.Success -or -not $target.Identity) {
-        $record.Message = "$root cannot be used for a capacity test. It must be the top folder of a USB drive that has one volume. ($($target.Reason))"
+        $record.Message = switch ($target.Reason) {
+            'MountAbsent' { "No drive is mounted at $root. Nothing was written." }
+            'InventoryFailed' { "The system could not describe the drive at $root, so it was not tested. Nothing was written." }
+            'DriveSpaceUnknown' { "The free space at $root could not be confirmed. Nothing was written." }
+            default { "$root cannot be used for a capacity test. It must be the top folder of a USB drive that has one volume. ($_)" }
+        }
         Write-Log "Refused capacity test on '$root' ($($target.Reason))" -Severity Warning
         return $record
     }
@@ -135,6 +140,10 @@ function Test-KeeperDriveCapacity {
         $record.Status = 'Passed'
         $record.Success = $true
         $record.Message = 'Every block written across {0:N1} GiB matched after the drive was reconnected.' -f ($record.VerifiedBytes / 1GB)
+    }
+    elseif ($record.TemporaryFileRemoved -eq $false -and $record.Reason -ne 'CapacityCleanupFailed') {
+        $cause = if ($record.Message) { $record.Message } else { Get-KeeperReasonText -Reason $record.Reason -Target $root }
+        $record.Message = "$cause Test files may still be on the drive. Their names start with $($record.TestFilePrefix)."
     }
     return $record
 }
