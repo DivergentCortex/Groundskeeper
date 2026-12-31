@@ -22,7 +22,7 @@ function Invoke-KeeperDriveSelection {
         #  \====================================================================/
     .DESCRIPTION
         Inventory skips SMART queries until selection. A batch scan asks for one
-        confirmation and reads each disk in order to limit concurrent disk load.
+        confirmation for all selected disks.
     .PARAMETER List
         Return inventory without prompting.
     .PARAMETER All
@@ -77,8 +77,8 @@ function Invoke-KeeperDriveSelection {
         Write-Log "Surface scans previewed or declined for $targets" -Severity Info
         return
     }
-    $passed = 0
-    foreach ($disk in $selection.Drive) {
+    $unmapped = [System.Collections.Generic.List[object]]::new()
+    $paths = @(foreach ($disk in $selection.Drive) {
         $path = $disk.Device
         if ($disk.Source -eq 'WindowsStorage') {
             $path = $null
@@ -96,22 +96,26 @@ function Invoke-KeeperDriveSelection {
                 }
             }
         }
-        if (-not $path) {
-            Write-Log "No unambiguous whole-disk path for '$($disk.Device)'" -Severity Warning -WriteBackToHost $true
-            New-KeeperDriveTestRecord -TestMode SurfaceScan -Path $disk.Device -Reason DiskMappingUnavailable |
-                Complete-KeeperDriveRecord -TypeName Groundskeeper.DriveTest
-            continue
-        }
-        $result = Test-KeeperDriveSurface -Path $path
-        if ($result.Success) {
-            $passed++
-            Write-Log "Surface scan passed for '$path', bytes read=$($result.BytesRead)" -Severity Success
+        if ($path) {
+            $path
         }
         else {
-            Write-Log "Surface scan stopped for '$path' ($($result.Reason)), bytes read=$($result.BytesRead)" -Severity Warning
+            Write-Log "No unambiguous whole-disk path for '$($disk.Device)'" -Severity Warning -WriteBackToHost $true
+            $unmapped.Add((New-KeeperDriveTestRecord -TestMode SurfaceScan -Path $disk.Device -Reason DiskMappingUnavailable))
         }
-        $result | Complete-KeeperDriveRecord -TypeName Groundskeeper.DriveTest
+    })
+    $results = @($unmapped) + @(if ($paths.Count -gt 0) { Test-KeeperDriveSurface -Path $paths })
+    $passed = 0
+    foreach ($result in $results) {
+        if ($result.Success) {
+            $passed++
+            Write-Log "Surface scan passed for '$($result.Path)', bytes read=$($result.BytesRead)" -Severity Success
+        }
+        else {
+            Write-Log "Surface scan did not pass for '$($result.Path)' ($($result.Reason)), bytes read=$($result.BytesRead)" -Severity Warning
+        }
     }
+    $results | Complete-KeeperDriveRecord -TypeName Groundskeeper.DriveTest
     $severity = if ($passed -eq $ids.Count) { 'Success' } else { 'Warning' }
     Write-Log "Surface scans for $targets finished, $passed of $($ids.Count) passed" -Severity $severity
 }

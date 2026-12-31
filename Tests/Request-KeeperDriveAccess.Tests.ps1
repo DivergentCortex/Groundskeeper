@@ -102,6 +102,16 @@ Describe 'Linux administrator reads' -Skip:(-not $IsLinux) {
         }
     }
 
+    It 'asks once for several disks and leaves out a path that is not a disk' {
+        Mock Read-KeeperDiskStream -ModuleName Groundskeeper { foreach ($item in $Path) { [pscustomobject]@{ Success = $true; Reason = $null; Message = $null; BytesRead = 4096L; DurationMilliseconds = 1L } } }
+        InModuleScope Groundskeeper {
+            $result = @(Invoke-KeeperLinuxDiskRead -Device '/dev/sdy', '/dev/sda1', '/dev/sdz' -Operation Surface -SizeBytes 4096, 4096, 4096)
+            $result.Success | Should -Be @($true, $false, $true)
+            Should -Invoke Request-KeeperDriveAccess -Times 1 -Exactly -ParameterFilter { ($Device -join ' ') -eq '/dev/sdy /dev/sdz' }
+            Should -Invoke Read-KeeperDiskStream -Times 1 -Exactly -ParameterFilter { ($Path -join ' ') -eq '/dev/sdy /dev/sdz' }
+        }
+    }
+
     It 'does not start a reader after a no' {
         InModuleScope Groundskeeper {
             Mock Request-KeeperDriveAccess { [pscustomobject]@{ Success = $false; Reason = 'ElevationDeclined'; Message = 'No thanks' } }
@@ -136,6 +146,20 @@ Describe 'Disk reader progress and failures' -Skip:(-not $IsLinux) {
             $result.Success | Should -BeFalse
             $result.Reason | Should -Be UnexpectedEndOfDevice
             $result.BytesRead | Should -Be (3MB + 512)
+        }
+    }
+
+    It 'reads two disks at the same time and keeps their results apart' {
+        InModuleScope Groundskeeper {
+            Mock Write-Log {}
+            $script = 'case "$2" in if=one) sleep 1; printf "8 bytes copied\n" >&2;; *) sleep 1; printf "dd: error reading two: Input/output error\n4 bytes copied\n" >&2; exit 1;; esac'
+            $clock = [System.Diagnostics.Stopwatch]::StartNew()
+            $result = @(Read-KeeperDiskStream -Path 'one', 'two' -SizeBytes 8, 8 -Launcher '/bin/sh', '-c', $script, 'sh')
+            $clock.Elapsed.TotalSeconds | Should -BeLessThan 1.9
+            $result[0].Success | Should -BeTrue
+            $result[0].BytesRead | Should -Be 8
+            $result[1].Reason | Should -Be SurfaceReadFailed
+            $result[1].BytesRead | Should -Be 4
         }
     }
 
