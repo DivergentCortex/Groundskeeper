@@ -14,7 +14,7 @@ BeforeAll {
 Describe 'Drive record text' {
     It 'has a sentence for every reason the drive code can set' {
         $folders = 'Private/DriveTesting', 'Public' | ForEach-Object { Join-Path $script:Root $_ }
-        $code = Get-ChildItem -LiteralPath $folders -Filter '*Drive*.ps1' | Get-Content -Raw
+        $code = Get-ChildItem -LiteralPath $folders -Filter '*Drive*.ps1' -File -Recurse | Get-Content -Raw
         $reason = [regex]::Matches(($code -join "`n"), "(?:record|Record|answer)\.Reason = '([A-Za-z ]+)'|-Reason ([A-Z]\w+)") |
             ForEach-Object { "$($_.Groups[1].Value)$($_.Groups[2].Value)" } | Sort-Object -Unique
         $reason.Count | Should -BeGreaterThan 20

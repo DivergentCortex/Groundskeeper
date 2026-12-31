@@ -23,7 +23,7 @@ Describe 'Drive helper contracts' {
 
     It 'loads one function per file without loose statements or authored exceptions' {
         $folder = Join-Path (Split-Path $PSScriptRoot) 'Private/DriveTesting'
-        foreach ($file in Get-ChildItem -LiteralPath $folder -Filter '*.ps1') {
+        foreach ($file in Get-ChildItem -LiteralPath $folder -Filter '*.ps1' -File -Recurse) {
             $errors = $tokens = $null
             $ast = [System.Management.Automation.Language.Parser]::ParseFile($file.FullName, [ref]$tokens, [ref]$errors)
             $errors | Should -BeNullOrEmpty -Because $file.Name
@@ -45,7 +45,7 @@ Describe 'Read-only drive picker' {
             @{ Success = $true; Drive = @($disks | Where-Object { -not $DeviceId -or $_.Device -in $DeviceId }) }
         }
         Mock Test-KeeperDriveSurface -ModuleName Groundskeeper {
-            [pscustomobject]@{ Success = $true; Path = $Path; BytesRead = 1GB }
+            foreach ($item in $Path) { [pscustomobject]@{ Success = $true; Path = $item; BytesRead = 1GB } }
         }
         Mock Test-KeeperDriveWrite -ModuleName Groundskeeper {}
         Mock Test-KeeperDriveCapacity -ModuleName Groundskeeper {}
@@ -70,7 +70,7 @@ Describe 'Read-only drive picker' {
     }
     It 'scans both disks only when explicitly requested' {
         @(Test-GroundskeeperDrive -All -SurfaceScan -Confirm:$false).Path | Should -Be @('/dev/fixture1','/dev/fixture2')
-        Should -Invoke Test-KeeperDriveSurface -ModuleName Groundskeeper -Times 2 -Exactly
+        Should -Invoke Test-KeeperDriveSurface -ModuleName Groundskeeper -Times 1 -Exactly -ParameterFilter { $Path.Count -eq 2 }
     }
     It 'previews a batch without opening a disk' {
         Test-GroundskeeperDrive -All -SurfaceScan -WhatIf
@@ -228,6 +228,34 @@ Describe 'Counterfeit flash checks' {
         $result.BytesRead | Should -Be 0
         $result.Success | Should -BeFalse
         $result.TemporaryFileRemoved | Should -BeTrue
+        $result.Message | Should -Not -Match 'may still be on the drive'
+    }
+
+    It 'says that test files remain when the drive never comes back' {
+        $state = @{ Gone = $false }
+        Mock Get-KeeperCapacityTarget -ModuleName Groundskeeper {
+            if ($state.Gone) { return [pscustomobject]@{ Success = $false; Reason = 'MountAbsent'; Identity = $null } }
+            [pscustomobject]@{ Success = $true; Device = 'fixture'; Identity = 'original'; Path = $Path
+                DiskBytes = 160MB; VolumeBytes = 160MB; FreeBytes = 160MB }
+        }
+        Mock Wait-KeeperCapacityReconnect -ModuleName Groundskeeper {
+            $state.Gone = $true
+            @{Success = $false; Reason = 'ReconnectTimeout'}
+        }
+        $result = Test-GroundskeeperDrive -Path $folder -CapacityTest -EmptyDeviceConfirmed -Confirm:$false
+        $result.Reason | Should -Be ReconnectNotVerified
+        $result.TemporaryFileRemoved | Should -BeFalse
+        $result.Message | Should -Match "did not come back.*may still be on the drive.*$([regex]::Escape($result.TestFilePrefix))"
+    }
+
+    It 'explains <Reason> without showing the code' -ForEach @(
+        @{ Reason = 'MountAbsent' }, @{ Reason = 'InventoryFailed' }, @{ Reason = 'DriveSpaceUnknown' }
+    ) {
+        Mock Get-KeeperCapacityTarget -ModuleName Groundskeeper { [pscustomobject]@{ Success = $false; Reason = $Reason; Identity = $null } }
+        $result = Test-GroundskeeperDrive -Path $folder -CapacityTest -EmptyDeviceConfirmed -Confirm:$false
+        $result.Reason | Should -Be UnsafeCapacityTarget
+        $result.Message | Should -Match 'Nothing was written'
+        $result.Message | Should -Not -Match $Reason
     }
 
     It 'preserves a same-length replacement at the original test path' {
