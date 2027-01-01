@@ -53,6 +53,15 @@ Invoke-Groundskeeper -Apply -Force
 
 `-ItemId` limits cleanup to the places you name. `-Force` skips the questions and does nothing without `-Apply`.
 
+### Delete something from Investigate
+
+```powershell
+Invoke-Groundskeeper -Path ~/vm/old-server.vmdk, ~/Videos/raw
+Invoke-Groundskeeper -Path ~/vm/old-server.vmdk, ~/Videos/raw -Apply
+```
+
+The first line shows the sizes and whether a program has them open. The second asks about each one and deletes it for good. With `-Force` it does not ask, and it also deletes a path that is in use. Close the program first when you can.
+
 ### Live page options
 
 `Show-Groundskeeper -Port` picks the port, `-NoBrowser` prints the address instead of opening it, and `-IdleMinutes` changes the 30-minute limit. Anyone who has the address while the page runs can use it, so do not share it.

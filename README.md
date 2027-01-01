@@ -8,7 +8,7 @@ _one man's preservation is another man's infestation_
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE) ![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20Windows-lightgrey) ![PowerShell](https://img.shields.io/badge/PowerShell-5.1%20%7C%207-blue)
 
-Groundskeeper is a PowerShell module that finds where your disk space went. It sorts what it finds into two groups: **Safe to clean**, caches the owning program rebuilds by itself, and **Investigate**, everything only you can judge. It removes nothing until you confirm, and it never removes anything from Investigate.
+Groundskeeper is a PowerShell module that finds where your disk space went. It sorts what it finds into two groups: **Safe to clean**, caches the owning program rebuilds by itself, and **Investigate**, everything only you can judge. It removes nothing until you confirm, and it only touches Investigate when you name what goes.
 
 It also checks drives: reported health, whether every byte can be read, and whether a USB stick holds as much as it claims.
 
@@ -61,7 +61,7 @@ Run it from a normal session. When a drive check needs administrator rights, the
 | --- | --- |
 | `Show-Groundskeeper` | Opens the page where you review and confirm cleanup |
 | `Get-Groundskeeper` | Lists what is using space. `-Investigate` looks inside one place, `-Tree` maps a folder, `-Html` saves a report |
-| `Invoke-Groundskeeper` | Previews cleanup. `-Apply` empties the safe places, asking about each one |
+| `Invoke-Groundskeeper` | Previews cleanup. `-Apply` empties the safe places, asking about each one. `-Path` deletes the files and folders you name |
 | `Get-GroundskeeperDriveHealth` | Shows the health each drive reports |
 | `Test-GroundskeeperDrive` | Lets you pick a drive and check it |
 
@@ -71,7 +71,8 @@ Run it from a normal session. When a drive check needs administrator rights, the
 
 - `Invoke-Groundskeeper` is a preview until you add `-Apply`.
 - Each place is checked again right before it is emptied. It must still exist, must not be a link, and must not be open in a running program.
-- Only the contents go. The folder stays, and every removal is logged.
+- A cleanup place keeps its folder and loses the contents. A file or folder you name with `-Path` goes completely. Every removal is logged.
+- It refuses a whole drive, your home folder and any folder that holds it.
 - AI models, git repositories, browser profiles and system stores are never listed as Safe to clean.
 
 ## Check a drive

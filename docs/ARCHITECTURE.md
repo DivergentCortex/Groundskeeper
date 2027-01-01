@@ -28,7 +28,7 @@ Groundskeeper exports five commands. Each public function reads its parameters, 
 `Config/StorageCatalog.psd1` holds what the module knows about places, not a list of what to scan. Each entry has a group:
 
 - `Safe to clean` places are caches the owning program rebuilds.
-- `Investigate` places are never touched by any command.
+- `Investigate` places are left alone unless the user names one with `Invoke-Groundskeeper -Path` or `-ItemId`.
 
 `Read-KeeperCatalog` reads and checks the file. A missing or invalid file is reported with a reason. `Expand-KeeperCatalogPath` expands `~` and environment variables. For tools such as pip and npm, `Resolve-KeeperToolFolder` asks the tool where its cache is, with a limited wait.
 
@@ -40,7 +40,7 @@ Groundskeeper exports five commands. Each public function reads its parameters, 
 | --- | --- | --- |
 | Catalog entries | `Get-KeeperCatalogPlace` | Yes, when `Safe to clean`, `Ready` and not in use |
 | Known folder names and `CACHEDIR.TAG` files met during the scan | `Get-KeeperHitPlace` | No, listed as `Found` |
-| Large, old, backup-like or crowded folders and files | `Get-KeeperFoundPlace` | No, always `Investigate` |
+| Large, old, backup-like or crowded folders and files | `Get-KeeperFoundPlace` | Only when you name it, listed as `Investigate` |
 
 When a folder matches both groups, `Investigate` wins. A safe match is refused when it lies inside an Investigate place or contains one. Each byte is counted in one place only: a folder that holds listed places shows what is left over.
 

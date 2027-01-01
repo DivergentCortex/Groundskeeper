@@ -1,5 +1,30 @@
 # Changelog
 
+## [2027.01.01.133] - Invoke-Groundskeeper help lists all four refusals
+Invoke-Groundskeeper help lists all four refusals
+
+The help left out that a path which is itself a link is refused. ModuleVersion moves to this entry.
+
+## [2027.01.01.132] - Catalog descriptions match what -Path can delete
+Catalog descriptions match what -Path can delete
+
+Seven catalog descriptions and one table row in ARCHITECTURE said Groundskeeper never removes models, browser profiles or git folders. They now say those places stay unless you name them. ModuleVersion moves to this entry.
+
+## [2027.01.01.131] - Docs say what -Path does and what it refuses
+Docs say what -Path does and what it refuses
+
+README, RUNBOOK, ARCHITECTURE and the storage catalog notes no longer say that Investigate places can never be removed. They explain that the user can name one, and what is still refused.
+
+## [2027.01.01.130] - Invoke-Groundskeeper deletes the files and folders you name
+Invoke-Groundskeeper deletes the files and folders you name
+
+- New -Path parameter: names files or folders to delete for good, whatever group they are in. It previews size and status, asks before each delete with -Apply, and with -Force it does not ask and also removes a path a program has open.
+- -ItemId now empties a catalog place in the Investigate group too. Before, it was skipped without a word, even with -Force.
+- A whole drive, the home folder or a folder that holds it, and a folder with another drive mounted inside it are still refused. Paths are checked at their real location when a folder above them is a link.
+- Skipped, refused and failed places are named on screen with the reason, and the closing line says how much was freed and where the log is.
+- The Investigate total says "your call" instead of "never removed".
+- Tests cover named files and folders, a path in use, refused targets and a path through a link. The map test accepts the extra block a filesystem may use for a file.
+
 ## [2027.01.01.129] - The storage finder and the delete accept a path or id the user names
 The storage finder and the delete accept a path or id the user names
 
