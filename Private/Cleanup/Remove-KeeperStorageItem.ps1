@@ -1,7 +1,7 @@
 function Remove-KeeperStorageItem {
     <#
     .SYNOPSIS
-        Empties one safe-to-clean catalog place after checking it again right before the delete.
+        Empties one catalog place, or deletes one named path, after checking it again right before the delete.
     .NOTES
         #  /====================================================================\
         #  |                                                                    |
@@ -23,17 +23,20 @@ function Remove-KeeperStorageItem {
     .DESCRIPTION
         Looks the place up in the catalog again with Get-KeeperStorageFinding, which re-checks
         that every folder exists, is not a link, is not a drive root or the home folder, and is
-        not held open by a running process. Only a place that is still Safe to clean and Ready
-        is touched. The contents of each folder are deleted and the folder itself stays. A link
+        not held open by a running process. The caller chose the place, so its group plays no part
+        here. The contents of a catalog folder are deleted and the folder itself stays. A file or
+        folder the user named by path goes completely. A link
         inside the folder is removed without being followed. The place is measured again
         afterwards, so FreedBytes is what actually left the disk. When that second measurement
         fails, nothing is claimed as freed. A place with another filesystem mounted inside it is
         refused, because deleting would reach into that drive. The caller owns the question
-        whether to proceed. A place in use is skipped and named, never an error.
+        whether to proceed. A place in use is skipped and named, never an error, unless Force is given.
     .PARAMETER Finding
         A record from Get-KeeperStorageFinding. Only its Id and Name are used; everything else is read again.
     .PARAMETER CatalogPath
         The catalog the finding came from.
+    .PARAMETER Force
+        Removes a place even when a program has it open or that could not be checked.
     .EXAMPLE
         Remove-KeeperStorageItem -Finding $row
 
@@ -50,11 +53,15 @@ function Remove-KeeperStorageItem {
         [pscustomobject]$Finding,
 
         [ValidateNotNullOrEmpty()]
-        [string]$CatalogPath = (Join-Path (Join-Path $script:KeeperRoot 'Config') 'StorageCatalog.psd1')
+        [string]$CatalogPath = (Join-Path (Join-Path $script:KeeperRoot 'Config') 'StorageCatalog.psd1'),
+
+        [switch]$Force
     )
 
     $id = [string]$Finding.Id
     $name = [string]$Finding.Name
+    $byPath = $id.StartsWith('Named:', [System.StringComparison]::Ordinal)
+    $lookup = if ($byPath) { @{ Path = $id.Substring('Named:'.Length) } } else { @{ CatalogPath = $CatalogPath; ItemId = $id } }
     $outcome = {
         param($success, $skipped, $reason, $removed, $failed, $freed, $remaining, $exception, $code)
         [pscustomobject]@{
@@ -83,7 +90,7 @@ function Remove-KeeperStorageItem {
         }
     }
     $recheck = {
-        $found = Get-KeeperStorageFinding -CatalogPath $CatalogPath -ItemId $id
+        $found = Get-KeeperStorageFinding @lookup -Quiet
         $row = @($found.Finding | Where-Object { $_.Id -eq $id }) | Select-Object -First 1
         # no row means empty only when the scan itself worked
         $failed = $null -eq $row -and ($found.Reason -like 'ScanIncomplete*' -or $found.Reason -in 'CatalogMissing', 'CatalogUnreadable', 'NoItems')
@@ -101,15 +108,9 @@ function Remove-KeeperStorageItem {
         return (& $outcome $true $true 'AlreadyEmpty' 0 0 0 0 $null 0)
     }
     $row = $before.Row
-    if ($row.Group -ne 'Safe to clean' -or -not $row.CanClean) {
-        $why = if ($row.InUse) {
-            'InUse' 
-        }
-        else {
-            'NotSafeToClean' 
-        }
+    if (-not $row.CanClean -and -not $Force) {
         Write-Log "StorageRemove skipped '$name' ($id): status '$($row.Status)'" -Severity Info
-        return (& $outcome $true $true $why 0 0 0 $row.SizeBytes $null 0)
+        return (& $outcome $true $true 'InUse' 0 0 0 $row.SizeBytes $null 0)
     }
 
     # Linux always has mounts besides the root, so an empty list there means the table was unreadable
@@ -134,12 +135,13 @@ function Remove-KeeperStorageItem {
     $removed = 0
     $failed = 0
     $lastError = $null
-    Write-Log "Attempting StorageRemove on '$name' ($id): $($row.SizeBytes) byte(s) in $($row.FileCount) file(s) under $($row.Path)" -Severity Info
+    Write-Log "Attempting StorageRemove on '$name' ($id): $($row.SizeBytes) byte(s) in $($row.FileCount) file(s) under $($row.Path), status $($row.Status), force=$([bool]$Force)" -Severity Info
     foreach ($folder in @($row.PathList)) {
         $child = @()
         try {
             Write-Log "Listing '$folder' of '$name' ($id)" -Severity Verbose
-            $child = @([System.IO.Directory]::GetFileSystemEntries($folder))
+            # a path the user named goes as a whole, a catalog folder stays and loses its contents
+            $child = if ($byPath) { @($folder) } else { @([System.IO.Directory]::GetFileSystemEntries($folder)) }
             Write-Log "Listed $($child.Count) entry(ies) in '$folder'" -Severity Verbose
         }
         catch {
@@ -174,7 +176,7 @@ function Remove-KeeperStorageItem {
         }
     }
 
-    $after = & $recheck
+    $after = if ($byPath -and $failed -eq 0) { [pscustomobject]@{ Found = $null; Row = $null; Failed = $false } } else { & $recheck }
     if ($after.Failed) {
         $reason = if ($failed) { 'PartiallyRemoved' } else { 'FreedSizeUnknown' }
         Write-Log "StorageRemove deleted $removed entry(ies) of '$name' ($id), $failed failed, but the place could not be measured again ($($after.Found.Reason)), so no freed space is reported" -Severity Warning

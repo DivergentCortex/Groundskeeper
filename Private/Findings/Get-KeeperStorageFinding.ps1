@@ -29,14 +29,20 @@ function Get-KeeperStorageFinding {
         places too, and every place is measured from that one scan. Each removable entry is then
         checked against the running processes; an entry a process holds a file in is In use, and
         when the process list cannot be read the entry is Not checked, so it is never offered for
-        removal. Only a catalog item or tool rule that is Safe to clean and ready can be cleaned by
-        Invoke-Groundskeeper; a place the scan found is listed as Safe to clean but is shown, not
-        removed. Entries in the Investigate group are only measured. Empty folders are left out.
+        removal. Without ItemId or Path, only a catalog item or tool rule that is Safe to clean can
+        be Ready; a place the scan found is shown as Found, and Investigate entries are only
+        measured. Anything named by ItemId or Path was chosen by the user, so it can be Ready
+        whatever group it is in. Empty folders are left out unless they were named by path.
         The records come largest first inside each group, Investigate before Safe to clean.
     .PARAMETER CatalogPath
         The catalog file.
     .PARAMETER ItemId
         Limits the result to these catalog ids and measures only those folders.
+    .PARAMETER Path
+        Full paths of files or folders the user named. Only these are measured and the catalog is
+        not read.
+    .PARAMETER Quiet
+        Keeps the step lines off the screen, for a repeated check of the same place.
     .PARAMETER CatalogOnly
         Measures only the folders the catalog names and scans nothing else.
     .PARAMETER ScanRoot
@@ -59,7 +65,11 @@ function Get-KeeperStorageFinding {
 
         [switch]$CatalogOnly,
 
-        [string[]]$ScanRoot = @()
+        [string[]]$ScanRoot = @(),
+
+        [string[]]$Path = @(),
+
+        [switch]$Quiet
     )
 
     $outcome = {
@@ -84,7 +94,9 @@ function Get-KeeperStorageFinding {
     else {
         [System.StringComparison]::OrdinalIgnoreCase 
     }
-    $groupText = @{ Safe = 'Safe to clean'; Investigate = 'Investigate' }
+    $groupText = @{ Safe = 'Safe to clean'; Investigate = 'Investigate'; Chosen = 'Chosen' }
+    $byPath = @($Path).Count -gt 0
+    $byName = $byPath -or @($ItemId).Count -gt 0
     $platform = if ($IsLinux) {
         'Linux' 
     }
@@ -96,7 +108,7 @@ function Get-KeeperStorageFinding {
     }
     # a Pester run never scans the real drives unless it names the folders to scan
     $testRun = (Test-KeeperTestBoundary -Path $HOME).UnderTest -and @($ScanRoot).Count -eq 0
-    $catalogOnlyRun = $CatalogOnly.IsPresent -or @($ItemId).Count -gt 0 -or $testRun
+    $catalogOnlyRun = $CatalogOnly.IsPresent -or $byName -or $testRun
     $underRoot = {
         param($folder, $rootList)
         foreach ($candidate in $rootList) {
@@ -108,8 +120,18 @@ function Get-KeeperStorageFinding {
         return $false
     }
 
-    Write-Log "StorageFinding starting from '$CatalogPath' for $platform, $(if ($catalogOnlyRun) { 'catalog places only' } else { 'every local drive' })" -Severity Info
-    $catalog = Read-KeeperCatalog -CatalogPath $CatalogPath
+    $source = if ($byPath) { "the named path(s) '$($Path -join "', '")'" } else { "'$CatalogPath'" }
+    Write-Log "StorageFinding starting from $source for $platform, $(if ($catalogOnlyRun) { 'these places only' } else { 'every local drive' })" -Severity Info
+    $catalog = if ($byPath) {
+        # a named path becomes a catalog entry of its own, so it gets every check a listed place gets
+        $entry = foreach ($full in @($Path | Sort-Object -Property Length)) {
+            @{ Id = "Named:$full"; Name = @($full -split '[\\/]' | Where-Object { $_ } | Select-Object -Last 2) -join '/'; Group = 'Chosen'; Mode = 'Contents'; Platform = 'Any'; Kind = 'Named path'; What = $full; Path = @($full) }
+        }
+        [pscustomobject]@{ Success = $true; Reason = $null; Rejected = @(); Item = @($entry); ToolRule = @(); ChildRule = @() }
+    }
+    else {
+        Read-KeeperCatalog -CatalogPath $CatalogPath
+    }
     if (-not $catalog.Success -and $catalog.Reason -ne 'EntryRejected') {
         return (& $outcome $false @() @() $catalog.Reason 0 $catalog.ExceptionType $catalog.Message $catalog.ExitCode $null)
     }
@@ -130,10 +152,16 @@ function Get-KeeperStorageFinding {
     $place = [System.Collections.Generic.List[object]]::new()
     foreach ($item in @(Get-KeeperCatalogPlace -Catalog $catalog -ItemId $ItemId -Platform $platform)) {
         $item | Add-Member -NotePropertyName Origin -NotePropertyValue 'Catalog'
+        # the scan measures folders, so a single named file is measured here
+        if ($byPath -and [System.IO.File]::Exists($item.Folder[0])) {
+            $file = [System.IO.FileInfo]::new($item.Folder[0])
+            $onDisk = if ((Initialize-KeeperDiskNative).Success) { [KeeperDiskNative]::Allocated($file.FullName, $file.Length, [long[]]::new(3)) } else { $file.Length }
+            $item | Add-Member -NotePropertyName Measured -NotePropertyValue @{ Bytes = $onDisk; Length = $file.Length; Files = 1; NewestTicks = $file.LastWriteTimeUtc.Ticks }
+        }
         $place.Add($item)
     }
     if ($place.Count -eq 0 -and $catalogOnlyRun) {
-        Write-Log "StorageFinding completed: none of the catalog entries for $platform exist on this machine, $($rejected.Count) entry(ies) rejected" -Severity Success
+        Write-Log "StorageFinding completed: none of the places asked for exist on this machine, $($rejected.Count) entry(ies) rejected" -Severity Success
         return (& $outcome ($rejected.Count -eq 0) @() $rejected $rejectedReason 0 $null $rejectedReason $rejectedCode $null)
     }
 
@@ -146,7 +174,8 @@ function Get-KeeperStorageFinding {
     if ($catalogOnlyRun) {
         foreach ($item in $place) {
             foreach ($folder in $item.Folder) {
-                if (-not $root.Contains($folder)) {
+                $covered = $byPath -and ($item.PSObject.Properties['Measured'] -or (& $underRoot $folder $root))
+                if (-not $covered -and -not $root.Contains($folder)) {
                     $root.Add($folder) 
                 } 
             } 
@@ -190,12 +219,17 @@ function Get-KeeperStorageFinding {
 
     # the step lines print even when the console echo is off, so a long run never looks stuck
     if ($catalogOnlyRun) {
-        Write-Log "Measuring $($place.Count) known cleanup place(s)" -Severity Info -WriteBackToHost $true
+        Write-Log "Measuring $($place.Count) place(s)" -Severity Info -WriteBackToHost (-not $Quiet)
     }
     else {
         Write-Log "Reading every folder on $($root -join ', '). This is the slow part and can take a few minutes on a full drive" -Severity Info -WriteBackToHost $true
     }
-    $scan = Get-KeeperDirectoryScan -Path $root.ToArray() -Levels 4 -NameSet $nameSet -MarkerSet $markerSet -ProgressActivity $activity @scanOption
+    $scan = if ($root.Count -eq 0) {
+        [pscustomobject]@{ Success = $true; Seconds = 0 }
+    }
+    else {
+        Get-KeeperDirectoryScan -Path $root.ToArray() -Levels 4 -NameSet $nameSet -MarkerSet $markerSet -ProgressActivity $activity @scanOption
+    }
     if (-not $scan.Success) {
         Write-Log "StorageFinding cannot size the places: scan ended with $($scan.Reason)" -Severity Warning
         return (& $outcome $false @() $rejected "ScanIncomplete:$($scan.Reason)" $scan.Seconds $null "ScanIncomplete:$($scan.Reason)" (Get-WindowsErrorCode -HResult 0x8007001F) $scan)
@@ -219,9 +253,9 @@ function Get-KeeperStorageFinding {
 
     $held = @()
     $holdKnown = $true
-    $removable = @($place | Where-Object { $_.Origin -eq 'Catalog' -and $_.Group -eq 'Safe' -and $_.Mode -eq 'Contents' })
+    $removable = @($place | Where-Object { $_.Origin -eq 'Catalog' -and ($byName -or ($_.Group -eq 'Safe' -and $_.Mode -eq 'Contents')) })
     if ($removable.Count -gt 0) {
-        Write-Log "Checking whether a running program is using any of the $($removable.Count) cache(s) that can be cleaned" -Severity Info -WriteBackToHost $true
+        Write-Log "Checking whether a running program is using any of the $($removable.Count) place(s) that can be cleaned" -Severity Info -WriteBackToHost (-not $Quiet)
         $holders = Get-KeeperActiveProcessPath -RootPrefix @($removable | ForEach-Object { $_.Folder })
         if ($holders.Success) {
             $held = @($holders.Paths) 
@@ -257,7 +291,7 @@ function Get-KeeperStorageFinding {
                 }
             }
         }
-        if ($files -eq 0) {
+        if ($files -eq 0 -and -not $byPath) {
             continue 
         }
         $newestDate = if ($newest -gt 0) {
@@ -273,7 +307,7 @@ function Get-KeeperStorageFinding {
         else {
             $null 
         }
-        $isSafe = $item.Group -eq 'Safe' -and $item.Mode -eq 'Contents'
+        $isSafe = $byName -or ($item.Group -eq 'Safe' -and $item.Mode -eq 'Contents')
         $inUse = $false
         $status = 'Investigate'
         if ($isSafe -and $item.Origin -ne 'Catalog') {

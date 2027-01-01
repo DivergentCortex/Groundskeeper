@@ -65,6 +65,26 @@ function Get-KeeperCatalogPlace {
 
     $separator = [System.IO.Path]::DirectorySeparatorChar
     $homeFull = [System.IO.Path]::GetFullPath($HOME).TrimEnd([char[]]@('/', '\'))
+    # follows links in the folders above a path, never the path itself, so the home and drive checks see where it really is
+    $realPath = {
+        param($full)
+        $above = if (Test-Path -LiteralPath $full) { [System.IO.Path]::GetDirectoryName($full) }
+        while ($above) {
+            $link = Get-Item -LiteralPath $above -Force -ErrorAction SilentlyContinue
+            if ($link -and $link.LinkType -and $link.Target) {
+                $target = [System.IO.Path]::Combine([System.IO.Path]::GetDirectoryName($above), [string]@($link.Target)[0])
+                $full = [System.IO.Path]::GetFullPath([System.IO.Path]::Combine($target, $full.Substring($above.Length).TrimStart($separator)))
+                $above = $full
+            }
+            $above = [System.IO.Path]::GetDirectoryName($above)
+        }
+        $full
+    }
+    $homeSpelling = @($homeFull, (& $realPath $homeFull))
+    $homeItem = Get-Item -LiteralPath $homeFull -Force -ErrorAction SilentlyContinue
+    if ($homeItem -and $homeItem.LinkType -and $homeItem.Target) {
+        $homeSpelling += & $realPath ([System.IO.Path]::GetFullPath([System.IO.Path]::Combine([System.IO.Path]::GetDirectoryName($homeFull), [string]@($homeItem.Target)[0])))
+    }
     $claimed = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
     $place = [System.Collections.Generic.List[object]]::new()
     $text = { param($entry, $name, $fallback) if ($entry.ContainsKey($name) -and -not [string]::IsNullOrWhiteSpace([string]$entry[$name])) {
@@ -77,19 +97,22 @@ function Get-KeeperCatalogPlace {
     $usable = {
         param($full, $group, $id)
         try {
-            if ($group -eq 'Safe') {
+            $chosen = $group -eq 'Chosen'
+            # a place named by id can be emptied whatever its group, so it gets the same check as a Safe one
+            if ($group -ne 'Investigate' -or @($ItemId).Count -gt 0) {
                 $isRoot = [System.IO.Path]::GetPathRoot($full).TrimEnd([char[]]@('/', '\')) -eq $full.TrimEnd([char[]]@('/', '\'))
-                $holdsHome = ($homeFull + $separator).StartsWith($full.TrimEnd([char[]]@('/', '\')) + $separator, [System.StringComparison]::OrdinalIgnoreCase)
-                if ($isRoot -or $holdsHome) {
-                    Write-Log "CatalogPlace refused '$full' of '$id': a removable entry may not be a drive root, the home folder or a folder that holds it" -Severity Warning
+                $holdsHome = @($homeSpelling | Where-Object { ($_ + $separator).StartsWith($full.TrimEnd([char[]]@('/', '\')) + $separator, [System.StringComparison]::OrdinalIgnoreCase) }).Count -gt 0
+                $isMount = $chosen -and @(Get-KeeperMountPoint) -ccontains $full
+                if ($isRoot -or $holdsHome -or $isMount) {
+                    Write-Log "CatalogPlace refused '$full' of '$id': a removable entry may not be a whole drive, the home folder or a folder that holds it" -Severity Warning -WriteBackToHost $chosen
                     return $false
                 }
             }
-            if (-not [System.IO.Directory]::Exists($full)) {
+            if (-not [System.IO.Directory]::Exists($full) -and -not ($chosen -and [System.IO.File]::Exists($full))) {
                 return $false 
             }
-            if ([System.IO.DirectoryInfo]::new($full).Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
-                Write-Log "CatalogPlace left out '$full' of '$id': it is a link" -Severity Verbose
+            if ([System.IO.File]::GetAttributes($full) -band [System.IO.FileAttributes]::ReparsePoint) {
+                Write-Log "CatalogPlace left out '$full' of '$id': it is a link, name the real file or folder" -Severity $(if ($chosen) { 'Warning' } else { 'Verbose' }) -WriteBackToHost $chosen
                 return $false
             }
             return $true
@@ -126,7 +149,8 @@ function Get-KeeperCatalogPlace {
         }
         $folder = [System.Collections.Generic.List[string]]::new()
         foreach ($written in @($item['Path'])) {
-            $expanded = Expand-KeeperCatalogPath -Text ([string]$written)
+            # a named path is already full, and its file name may hold a % or a ~
+            $expanded = if ($item['Group'] -eq 'Chosen') { [pscustomobject]@{ Success = $true; Path = (& $realPath ([string]$written)) } } else { Expand-KeeperCatalogPath -Text ([string]$written) }
             if (-not $expanded.Success) {
                 continue 
             }
