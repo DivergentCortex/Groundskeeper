@@ -2,7 +2,7 @@
 function Invoke-Groundskeeper {
     <#
     .SYNOPSIS
-        Shows what can be cleaned and, with -Apply, cleans what is judged safe.
+        Shows what can be cleaned and, with -Apply, cleans it or deletes the paths you name.
     .NOTES
         #  /====================================================================\
         #  |                                                                    |
@@ -25,18 +25,24 @@ function Invoke-Groundskeeper {
         Run without -Apply to preview eligible locations, their sizes and status.
         Check the Id and Path before selecting a location. Add -Apply and every place in the Safe to clean group that is
         ready is emptied, asking about each one first. Add -Force as well, or pass
-        -Confirm:$false, and it does not ask. Places in the Investigate group are never touched,
-        a place a running program has open is skipped and named, and every place is checked
-        again right before its delete. Only the contents of known cleanup folders are removed;
-        the folders stay, links are removed without being followed, and models and downloads
-        are never in the Safe to clean group. Every removal is logged.
+        -Confirm:$false, and it does not ask. Left to itself it empties nothing in the
+        Investigate group, and it skips and names a place a running program has open.
+
+        To delete anything else, name it. -Path deletes a file or a whole folder, and -ItemId
+        empties a catalog place, whatever group it is in. Your choice is not second-guessed.
+        Three things cannot be named: a whole drive, the home folder or a folder that holds it,
+        and a folder with another drive mounted inside it. Links are removed without being
+        followed, every place is checked again right before its delete, and every removal is logged.
     .PARAMETER Apply
-        Delete the contents of ready cleanup locations after confirmation.
-        Use -Apply -WhatIf to see proposed deletions. Deleted contents cannot be
-        restored by this command. A later application run may download data again.
+        Delete after confirmation. Use -Apply -WhatIf to see proposed deletions. Deleted data
+        cannot be restored by this command. A later application run may download caches again.
     .PARAMETER Force
-        With -Apply, skips the questions only. Without -Apply it changes nothing. A place in
-        use is still skipped and named, and nothing outside the known cleanup folders is touched.
+        With -Apply, skips the questions. Without -Apply it changes nothing. A place you named
+        with -Path or -ItemId is removed even when a running program has it open. With nothing
+        named, a place in use is still skipped.
+    .PARAMETER Path
+        Files or folders to delete for good, whatever they are. Each is taken literally, so
+        wildcards are not expanded. Without -Apply it only shows their size and status.
     .PARAMETER CatalogPath
         Path to a trusted catalog. Defaults to Config/StorageCatalog.psd1.
         Review custom entries before allowing removal.
@@ -59,6 +65,10 @@ function Invoke-Groundskeeper {
         Invoke-Groundskeeper -ItemId NpmCache -Apply -Confirm
 
         Ask before emptying the selected cache. A cache in use is still skipped.
+    .EXAMPLE
+        Invoke-Groundskeeper -Path ~/vm/old-server.vmdk, ~/Videos/raw -Apply
+
+        Deletes one file and one folder, asking about each, and logs what went.
     .OUTPUTS
         PSCustomObject. Preview lists findings, totals and drive space. With -Apply,
         inspect each Status and the CleanupTotal record. SizeBytes reports space freed.
@@ -70,16 +80,37 @@ function Invoke-Groundskeeper {
     .LINK
         Show-Groundskeeper
     #>
-    [CmdletBinding(SupportsShouldProcess=$true, ConfirmImpact='High')]
+    [CmdletBinding(SupportsShouldProcess=$true, ConfirmImpact='High', DefaultParameterSetName='Catalog')]
     [OutputType([pscustomobject])]
     param(
         [switch]$Apply,
         [switch]$Force,
+        [Parameter(Mandatory=$true, ParameterSetName='Path')]
+        [ValidateNotNullOrEmpty()]
+        [string[]]$Path,
+        [Parameter(ParameterSetName='Catalog')]
         [string]$CatalogPath=(Join-Path (Join-Path $script:KeeperRoot 'Config') 'StorageCatalog.psd1'),
+        [Parameter(ParameterSetName='Catalog')]
         [string[]]$ItemId=@()
     )
 
     Write-Log "Starting Invoke-Groundskeeper (apply=$([bool]$Apply), force=$([bool]$Force), catalog='$CatalogPath')" -Severity Info
     if ($Force -and $Apply -and -not $PSBoundParameters.ContainsKey('Confirm')) { $ConfirmPreference = 'None' }
-    Invoke-KeeperStorageCleanup -Apply:$Apply -Force:$Force -CatalogPath $CatalogPath -ItemId $ItemId
+    if ($PSCmdlet.ParameterSetName -ne 'Path') {
+        Invoke-KeeperStorageCleanup -Apply:$Apply -Force:$Force -CatalogPath $CatalogPath -ItemId $ItemId
+        return
+    }
+    $full = foreach ($text in $Path) {
+        try {
+            Write-Log "Resolving the named path '$text'" -Severity Verbose
+            $resolved = [System.IO.Path]::GetFullPath($PSCmdlet.GetUnresolvedProviderPathFromPSPath($text))
+            $root = [System.IO.Path]::GetPathRoot($resolved)
+            if ($resolved.Length -gt $root.Length) { $resolved.TrimEnd([System.IO.Path]::DirectorySeparatorChar) } else { $resolved }
+            Write-Log "Resolved '$text' to '$resolved'" -Severity Verbose
+        }
+        catch {
+            Write-Log "'$text' is not a usable path and was left out: $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning -WriteBackToHost $true
+        }
+    }
+    if ($full) { Invoke-KeeperStorageCleanup -Apply:$Apply -Force:$Force -Path @($full | Select-Object -Unique) }
 }
