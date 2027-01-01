@@ -1,5 +1,22 @@
 # Changelog
 
+## [2027.01.01.140] - Preflight multiple local backups and preserve symbolic links
+Preflight multiple local backups and preserve symbolic links
+
+Public/Invoke-Groundskeeper and Private/Cleanup check combined space and report each path separately. Keep links without following targets, identify staging and recovery locations, and preserve ZIP times. README, the runbook and PathActions tests cover local and Drive retention. Drive keeps originals and unsuccessful local staging remains available for inspection.
+
+Files changed:
+- DivergentCortex.Groundskeeper.psd1: line 32
+
+## [2027.01.01.139] - Retain worker diagnostics and attribute storage failures to their operations
+Retain worker diagnostics and attribute storage failures to their operations
+
+Private/Cleanup now logs failures directly at filesystem and native calls, preserves rollback details and checks worker inputs, results, progress, errors and status in SyncHash. Private/Scanning distinguishes unrelated unreadable process data. Tests/Invoke-Groundskeeper.PathActions.Tests.ps1 covers real Linux process inspection and failed worker evidence. The runbook documents the limits.
+
+Files changed:
+- scripts/Measure-StandalonePackage.ps1: removed
+- DivergentCortex.Groundskeeper.psd1: line 32
+
 ## [2027.01.01.138] - Align the standalone storage package and public command outcomes
 Align the standalone storage package and public command outcomes
 

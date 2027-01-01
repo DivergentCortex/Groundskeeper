@@ -53,6 +53,7 @@ function Get-KeeperActiveProcessPath {
             Paths         = @($paths)
             ProcessCount  = $count
             Unreadable    = $unreadable
+            RelevantUnreadable = $relevantUnreadable
             Reduced       = $reduced
             Reason        = $reason
             ExceptionType = if ($exception) { $exception.Exception.GetType().Name } else { $null }
@@ -63,6 +64,7 @@ function Get-KeeperActiveProcessPath {
 
     $timer = [System.Diagnostics.Stopwatch]::StartNew()
     $held = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+    $relevantUnreadable = 0
     $holder = ''
     $unreadable = 0
     $count = 0
@@ -92,6 +94,12 @@ function Get-KeeperActiveProcessPath {
         foreach ($reference in $references) {
             $count++
             $unreadable += $reference.Unreadable
+            if ($reference.Unreadable) {
+                $proc = Get-Item -LiteralPath "/proc/$($reference.ProcessId)" -Force -ErrorAction Ignore
+                if ($proc -and (!$proc.User -or $proc.User -eq [Environment]::UserName -or $reference.Paths.Count)) {
+                    $relevantUnreadable += $reference.Unreadable
+                }
+            }
             foreach ($text in $reference.Paths) {
                 [void]$held.Add($text)
                 $holder = "$($reference.ProgramName) PID $($reference.ProcessId)"

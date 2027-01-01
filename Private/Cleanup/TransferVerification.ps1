@@ -1,42 +1,47 @@
-function New-KeeperFailure {
-    <#
-    .SYNOPSIS
-        Log a failed operation and return its reason to the caller.
-    #>
-    param([string]$Reason, $Failure)
-    if ($Failure) {
-        $Reason += " failed at line $($Failure.InvocationInfo.ScriptLineNumber) ($($Failure.Exception.GetType().Name)): $($Failure.Exception.Message)"
-    }
-    Write-Log $Reason -Severity Error -WriteBackToHost $true
-    [pscustomobject]@{ Success=$false; Reason=$Reason }
-}
-
 function Resolve-KeeperLiteralPath {
     <#
     .SYNOPSIS
         Resolve a filesystem path while refusing linked ancestors and roots.
+    .DESCRIPTION
+        Checks each parent before accepting the resolved filesystem path.
     #>
     param([string]$Text)
     Write-Log "Starting path resolution on $Text" -Severity Verbose
     try {
-        if ([string]::IsNullOrWhiteSpace($Text)) { return New-KeeperFailure 'An empty path is not a destination.' }
+        if ([string]::IsNullOrWhiteSpace($Text)) {
+            $reason = 'An empty path is not a destination.'
+            Write-Log $reason -Severity Error -WriteBackToHost $true
+            return [pscustomobject]@{Success=$false; Reason=$reason}
+        }
         $provider = $null
         $drive = $null
         $path = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Text, [ref]$provider, [ref]$drive)
-        if ($provider.Name -ne 'FileSystem') { return New-KeeperFailure 'Only filesystem paths are supported.' }
+        if ($provider.Name -ne 'FileSystem') {
+            $reason = 'Only filesystem paths are supported.'
+            Write-Log $reason -Severity Error -WriteBackToHost $true
+            return [pscustomobject]@{Success=$false; Reason=$reason}
+        }
         $path = [IO.Path]::GetFullPath($path)
-        if ($path -eq [IO.Path]::GetPathRoot($path)) { return New-KeeperFailure 'Refusing a drive root.' }
+        if ($path -eq [IO.Path]::GetPathRoot($path)) {
+            $reason = 'Refusing a drive root.'
+            Write-Log $reason -Severity Error -WriteBackToHost $true
+            return [pscustomobject]@{Success=$false; Reason=$reason}
+        }
         $path = $path.TrimEnd([IO.Path]::DirectorySeparatorChar)
         for ($part = $path; $part; $part = [IO.Path]::GetDirectoryName($part)) {
             $item = Get-Item -LiteralPath $part -Force -ErrorAction Ignore
             if ($item -and ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
-                return New-KeeperFailure "Refusing linked path $part."
+                $reason = "Refusing linked path $part."
+                Write-Log $reason -Severity Error -WriteBackToHost $true
+                return [pscustomobject]@{Success=$false; Reason=$reason}
             }
         }
         Write-Log "Resolved $path" -Severity Verbose
         return $path
     } catch {
-        return New-KeeperFailure "path resolution on $Text" $_
+        $reason = "path resolution on $Text failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)"
+        Write-Log $reason -Severity Error -WriteBackToHost $true
+        return [pscustomobject]@{Success=$false; Reason=$reason}
     }
 }
 
@@ -44,125 +49,174 @@ function Assert-KeeperSource {
     <#
     .SYNOPSIS
         Check the test boundary, mounts and optional open-file evidence.
+    .DESCRIPTION
+        Protects mounted filesystems and refuses unsafe process evidence before removal.
     #>
     param([string]$Source, [switch]$CheckUse, [switch]$Recoverable)
     Write-Log "Starting source check on $Source" -Severity Verbose
-    try {
-        if (-not (Test-KeeperTestBoundary -Path $Source).Allowed) { return New-KeeperFailure 'Source outside test boundary.' }
-        $resolved = Resolve-KeeperLiteralPath $Source
-        if ($resolved -isnot [string]) { return $resolved }
-        $mounts = @(Get-KeeperMountPoint)
-        if ($IsLinux -and !$mounts.Count) { return New-KeeperFailure 'Mount table unavailable.' }
-        $prefix = $Source + [IO.Path]::DirectorySeparatorChar
-        foreach ($protected in @($HOME) + $mounts) {
-            if ($protected -eq $Source -or $protected.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) {
-                return New-KeeperFailure "Refusing home or a mounted filesystem at $protected."
-            }
-        }
-        if ($CheckUse) {
-            $held = Get-KeeperActiveProcessPath -RootPrefix @($Source)
-            if (!$held.Success) { return New-KeeperFailure 'Could not check open files.' }
-            if ($held.Paths.Count) {
-                $holder = if ($held.Holder) { $held.Holder } else { 'unknown program' }
-                if ($IsLinux -and !$held.Holder) {
-                    foreach ($processFolder in [IO.Directory]::GetDirectories('/proc')) {
-                        if ([IO.Path]::GetFileName($processFolder) -notmatch '^\d+$') { continue }
-                        $ref = Get-KeeperProcessReference -ProcDirectory $processFolder -RootPrefix @($Source)
-                        if ($ref.Paths.Count) { $holder = "$($ref.ProgramName) PID $([IO.Path]::GetFileName($processFolder))"; break }
-                    }
-                }
-                return New-KeeperFailure "In use by $holder. Close the program and retry."
-            }
-            if (!$Recoverable -and ($held.Reduced -or $held.Unreadable)) {
-                return New-KeeperFailure "Incomplete open-file check for $Source ($($held.Unreadable) unreadable). Original retained."
-            }
-        }
-        Write-Log "Source checks passed for $Source" -Severity Verbose
-    } catch {
-        return New-KeeperFailure "source check on $Source" $_
+    if (-not (Test-KeeperTestBoundary -Path $Source).Allowed) {
+        $reason = 'Source outside test boundary.'
+        Write-Log $reason -Severity Error -WriteBackToHost $true
+        return [pscustomobject]@{Success=$false; Reason=$reason}
     }
+    $resolved = Resolve-KeeperLiteralPath $Source
+    if ($resolved -isnot [string]) { return $resolved }
+    $mounts = @(Get-KeeperMountPoint)
+    if ($IsLinux -and !$mounts.Count) {
+        $reason = 'Mount table unavailable.'
+        Write-Log $reason -Severity Error -WriteBackToHost $true
+        return [pscustomobject]@{Success=$false; Reason=$reason}
+    }
+    $prefix = $Source + [IO.Path]::DirectorySeparatorChar
+    foreach ($protected in @($HOME) + $mounts) {
+        if ($protected -eq $Source -or $protected.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) {
+            $reason = "Refusing home or a mounted filesystem at $protected."
+            Write-Log $reason -Severity Error -WriteBackToHost $true
+            return [pscustomobject]@{Success=$false; Reason=$reason}
+        }
+    }
+    if ($CheckUse) {
+        $held = Get-KeeperActiveProcessPath -RootPrefix @($Source)
+        if (!$held.Success) {
+            $reason = 'Could not check open files.'
+            Write-Log $reason -Severity Error -WriteBackToHost $true
+            return [pscustomobject]@{Success=$false; Reason=$reason}
+        }
+        if ($held.Paths.Count) {
+            $holder = if ($held.Holder) { $held.Holder } else { 'unknown program' }
+            $reason = "In use by $holder. Close the program and retry."
+            Write-Log $reason -Severity Error -WriteBackToHost $true
+            return [pscustomobject]@{Success=$false; Reason=$reason}
+        }
+        if (!$Recoverable -and $held.Reduced) {
+            $reason = "Reduced process scan cannot establish open handles for $Source. Original retained."
+            Write-Log $reason -Severity Error -WriteBackToHost $true
+            return [pscustomobject]@{Success=$false; Reason=$reason}
+        }
+        if (!$Recoverable -and $held.Unreadable) {
+            if (!$IsLinux -or !$held.ProcessCount -or $held.RelevantUnreadable) {
+                $reason = "Incomplete open-file check for $Source ($($held.Unreadable) unreadable). Original retained."
+                Write-Log $reason -Severity Error -WriteBackToHost $true
+                return [pscustomobject]@{Success=$false; Reason=$reason}
+            }
+            Write-Log "Process scan skipped $($held.Unreadable) unrelated reads for $Source" -Severity Verbose
+        }
+    }
+    Write-Log "Source checks passed for $Source" -Severity Verbose
 }
 
 function Read-KeeperTransferWorker {
     <#
     .SYNOPSIS
         Inspect, copy or hash one path and queue diagnostics for the pool.
+    .DESCRIPTION
+        Reports status and failures to the shared runspace diagnostics table.
     #>
-    param($Item, $SyncHash, $Root, $Mode, $State, $Target)
+    param($Item, $SyncHash, $Root, $Mode)
     $path = $Item
+    $SyncHash.'Read-KeeperTransferWorker_WorkerStatus'[$path] = 'Running'
+    $result = $null
+    $progress = $SyncHash.'Read-KeeperTransferWorker_Progress'
+    $Target = $SyncHash.'Read-KeeperTransferWorker_Target'
     $SyncHash.LogQueue.Enqueue(@{Severity='Verbose'; Message="$Mode starting for $path"})
     try {
         if ($Mode -eq 'Inspect') {
-            $children = @()
-            $entry = Get-Item -LiteralPath $path -Force -ErrorAction Stop
-            $key = $path.Substring($Root.Length).TrimStart([IO.Path]::DirectorySeparatorChar)
-            $kind = if ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) { 'Link' }
-                    elseif ($entry.PSIsContainer) { 'Directory' } else { 'File' }
-            $target = ''
-            $length = 0L
-            if ($kind -eq 'Link') {
-                $target = $entry.LinkTarget
-                if (!$key -or !$target -or [IO.Path]::IsPathRooted($target)) { return [pscustomobject]@{Success=$false;Reason="Unsafe link $path"} }
-                $real = [IO.Path]::GetFullPath([IO.Path]::Combine([IO.Path]::GetDirectoryName($path), $target))
-                if (!$real.StartsWith($Root + [IO.Path]::DirectorySeparatorChar, [StringComparison]::Ordinal)) {
-                    return [pscustomobject]@{Success=$false;Reason="Link outside the source tree at $path"}
+            try {
+                $children = @()
+                $entry = Get-Item -LiteralPath $path -Force -ErrorAction Stop
+                $key = $path.Substring($Root.Length).TrimStart([IO.Path]::DirectorySeparatorChar)
+                $kind = if ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) { 'Link' }
+                        elseif ($entry.PSIsContainer) { 'Directory' } else { 'File' }
+                $target = ''
+                $length = 0L
+                if ($kind -eq 'Link') {
+                    $target = $entry.LinkTarget
+                    if (!$key -or !$target -or $entry.LinkType -ne 'SymbolicLink') { $result = [pscustomobject]@{Success=$false;Reason="Unsafe link $path"}; return $result }
+                } elseif ($kind -eq 'Directory') {
+                    $children = [IO.Directory]::GetFileSystemEntries($path)
+                } else {
+                    if ($IsLinux -and $entry.UnixStat -and $entry.UnixStat.ItemType -ne 'File') {
+                        $result = [pscustomobject]@{Success=$false;Reason="Unsupported special file $path"}; return $result
+                    }
+                    $length = $entry.Length
                 }
-            } elseif ($kind -eq 'Directory') {
-                $children = [IO.Directory]::GetFileSystemEntries($path)
-            } else {
-                if ($IsLinux -and $entry.UnixStat -and $entry.UnixStat.ItemType -ne 'File') {
-                    return [pscustomobject]@{Success=$false;Reason="Unsupported special file $path"}
+                $result = [pscustomobject]@{ Children=$children; Success=$true;
+                    Path=$path; Key=$key; Kind=$kind; Length=$length; Target=$target
+                    Stamp=$entry.LastWriteTimeUtc.Ticks; Hash=$null
                 }
-                $length = $entry.Length
-            }
-            $result = [pscustomobject]@{ Children=$children; Success=$true;
-                Path=$path; Key=$key; Kind=$kind; Length=$length; Target=$target
-                Stamp=$entry.LastWriteTimeUtc.Ticks; Hash=$null
+            } catch {
+                $result = [pscustomobject]@{Success=$false; Reason="Inspect $path failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)"}
+                return $result
             }
         } else {
-            $reader = [IO.File]::OpenRead($path)
+            try {
+                $reader = [IO.File]::OpenRead($path)
+            } catch {
+                $result = [pscustomobject]@{Success=$false; Reason="Open $path failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)"}
+                return $result
+            }
             $writer = $null
             $digest = $null
             try {
-                if ($Mode -eq 'Copy') {
-                    $writer = [IO.File]::Open($Target[$path], 'CreateNew', 'Write', 'None')
+                try {
+                    if ($Mode -eq 'Copy') {
+                        $writer = [IO.File]::Open($Target[$path], 'CreateNew', 'Write', 'None')
+                    }
+                } catch {
+                    $result = [pscustomobject]@{Success=$false; Reason="Create copy of $path failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)"}
+                    return $result
                 }
-                $algorithm = if ($Mode -eq 'MD5') { 'MD5' } else { 'SHA256' }
-                $digest = [Security.Cryptography.IncrementalHash]::CreateHash([Security.Cryptography.HashAlgorithmName]::new($algorithm))
-                $buffer = [byte[]]::new(1MB)
-                while (($n = $reader.Read($buffer, 0, $buffer.Length)) -gt 0) {
-                    $digest.AppendData($buffer, 0, $n)
-                    if ($writer) { $writer.Write($buffer, 0, $n) }
-                    [Threading.Monitor]::Enter($State)
-                    try {
-                        $State.Done += $n
-                        $ms = $State.Timer.ElapsedMilliseconds
-                        if ($ms -ge $State.Next) {
-                            $State.Next = $ms + 1000
-                            $eta = [math]::Max(0, [int]($ms / 1000 * ($State.Bytes / $State.Done - 1)))
-                            $SyncHash.LogQueue.Enqueue(@{Severity='Info';Message="$($State.Phase) $path $($State.Done)/$($State.Bytes) bytes elapsed $($State.Timer.Elapsed) ETA $eta s"})
-                        }
-                    } finally { [Threading.Monitor]::Exit($State) }
+                try {
+                    $algorithm = if ($Mode -eq 'MD5') { 'MD5' } else { 'SHA256' }
+                    $digest = [Security.Cryptography.IncrementalHash]::CreateHash([Security.Cryptography.HashAlgorithmName]::new($algorithm))
+                    $buffer = [byte[]]::new(1MB)
+                    while (($n = $reader.Read($buffer, 0, $buffer.Length)) -gt 0) {
+                        $digest.AppendData($buffer, 0, $n)
+                        if ($writer) { $writer.Write($buffer, 0, $n) }
+                        [Threading.Monitor]::Enter($progress)
+                        try {
+                            $progress.Done = $progress.Done + $n
+                            $ms = $progress.Timer.ElapsedMilliseconds
+                            if ($ms -ge $progress.Next) {
+                                $progress.Next = $ms + 1000
+                                $eta = [math]::Max(0, [int]($ms / 1000 * ($progress.Bytes / $progress.Done - 1)))
+                                $SyncHash.LogQueue.Enqueue(@{Severity='Verbose';Message="$($progress.Phase) $path $($progress.Done)/$($progress.Bytes) bytes elapsed $($progress.Timer.Elapsed) ETA $eta s"})
+                            }
+                        } finally { [Threading.Monitor]::Exit($progress) }
+                    }
+                    if ($writer) { $writer.Flush($true) }
+                    $result = [pscustomobject]@{Success=$true; Path=$path; Hash=[BitConverter]::ToString($digest.GetHashAndReset()).Replace('-', '')}
+                } catch {
+                    $result = [pscustomobject]@{Success=$false; Reason="Stream $path failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)"}
+                    return $result
                 }
-                if ($writer) { $writer.Flush($true) }
-                $result = [pscustomobject]@{Success=$true; Path=$path; Hash=[BitConverter]::ToString($digest.GetHashAndReset()).Replace('-', '')}
             } finally {
                 if ($digest) { $digest.Dispose() }
                 $reader.Dispose()
                 if ($writer) { $writer.Dispose() }
             }
-            if ($Mode -eq 'Copy') {
-                $out = $Target[$path]
-                [IO.File]::SetLastWriteTimeUtc($out, [IO.File]::GetLastWriteTimeUtc($path))
-                if ($IsLinux) { [IO.File]::SetUnixFileMode($out, [IO.File]::GetUnixFileMode($path)) }
+            try {
+                if ($Mode -eq 'Copy') {
+                    $out = $Target[$path]
+                    [IO.File]::SetLastWriteTimeUtc($out, [IO.File]::GetLastWriteTimeUtc($path))
+                    if ($IsLinux) { [IO.File]::SetUnixFileMode($out, [IO.File]::GetUnixFileMode($path)) }
+                }
+            } catch {
+                $result = [pscustomobject]@{Success=$false; Reason="Preserve metadata for $path failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)"}
+                return $result
             }
         }
-        $SyncHash.LogQueue.Enqueue(@{Severity='Verbose'; Message="$Mode completed for $path"})
         return $result
-    } catch {
-        $message = "$Mode on $path failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)"
-        $SyncHash.LogQueue.Enqueue(@{Severity='Error'; Message=$message})
-        return [pscustomobject]@{Success=$false; Reason=$message}
+    } finally {
+        if ($result.Success) {
+            $SyncHash.'Read-KeeperTransferWorker_Results'[$path] = $result
+            $SyncHash.'Read-KeeperTransferWorker_WorkerStatus'[$path] = 'Complete'
+            $SyncHash.LogQueue.Enqueue(@{Severity='Verbose';Message="$Mode completed for $path"})
+        } else {
+            $SyncHash.'Read-KeeperTransferWorker_Errors'.Enqueue([pscustomobject]@{Operation=$Mode;Target=$path;Message=$result.Reason})
+            $SyncHash.'Read-KeeperTransferWorker_WorkerStatus'[$path] = 'Failed'
+            $SyncHash.LogQueue.Enqueue(@{Severity='Error';Message=$result.Reason})
+        }
     }
 }
 
@@ -170,24 +224,57 @@ function Invoke-KeeperTransferBatch {
     <#
     .SYNOPSIS
         Run a bounded batch and check its results before accepting any entry.
+    .DESCRIPTION
+        Checks returned counts and retained worker diagnostics before accepting the data.
     #>
     param($Paths, $Mode, $Root, $State, $Target)
     Write-Log "$Mode starting for $($Paths.Count) entries under $Root" -Severity Verbose
-    $arguments = @{Mode=$Mode;Root=$Root;State=$State;Target=$Target}
+    $sync = $script:SyncHash
+    $sync.'Read-KeeperTransferWorker_Input' = $Paths
+    $sync.'Read-KeeperTransferWorker_Target' = $Target
+    $sync.'Read-KeeperTransferWorker_Steps' = @($Mode)
+    $sync.'Read-KeeperTransferWorker_Results' = [Collections.Concurrent.ConcurrentDictionary[string,object]]::new([StringComparer]::Ordinal)
+    $sync.'Read-KeeperTransferWorker_WorkerStatus' = [Collections.Concurrent.ConcurrentDictionary[string,string]]::new([StringComparer]::Ordinal)
+    $sync.'Read-KeeperTransferWorker_Errors' = [Collections.Concurrent.ConcurrentQueue[object]]::new()
+    $sync.'Read-KeeperTransferWorker_Progress' = [hashtable]::Synchronized(@{Done=0L;Next=0L;Phase=$State.Phase;Timer=$State.Timer;Bytes=$State.Bytes})
+    $arguments = @{Mode=$Mode;Root=$Root}
     try {
-        if ($Mode -eq 'Inspect' -and $Paths.Count -lt 8) {
-            $local = @{LogQueue=[Collections.Concurrent.ConcurrentQueue[object]]::new()}
-            $records = @(foreach ($path in $Paths) { Read-KeeperTransferWorker -Item $path -SyncHash $local @arguments })
-            foreach ($line in $local.LogQueue) { Write-Log $line.Message -Severity $line.Severity }
-        } else {
-            $records = @(Invoke-RunspacePool -InputObject $Paths -WorkerName Read-KeeperTransferWorker -Argument $arguments `
-                -ThreadCount 4 -ProgressActivity "$Mode $Root" -SyncHash $script:SyncHash -ErrorAction Stop)
-            if ($script:SyncHash.InvokeRunspacePool_Errors.Count) { return New-KeeperFailure "Incomplete $Mode under $Root" }
-        }
-    } catch { return New-KeeperFailure "$Mode under $Root" $_ }
-    if ($records.Count -ne $Paths.Count) { return New-KeeperFailure "Missing $Mode results under $Root" }
+        $records = @(Invoke-RunspacePool -InputObject $Paths -WorkerName Read-KeeperTransferWorker -Argument $arguments `
+            -ThreadCount 4 -ProgressActivity "$Mode $Root" -SyncHash $sync -ErrorAction Stop)
+    } catch {
+        $reason = "$Mode under $Root failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)"
+        Write-Log $reason -Severity Error -WriteBackToHost $true
+        return [pscustomobject]@{Success=$false; Reason=$reason}
+    }
+    if ($sync.InvokeRunspacePool_Errors.Count) {
+        $reason = "Incomplete $Mode under $Root"
+        Write-Log $reason -Severity Error -WriteBackToHost $true
+        return [pscustomobject]@{Success=$false; Reason=$reason}
+    }
+    if ($sync.'Read-KeeperTransferWorker_Errors'.Count) {
+        $first = $sync.'Read-KeeperTransferWorker_Errors'.ToArray()[0]
+        $reason = "$($first.Message)"
+        Write-Log $reason -Severity Error -WriteBackToHost $true
+        return [pscustomobject]@{Success=$false; Reason=$reason}
+    }
+    if ($sync.'Read-KeeperTransferWorker_Results'.Count -ne $Paths.Count -or
+        $sync.'Read-KeeperTransferWorker_WorkerStatus'.Count -ne $Paths.Count -or
+        $sync.'Read-KeeperTransferWorker_WorkerStatus'.Values -contains 'Failed') {
+        $reason = "Incomplete worker evidence for $Mode under $Root"
+        Write-Log $reason -Severity Error -WriteBackToHost $true
+        return [pscustomobject]@{Success=$false; Reason=$reason}
+    }
+    if ($records.Count -ne $Paths.Count) {
+        $reason = "Missing $Mode results under $Root"
+        Write-Log $reason -Severity Error -WriteBackToHost $true
+        return [pscustomobject]@{Success=$false; Reason=$reason}
+    }
     foreach ($record in $records) {
-        if (!$record.Success) { return New-KeeperFailure $record.Reason }
+        if (!$record.Success) {
+            $reason = $record.Reason
+            Write-Log $reason -Severity Error -WriteBackToHost $true
+            return [pscustomobject]@{Success=$false; Reason=$reason}
+        }
     }
     Write-Log "$Mode verified $($records.Count) results under $Root" -Severity Verbose
     return [pscustomobject]@{Success=$true;Records=$records}
@@ -197,6 +284,8 @@ function Get-KeeperTransferTree {
     <#
     .SYNOPSIS
         Collect exact relative names, lengths, stamps and link targets.
+    .DESCRIPTION
+        Enumerates in waves without following symbolic links.
     #>
     param([string]$Root)
     Write-Log "Reading tree at $Root" -Severity Verbose
@@ -208,7 +297,11 @@ function Get-KeeperTransferTree {
         if (!$batch.Success) { return $batch }
         $next = [Collections.Generic.List[string]]::new()
         foreach ($entry in $batch.Records) {
-            if ($tree.ContainsKey($entry.Key)) { return New-KeeperFailure "Duplicate path $($entry.Path)" }
+            if ($tree.ContainsKey($entry.Key)) {
+                $reason = "Duplicate path $($entry.Path)"
+                Write-Log $reason -Severity Error -WriteBackToHost $true
+                return [pscustomobject]@{Success=$false; Reason=$reason}
+            }
             $tree.Add($entry.Key, $entry)
             foreach ($child in $entry.Children) { $next.Add($child) }
             $entry.Children = $null
@@ -223,17 +316,25 @@ function Compare-KeeperTransferTree {
     <#
     .SYNOPSIS
         Require matching entries and optionally matching timestamps.
+    .DESCRIPTION
+        Returns a failure for the first changed or missing entry.
     #>
     param($Original, $Current, [switch]$CheckStamp)
     if ($Current -isnot [Collections.IDictionary]) { return $Current }
     Write-Log "Comparing $($Original[''].Path) with $($Current[''].Path)" -Severity Verbose
-    if ($Original.get_Count() -ne $Current.get_Count()) { return New-KeeperFailure 'Tree changed or entry count differs.' }
+    if ($Original.get_Count() -ne $Current.get_Count()) {
+        $reason = 'Tree changed or entry count differs.'
+        Write-Log $reason -Severity Error -WriteBackToHost $true
+        return [pscustomobject]@{Success=$false; Reason=$reason}
+    }
     foreach ($pair in $Original.GetEnumerator()) {
         $a = $pair.Value
         $b = $Current[$pair.Key]
         if (!$b -or $a.Kind -ne $b.Kind -or $a.Length -ne $b.Length -or $a.Target -cne $b.Target -or
             ($CheckStamp -and $a.Stamp -ne $b.Stamp)) {
-            return New-KeeperFailure "Changed or missing entry $($a.Path)"
+            $reason = "Changed or missing entry $($a.Path)"
+            Write-Log $reason -Severity Error -WriteBackToHost $true
+            return [pscustomobject]@{Success=$false; Reason=$reason}
         }
     }
     Write-Log "Tree matched $($Original[''].Path)" -Severity Verbose
@@ -243,6 +344,8 @@ function Start-KeeperTransferPhase {
     <#
     .SYNOPSIS
         Reset byte counters for the next foreground operation.
+    .DESCRIPTION
+        Starts elapsed time measurement for the new phase.
     #>
     param($State, [string]$Phase)
     $State.Phase = $Phase
@@ -256,6 +359,8 @@ function Copy-KeeperVerifiedStream {
     <#
     .SYNOPSIS
         Hash a stream and optionally copy it while reporting progress.
+    .DESCRIPTION
+        Uses a bounded buffer shared by sequential reads of the same operation.
     #>
     param($State, [string]$Name, [IO.Stream]$Reader, [IO.Stream]$Writer, [string]$Algorithm='SHA256')
     Write-Log "Starting stream processing on $Name" -Severity Verbose
@@ -281,7 +386,9 @@ function Copy-KeeperVerifiedStream {
             return [BitConverter]::ToString($digest.GetHashAndReset()).Replace('-', '')
         } finally { $digest.Dispose() }
     } catch {
-        return New-KeeperFailure "stream processing on $Name" $_
+        $reason = "stream processing on $Name failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)"
+        Write-Log $reason -Severity Error -WriteBackToHost $true
+        return [pscustomobject]@{Success=$false; Reason=$reason}
     }
 }
 
@@ -289,11 +396,17 @@ function Get-KeeperStreamHash {
     <#
     .SYNOPSIS
         Open a file for a single streaming digest.
+    .DESCRIPTION
+        Closes the source after computing the requested digest.
     #>
     param($State, $File, [IO.Stream]$Writer, [string]$Algorithm='SHA256')
     Write-Log "Opening $($File.Path) for $Algorithm" -Severity Verbose
     try { $reader = [IO.File]::OpenRead($File.Path) }
-    catch { return New-KeeperFailure "Open $($File.Path)" $_ }
+    catch {
+        $reason = "Open $($File.Path) failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)"
+        Write-Log $reason -Severity Error -WriteBackToHost $true
+        return [pscustomobject]@{Success=$false; Reason=$reason}
+    }
     try { $hash = Copy-KeeperVerifiedStream $State $File.Path $reader $Writer $Algorithm }
     finally { $reader.Dispose() }
     if ($hash -isnot [string]) { return $hash }
@@ -305,6 +418,8 @@ function Test-KeeperFileHashes {
     <#
     .SYNOPSIS
         Compare recorded SHA-256 values with a new read of every file.
+    .DESCRIPTION
+        Dispatches independent files to the shared pool and compares their digests.
     #>
     param($State, $Tree, $Other)
     Write-Log "Checking file hashes under $($Other[''].Path)" -Severity Verbose
@@ -316,13 +431,21 @@ function Test-KeeperFileHashes {
         $batch = Invoke-KeeperTransferBatch @($paths.Keys) Hash $Other[''].Path $State
         if (!$batch.Success) { return $batch }
         foreach ($record in $batch.Records) {
-            if ($paths[$record.Path].Hash -ne $record.Hash) { return New-KeeperFailure "Checksum mismatch for $($record.Path)" }
+            if ($paths[$record.Path].Hash -ne $record.Hash) {
+                $reason = "Checksum mismatch for $($record.Path)"
+                Write-Log $reason -Severity Error -WriteBackToHost $true
+                return [pscustomobject]@{Success=$false; Reason=$reason}
+            }
         }
     } elseif ($paths.Count) {
         $file = @($paths.Values)[0]
         $hash = Get-KeeperStreamHash $State $Other[$file.Key]
         if ($hash -isnot [string]) { return $hash }
-        if ($file.Hash -ne $hash) { return New-KeeperFailure "Checksum mismatch for $($file.Path)" }
+        if ($file.Hash -ne $hash) {
+            $reason = "Checksum mismatch for $($file.Path)"
+            Write-Log $reason -Severity Error -WriteBackToHost $true
+            return [pscustomobject]@{Success=$false; Reason=$reason}
+        }
     }
     Write-Log "Verified $($paths.Count) file hashes at $($Other[''].Path)" -Severity Verbose
 }

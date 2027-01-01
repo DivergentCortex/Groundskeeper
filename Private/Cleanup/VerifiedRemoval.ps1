@@ -2,248 +2,470 @@ function New-KeeperLocalBackup {
     <#
     .SYNOPSIS
         Copy or compare an exact destination and verify all file hashes.
+    .DESCRIPTION
+        Only publishes a fresh destination after comparing the staged contents.
     #>
     param($State, $Tree, [switch]$Existing)
     Write-Log "Starting New-KeeperLocalBackup on $($State.Source) -> $($State.Destination)" -Severity Verbose
-    try {
-        $destination = $State.Destination
-        $stage = "$destination.partial-$([guid]::NewGuid().ToString('N'))"
-        $target = if ($Existing) { $destination } else { $stage }
-        if (!$Existing) { Write-Log "Creating partial backup at $stage" -Severity Info }
-        Start-KeeperTransferPhase $State $(if ($Existing) { 'Hashing source' } else { 'Copying and hashing' })
-        $paths = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
-        $byPath = [Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
-        $files = @($Tree.get_Values() | Where-Object Kind -eq 'File')
-        foreach ($file in $Tree.get_Values()) {
-            $out = if ($file.Key) { [IO.Path]::Combine($target, $file.Key) } else { $target }
-            if ($file.Kind -eq 'File' -and $files.Count -gt 1) {
-                $paths.Add($file.Path, $out)
-                $byPath.Add($file.Path, $file)
-                continue
-            }
-            Write-Log "Preparing $out for $($file.Path)" -Severity Verbose
-            $writer = $null
+    $destination = $State.Destination
+    $stage = "$destination.partial-$([guid]::NewGuid().ToString('N'))"
+    $target = if ($Existing) { $destination } else { $stage }
+    if (!$Existing) {
+        $State.PartialPath = $stage
+        Write-Log "Creating partial backup at $stage" -Severity Info
+    }
+    Start-KeeperTransferPhase $State $(if ($Existing) { 'Hashing source' } else { 'Copying and hashing' })
+    $paths = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
+    $byPath = [Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
+    $files = @($Tree.get_Values() | Where-Object Kind -eq 'File')
+    foreach ($file in $Tree.get_Values()) {
+        $out = if ($file.Key) { [IO.Path]::Combine($target, $file.Key) } else { $target }
+        if ($file.Kind -eq 'File' -and $files.Count -gt 1) {
+            $paths.Add($file.Path, $out)
+            $byPath.Add($file.Path, $file)
+            continue
+        }
+        Write-Log "Preparing $out for $($file.Path)" -Severity Verbose
+        if (!$Existing -and $file.Kind -eq 'Directory') {
+            Write-Log "Starting create directory $out" -Severity Verbose
             try {
-                if (!$Existing) {
-                    if ($file.Kind -eq 'Directory') { if ($IsLinux) { $null = [IO.Directory]::CreateDirectory($out, [IO.UnixFileMode]448) }
-                        else { $null = [IO.Directory]::CreateDirectory($out) } }
-                    elseif ($file.Kind -eq 'Link') { $null = [IO.File]::CreateSymbolicLink($out, $file.Target) }
-                    else { $writer = [IO.File]::Open($out, 'CreateNew', 'Write', 'None') }
+                if ($IsLinux) { $null = [IO.Directory]::CreateDirectory($out, [IO.UnixFileMode]448) }
+                else { $null = [IO.Directory]::CreateDirectory($out) }
+            } catch {
+                $reason = "create directory $out failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)"
+                Write-Log $reason -Severity Error -WriteBackToHost $true
+                return [pscustomobject]@{Success=$false; Reason=$reason}
+            }
+            Write-Log "Completed create directory $out" -Severity Verbose
+        }
+        if (!$Existing -and $file.Kind -eq 'Link') {
+            Write-Log "Starting create link $out" -Severity Verbose
+            try {
+                $null = [IO.File]::CreateSymbolicLink($out, $file.Target)
+            } catch {
+                $reason = "create link $out failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)"
+                Write-Log $reason -Severity Error -WriteBackToHost $true
+                return [pscustomobject]@{Success=$false; Reason=$reason}
+            }
+            Write-Log "Completed create link $out" -Severity Verbose
+        }
+        if ($file.Kind -eq 'File') {
+            $writer = $null
+            if (!$Existing) {
+                Write-Log "Starting open backup $out" -Severity Verbose
+                try {
+                    $writer = [IO.File]::Open($out, 'CreateNew', 'Write', 'None')
+                } catch {
+                    $reason = "open backup $out failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)"
+                    Write-Log $reason -Severity Error -WriteBackToHost $true
+                    return [pscustomobject]@{Success=$false; Reason=$reason}
                 }
-                if ($file.Kind -eq 'File') {
-                    $file.Hash = Get-KeeperStreamHash $State $file $writer
-                    if ($file.Hash -isnot [string]) { return $file.Hash }
+                Write-Log "Completed open backup $out" -Severity Verbose
+            }
+            try {
+                $file.Hash = Get-KeeperStreamHash $State $file $writer
+                if ($file.Hash -isnot [string]) { return $file.Hash }
+                Write-Log "Starting flush backup $out" -Severity Verbose
+                try {
                     if ($writer) { $writer.Flush($true) }
+                } catch {
+                    $reason = "flush backup $out failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)"
+                    Write-Log $reason -Severity Error -WriteBackToHost $true
+                    return [pscustomobject]@{Success=$false; Reason=$reason}
                 }
+                Write-Log "Completed flush backup $out" -Severity Verbose
             } finally { if ($writer) { $writer.Dispose() } }
-            if (!$Existing -and $file.Kind -eq 'File') {
-                [IO.File]::SetLastWriteTimeUtc($out, [datetime]::new($file.Stamp, [DateTimeKind]::Utc))
-                if ($IsLinux) { [IO.File]::SetUnixFileMode($out, [IO.File]::GetUnixFileMode($file.Path)) }
+            if (!$Existing) {
+                Write-Log "Starting apply file metadata to $out" -Severity Verbose
+                try {
+                    [IO.File]::SetLastWriteTimeUtc($out, [datetime]::new($file.Stamp, [DateTimeKind]::Utc))
+                    if ($IsLinux) { [IO.File]::SetUnixFileMode($out, [IO.File]::GetUnixFileMode($file.Path)) }
+                } catch {
+                    $reason = "apply file metadata to $out failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)"
+                    Write-Log $reason -Severity Error -WriteBackToHost $true
+                    return [pscustomobject]@{Success=$false; Reason=$reason}
+                }
+                Write-Log "Completed apply file metadata to $out" -Severity Verbose
             }
-            Write-Log "Prepared $out" -Severity Verbose
         }
-        if ($paths.Count) {
-            $mode = if ($Existing) { 'Hash' } else { 'Copy' }
-            $batch = Invoke-KeeperTransferBatch @($paths.Keys) $mode $State.Source $State $paths
-            if (!$batch.Success) { return $batch }
-            foreach ($record in $batch.Records) { $byPath[$record.Path].Hash = $record.Hash }
-        }
-        if (!$Existing -and $IsLinux) {
-            foreach ($dir in @($Tree.get_Values() | Where-Object Kind -eq Directory | Sort-Object { $_.Key.Length } -Descending)) {
+        Write-Log "Prepared $out" -Severity Verbose
+    }
+    if ($paths.Count) {
+        $mode = if ($Existing) { 'Hash' } else { 'Copy' }
+        $batch = Invoke-KeeperTransferBatch @($paths.Keys) $mode $State.Source $State $paths
+        if (!$batch.Success) { return $batch }
+        foreach ($record in $batch.Records) { $byPath[$record.Path].Hash = $record.Hash }
+    }
+    if (!$Existing -and $IsLinux) {
+        foreach ($dir in @($Tree.get_Values() | Where-Object Kind -eq Directory | Sort-Object { $_.Key.Length } -Descending)) {
+            Write-Log "Starting apply directory permissions for $($dir.Path)" -Severity Verbose
+            try {
                 [IO.File]::SetUnixFileMode([IO.Path]::Combine($target, $dir.Key), [IO.File]::GetUnixFileMode($dir.Path))
+            } catch {
+                $reason = "apply directory permissions for $($dir.Path) failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)"
+                Write-Log $reason -Severity Error -WriteBackToHost $true
+                return [pscustomobject]@{Success=$false; Reason=$reason}
             }
+            Write-Log "Completed apply directory permissions for $($dir.Path)" -Severity Verbose
         }
-        Start-KeeperTransferPhase $State 'Verifying backup SHA-256'
-        $copy = Get-KeeperTransferTree $target
-        $failure = Compare-KeeperTransferTree $Tree $copy
-        if ($failure) { return $failure }
-        $failure = Test-KeeperFileHashes $State $Tree $copy
-        if ($failure) { return $failure }
-        $failure = Compare-KeeperTransferTree $copy (Get-KeeperTransferTree $target) -CheckStamp
-        if ($failure) { return $failure }
-        if (!$Existing) {
+    }
+    Start-KeeperTransferPhase $State 'Verifying backup SHA-256'
+    $copy = Get-KeeperTransferTree $target
+    $failure = Compare-KeeperTransferTree $Tree $copy
+    if ($failure) { return $failure }
+    $failure = Test-KeeperFileHashes $State $Tree $copy
+    if ($failure) { return $failure }
+    $failure = Compare-KeeperTransferTree $copy (Get-KeeperTransferTree $target) -CheckStamp
+    if ($failure) { return $failure }
+    if (!$Existing) {
+        Write-Log "Starting publish backup $stage to $destination" -Severity Verbose
+        try {
             if ($Tree[''].Kind -eq 'Directory') { [IO.Directory]::Move($stage, $destination) }
             else { [IO.File]::Move($stage, $destination) }
+        } catch {
+            $reason = "publish backup $stage to $destination failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)"
+            Write-Log $reason -Severity Error -WriteBackToHost $true
+            return [pscustomobject]@{Success=$false; Reason=$reason}
         }
-        if (!(Test-Path -LiteralPath $destination)) { return New-KeeperFailure "Missing backup at $destination" }
-        Write-Log "Verified backup at $destination" -Severity Success
-        return $copy
-    } catch {
-        return New-KeeperFailure "New-KeeperLocalBackup on $($State.Source) -> $($State.Destination)" $_
+        Write-Log "Completed publish backup $stage to $destination" -Severity Verbose
     }
+    if (!(Test-Path -LiteralPath $destination)) {
+        $reason = "Missing backup at $destination"
+        Write-Log $reason -Severity Error -WriteBackToHost $true
+        return [pscustomobject]@{Success=$false; Reason=$reason}
+    }
+    $State.PartialPath = $null
+    Write-Log "Verified backup at $destination" -Severity Success
+    return $copy
 }
 
 function Set-KeeperArchiveDestination {
     <#
     .SYNOPSIS
         Locate the nearest project archive without following linked directories.
+    .DESCRIPTION
+        Searches parent folders and refuses recursive archive paths.
     #>
     param($State)
     Write-Log "Starting Set-KeeperArchiveDestination on $($State.Source) -> $($State.Destination)" -Severity Verbose
-    try {
-        if ($State.Source -match '(^|[\\/])(\.archive|\.git)([\\/]|$)') { return New-KeeperFailure 'Refusing archive storage or Git metadata.' }
-        $folder = [IO.Directory]::GetParent($State.Source)
-        while ($folder) {
-            if ($folder.Name -in '.archive', '.git') { return New-KeeperFailure 'Cannot archive archive storage or Git metadata.' }
-            $archive = [IO.Path]::Combine($folder.FullName, '.archive')
-            if ([IO.Directory]::Exists($archive) -or (Test-Path -LiteralPath ([IO.Path]::Combine($folder.FullName, '.git')))) {
-                $resolved = Resolve-KeeperLiteralPath $archive
-                if ($resolved -isnot [string]) { return $resolved }
-                $relative = [IO.Path]::GetRelativePath($folder.FullName, $State.Source).Replace('\','/')
-                if ($relative -match '(^|/)(\.archive|\.git)(/|$)') { return New-KeeperFailure 'Refusing recursive archive.' }
-                $stamp = Get-Date
-                $State.Prefix = $stamp.ToString('HHmmss_fff') + '/' + $relative
-                $State.Destination = [IO.Path]::Combine($archive, $stamp.ToString("'.archive_'yyyy-MM-dd_HHmmss_fff'.zip'"))
-                Write-Log "Selected $($State.Destination)" -Severity Verbose
-                return
-            }
-            $folder = $folder.Parent
-        }
-        return New-KeeperFailure 'No enclosing project .archive or Git root found.'
-    } catch {
-        return New-KeeperFailure "Set-KeeperArchiveDestination on $($State.Source) -> $($State.Destination)" $_
+    if ($State.Source -match '(^|[\\/])(\.archive|\.git)([\\/]|$)') {
+        $reason = 'Refusing archive storage or Git metadata.'
+        Write-Log $reason -Severity Error -WriteBackToHost $true
+        return [pscustomobject]@{Success=$false; Reason=$reason}
     }
+    Write-Log "Starting locate project for $($State.Source)" -Severity Verbose
+    try {
+        $folder = [IO.Directory]::GetParent($State.Source)
+    } catch {
+        $reason = "locate project for $($State.Source) failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)"
+        Write-Log $reason -Severity Error -WriteBackToHost $true
+        return [pscustomobject]@{Success=$false; Reason=$reason}
+    }
+    Write-Log "Completed locate project for $($State.Source)" -Severity Verbose
+    while ($folder) {
+        if ($folder.Name -in '.archive', '.git') {
+            $reason = 'Cannot archive archive storage or Git metadata.'
+            Write-Log $reason -Severity Error -WriteBackToHost $true
+            return [pscustomobject]@{Success=$false; Reason=$reason}
+        }
+        $archive = [IO.Path]::Combine($folder.FullName, '.archive')
+        if ([IO.Directory]::Exists($archive) -or (Test-Path -LiteralPath ([IO.Path]::Combine($folder.FullName, '.git')))) {
+            $resolved = Resolve-KeeperLiteralPath $archive
+            if ($resolved -isnot [string]) { return $resolved }
+            $relative = [IO.Path]::GetRelativePath($folder.FullName, $State.Source).Replace('\','/')
+            if ($relative -match '(^|/)(\.archive|\.git)(/|$)') {
+                $reason = 'Refusing recursive archive.'
+                Write-Log $reason -Severity Error -WriteBackToHost $true
+                return [pscustomobject]@{Success=$false; Reason=$reason}
+            }
+            $stamp = Get-Date
+            $State.Prefix = $stamp.ToString('HHmmss_fff') + '/' + $relative
+            $State.Destination = [IO.Path]::Combine($archive, $stamp.ToString("'.archive_'yyyy-MM-dd_HHmmss_fff'.zip'"))
+            Write-Log "Selected $($State.Destination)" -Severity Verbose
+            return
+        }
+        $folder = $folder.Parent
+    }
+    $reason = 'No enclosing project .archive or Git root found.'
+    Write-Log $reason -Severity Error -WriteBackToHost $true
+    return [pscustomobject]@{Success=$false; Reason=$reason}
 }
 
 function New-KeeperProjectArchive {
     <#
     .SYNOPSIS
         Write a private ZIP and verify its entries before publication.
+    .DESCRIPTION
+        Writes one entry at a time and reopens the completed ZIP for hashing.
     #>
     param($State, $Tree)
     Write-Log "Starting New-KeeperProjectArchive on $($State.Source) -> $($State.Destination)" -Severity Verbose
+    $destination = $State.Destination
+    Write-Log "Starting prepare archive folder for $destination" -Severity Verbose
     try {
-        $destination = $State.Destination
         $null = [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($destination))
-        $stage = "$destination.partial-$([guid]::NewGuid().ToString('N'))"
-        $expected = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
-        Start-KeeperTransferPhase $State 'Writing project ZIP'
-        Write-Log "Creating partial archive at $stage" -Severity Info
+    } catch {
+        $reason = "prepare archive folder for $destination failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)"
+        Write-Log $reason -Severity Error -WriteBackToHost $true
+        return [pscustomobject]@{Success=$false; Reason=$reason}
+    }
+    Write-Log "Completed prepare archive folder for $destination" -Severity Verbose
+    $stage = "$destination.partial-$([guid]::NewGuid().ToString('N'))"
+    $expected = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
+    Start-KeeperTransferPhase $State 'Writing project ZIP'
+    $State.PartialPath = $stage
+    Write-Log "Creating partial archive at $stage" -Severity Info
+    Write-Log "Starting create private ZIP $stage" -Severity Verbose
+    try {
         $options = [IO.FileStreamOptions]@{Mode='CreateNew'; Access='Write'; Share='None'}
         if ($IsLinux) { $options.UnixCreateMode = [IO.UnixFileMode]384 }
         $stream = [IO.FileStream]::new($stage, $options)
+    } catch {
+        $reason = "create private ZIP $stage failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)"
+        Write-Log $reason -Severity Error -WriteBackToHost $true
+        return [pscustomobject]@{Success=$false; Reason=$reason}
+    }
+    Write-Log "Completed create private ZIP $stage" -Severity Verbose
+    try {
+        Write-Log "Starting open ZIP writer $stage" -Severity Verbose
         try {
             $zip = [IO.Compression.ZipArchive]::new($stream, [IO.Compression.ZipArchiveMode]::Create, $true)
-            try {
-                foreach ($file in $Tree.get_Values()) {
-                    if ($IsLinux -and $file.Path.Contains('\')) { return New-KeeperFailure "Cannot encode backslash in ZIP path $($file.Path)" }
-                    $name = $State.Prefix
-                    if ($file.Key) { $name += '/' + $file.Key.Replace('\','/') }
-                    if ($file.Kind -eq 'Directory') { $name += '/' }
-                    Write-Log "Writing ZIP entry $name" -Severity Verbose
+        } catch {
+            $reason = "open ZIP writer $stage failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)"
+            Write-Log $reason -Severity Error -WriteBackToHost $true
+            return [pscustomobject]@{Success=$false; Reason=$reason}
+        }
+        Write-Log "Completed open ZIP writer $stage" -Severity Verbose
+        try {
+            foreach ($file in $Tree.get_Values()) {
+                if ($IsLinux -and $file.Path.Contains('\')) {
+                    $reason = "Cannot encode backslash in ZIP path $($file.Path)"
+                    Write-Log $reason -Severity Error -WriteBackToHost $true
+                    return [pscustomobject]@{Success=$false; Reason=$reason}
+                }
+                $name = $State.Prefix
+                if ($file.Key) { $name += '/' + $file.Key.Replace('\','/') }
+                if ($file.Kind -eq 'Directory') { $name += '/' }
+                Write-Log "Writing ZIP entry $name" -Severity Verbose
+                Write-Log "Starting open ZIP entry $name" -Severity Verbose
+                try {
                     $entry = $zip.CreateEntry($name)
-                    $stamp = [datetime]::new($file.Stamp, [DateTimeKind]::Utc)
-                    if ($stamp.Year -ge 1980 -and $stamp.Year -le 2107) { $entry.LastWriteTime = [datetimeoffset]$stamp }
-                    else { return New-KeeperFailure "Timestamp outside ZIP range for $name" }
+                    $stamp = [datetime]::new($file.Stamp, [DateTimeKind]::Utc).ToLocalTime()
+                    if ($stamp.Year -lt 1980 -or $stamp.Year -gt 2107) {
+                        Write-Log "Clamping ZIP time for $name from $($stamp.ToString('o'))" -Severity Warning
+                        $stamp = if ($stamp.Year -lt 1980) { [datetime]::new(1980,1,1) } else { [datetime]::new(2107,12,31,23,59,58) }
+                    }
+                    $entry.LastWriteTime = [datetimeoffset]$stamp
                     if ($IsLinux -and $file.Kind -ne 'Link') {
                         $entry.ExternalAttributes = [int][IO.File]::GetUnixFileMode($file.Path) -shl 16
                     }
                     $writer = $entry.Open()
-                    try {
-                        if ($file.Kind -eq 'File') {
-                            $file.Hash = Get-KeeperStreamHash $State $file $writer
-                            if ($file.Hash -isnot [string]) { return $file.Hash }
-                            $expected.Add($name, $file.Hash)
-                        } else {
+                } catch {
+                    $reason = "open ZIP entry $name failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)"
+                    Write-Log $reason -Severity Error -WriteBackToHost $true
+                    return [pscustomobject]@{Success=$false; Reason=$reason}
+                }
+                Write-Log "Completed open ZIP entry $name" -Severity Verbose
+                try {
+                    if ($file.Kind -eq 'File') {
+                        $file.Hash = Get-KeeperStreamHash $State $file $writer
+                        if ($file.Hash -isnot [string]) { return $file.Hash }
+                        $expected.Add($name, $file.Hash)
+                    } else {
+                        Write-Log "Starting write marker $name" -Severity Verbose
+                        try {
                             $bytes = [byte[]]::new(0)
                             if ($file.Kind -eq 'Link') { $bytes = [Text.Encoding]::UTF8.GetBytes("symlink -> $($file.Target)" + [char]10) }
                             $writer.Write($bytes, 0, $bytes.Length)
                             $sha = [Security.Cryptography.SHA256]::Create()
                             try { $expected.Add($name, [BitConverter]::ToString($sha.ComputeHash($bytes)).Replace('-', '')) }
                             finally { $sha.Dispose() }
+                        } catch {
+                            $reason = "write marker $name failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)"
+                            Write-Log $reason -Severity Error -WriteBackToHost $true
+                            return [pscustomobject]@{Success=$false; Reason=$reason}
                         }
-                    } finally { $writer.Dispose() }
-                    Write-Log "Wrote ZIP entry $name" -Severity Verbose
-                }
-            } finally { $zip.Dispose() }
-            $stream.Flush($true)
-        } finally { $stream.Dispose() }
-        Start-KeeperTransferPhase $State 'Reading back project ZIP'
-        $zip = [IO.Compression.ZipFile]::OpenRead($stage)
-        try {
-            foreach ($entry in $zip.Entries) {
-                $reader = $entry.Open()
-                try { $hash = Copy-KeeperVerifiedStream $State $entry.FullName $reader $null }
-                finally { $reader.Dispose() }
-                if ($hash -isnot [string]) { return $hash }
-                if ($hash -ne $expected[$entry.FullName] -or !$expected.Remove($entry.FullName)) {
-                    return New-KeeperFailure "Invalid ZIP entry $($entry.FullName)"
-                }
+                        Write-Log "Completed write marker $name" -Severity Verbose
+                    }
+                } finally { $writer.Dispose() }
+                Write-Log "Wrote ZIP entry $name" -Severity Verbose
             }
-            if ($expected.Count) { return New-KeeperFailure 'Incomplete project ZIP.' }
         } finally { $zip.Dispose() }
-        [IO.File]::Move($stage, $destination)
-        $copy = Get-KeeperTransferTree $destination
-        if ($copy -isnot [Collections.IDictionary]) { return $copy }
-        Write-Log "Verified archive at $destination" -Severity Success
-        return $copy
+        Write-Log "Starting flush ZIP $stage" -Severity Verbose
+        try {
+            $stream.Flush($true)
+        } catch {
+            $reason = "flush ZIP $stage failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)"
+            Write-Log $reason -Severity Error -WriteBackToHost $true
+            return [pscustomobject]@{Success=$false; Reason=$reason}
+        }
+        Write-Log "Completed flush ZIP $stage" -Severity Verbose
+    } finally { $stream.Dispose() }
+    Start-KeeperTransferPhase $State 'Reading back project ZIP'
+    Write-Log "Starting reopen ZIP $stage" -Severity Verbose
+    try {
+        $zip = [IO.Compression.ZipFile]::OpenRead($stage)
     } catch {
-        return New-KeeperFailure "New-KeeperProjectArchive on $($State.Source) -> $($State.Destination)" $_
+        $reason = "reopen ZIP $stage failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)"
+        Write-Log $reason -Severity Error -WriteBackToHost $true
+        return [pscustomobject]@{Success=$false; Reason=$reason}
     }
+    Write-Log "Completed reopen ZIP $stage" -Severity Verbose
+    try {
+        foreach ($entry in $zip.Entries) {
+            Write-Log "Starting read ZIP entry $($entry.FullName)" -Severity Verbose
+            try {
+                $reader = $entry.Open()
+            } catch {
+                $reason = "read ZIP entry $($entry.FullName) failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)"
+                Write-Log $reason -Severity Error -WriteBackToHost $true
+                return [pscustomobject]@{Success=$false; Reason=$reason}
+            }
+            Write-Log "Completed read ZIP entry $($entry.FullName)" -Severity Verbose
+            try { $hash = Copy-KeeperVerifiedStream $State $entry.FullName $reader $null }
+            finally { $reader.Dispose() }
+            if ($hash -isnot [string]) { return $hash }
+            if ($hash -ne $expected[$entry.FullName] -or !$expected.Remove($entry.FullName)) {
+                $reason = "Invalid ZIP entry $($entry.FullName)"
+                Write-Log $reason -Severity Error -WriteBackToHost $true
+                return [pscustomobject]@{Success=$false; Reason=$reason}
+            }
+        }
+        if ($expected.Count) {
+            $reason = 'Incomplete project ZIP.'
+            Write-Log $reason -Severity Error -WriteBackToHost $true
+            return [pscustomobject]@{Success=$false; Reason=$reason}
+        }
+    } finally { $zip.Dispose() }
+    Write-Log "Starting publish ZIP $stage to $destination" -Severity Verbose
+    try {
+        [IO.File]::Move($stage, $destination)
+    } catch {
+        $reason = "publish ZIP $stage to $destination failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)"
+        Write-Log $reason -Severity Error -WriteBackToHost $true
+        return [pscustomobject]@{Success=$false; Reason=$reason}
+    }
+    Write-Log "Completed publish ZIP $stage to $destination" -Severity Verbose
+    $copy = Get-KeeperTransferTree $destination
+    if ($copy -isnot [Collections.IDictionary]) { return $copy }
+    $State.PartialPath = $null
+    Write-Log "Verified archive at $destination" -Severity Success
+    return $copy
 }
 
 function Complete-KeeperVerifiedRemoval {
     <#
     .SYNOPSIS
         Recheck both trees and replace the original only after verification.
+    .DESCRIPTION
+        Stages a reversible rename before committing a verified removal.
     #>
     param($State, $Tree, $Copy, [switch]$Link)
     Write-Log "Starting Complete-KeeperVerifiedRemoval on $($State.Source) -> $($State.Destination)" -Severity Verbose
-    try {
-        $source = $State.Source
-        $destination = $State.Destination
-        $directory = $Tree[''].Kind -eq 'Directory'
-        $holding = "$source.verified-$([guid]::NewGuid().ToString('N'))"
-        Start-KeeperTransferPhase $State 'Rechecking original SHA-256'
-        $failure = Compare-KeeperTransferTree $Tree (Get-KeeperTransferTree $source) -CheckStamp
-        if ($failure) { return $failure }
-        $failure = Test-KeeperFileHashes $State $Tree $Tree
-        if ($failure) { return $failure }
-        $failure = Assert-KeeperSource $source -CheckUse
-        if ($failure) { return $failure }
-        $resolved = Resolve-KeeperLiteralPath $destination
-        if ($resolved -isnot [string]) { return $resolved }
-        $failure = Compare-KeeperTransferTree $Copy (Get-KeeperTransferTree $destination) -CheckStamp
-        if ($failure) { return $failure }
-        $failure = Compare-KeeperTransferTree $Tree (Get-KeeperTransferTree $source) -CheckStamp
-        if ($failure) { return $failure }
+    $source = $State.Source
+    $destination = $State.Destination
+    $directory = $Tree[''].Kind -eq 'Directory'
+    $holding = "$source.verified-$([guid]::NewGuid().ToString('N'))"
+    Start-KeeperTransferPhase $State 'Rechecking original SHA-256'
+    $failure = Compare-KeeperTransferTree $Tree (Get-KeeperTransferTree $source) -CheckStamp
+    if ($failure) { return $failure }
+    $failure = Test-KeeperFileHashes $State $Tree $Tree
+    if ($failure) { return $failure }
+    $failure = Assert-KeeperSource $source -CheckUse
+    if ($failure) { return $failure }
+    $resolved = Resolve-KeeperLiteralPath $destination
+    if ($resolved -isnot [string]) { return $resolved }
+    $failure = Compare-KeeperTransferTree $Copy (Get-KeeperTransferTree $destination) -CheckStamp
+    if ($failure) { return $failure }
+    $failure = Compare-KeeperTransferTree $Tree (Get-KeeperTransferTree $source) -CheckStamp
+    if ($failure) { return $failure }
 
-        Write-Log "Staging original at $holding before removal" -Severity Info
-        $committed = $false
-        $linked = $false
+    Write-Log "Staging original at $holding before removal" -Severity Info
+    $committed = $false
+    $linked = $false
+    try {
+        Write-Log "Starting rename $source to $holding" -Severity Verbose
         try {
             if ($directory) { [IO.Directory]::Move($source, $holding) }
             else { [IO.File]::Move($source, $holding) }
-            $failure = Compare-KeeperTransferTree $Tree (Get-KeeperTransferTree $holding) -CheckStamp
-            if ($failure) { return $failure }
-            if ($Link) {
+        } catch {
+            $reason = "rename $source to $holding failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)"
+            Write-Log $reason -Severity Error -WriteBackToHost $true
+            return [pscustomobject]@{Success=$false; Reason=$reason}
+        }
+        Write-Log "Completed rename $source to $holding" -Severity Verbose
+        $failure = Compare-KeeperTransferTree $Tree (Get-KeeperTransferTree $holding) -CheckStamp
+        if ($failure) { return $failure }
+        if ($Link) {
+            Write-Log "Starting link $source to $destination" -Severity Verbose
+            try {
                 if ($directory) { $null = [IO.Directory]::CreateSymbolicLink($source, $destination) }
                 else { $null = [IO.File]::CreateSymbolicLink($source, $destination) }
                 $linked = $true
+            } catch {
+                $reason = "link $source to $destination failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)"
+                Write-Log $reason -Severity Error -WriteBackToHost $true
+                return [pscustomobject]@{Success=$false; Reason=$reason}
             }
+            Write-Log "Completed link $source to $destination" -Severity Verbose
+        }
+        Write-Log "Starting check link at $source" -Severity Verbose
+        try {
             if ($Link -and (Get-Item -LiteralPath $source -Force -ErrorAction Stop).LinkTarget -cne $destination) {
-                return New-KeeperFailure "Unverified replacement link at $source"
+                $reason = "Unverified replacement link at $source"
+                Write-Log $reason -Severity Error -WriteBackToHost $true
+                return [pscustomobject]@{Success=$false; Reason=$reason}
             }
-            Write-Log "Verified holding path $holding and replacement policy link=$Link" -Severity Verbose
-            $committed = $true
-        } finally {
-            if (!$committed -and (Test-Path -LiteralPath $holding)) {
-                if ($linked) { [IO.File]::Delete($source) }
+        } catch {
+            $reason = "check link at $source failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)"
+            Write-Log $reason -Severity Error -WriteBackToHost $true
+            return [pscustomobject]@{Success=$false; Reason=$reason}
+        }
+        Write-Log "Completed check link at $source" -Severity Verbose
+        Write-Log "Verified holding path $holding and replacement policy link=$Link" -Severity Verbose
+        $committed = $true
+    } finally {
+        if (!$committed -and (Test-Path -LiteralPath $holding)) {
+            $State.RecoveryPath = $holding
+            Write-Log "Restoring $source from $holding" -Severity Warning
+            if ($linked) {
+                Write-Log "Removing unverified replacement link at $source for recovery from $holding" -Severity Warning
+                try {
+                    if ($directory) { [IO.Directory]::Delete($source) }
+                    else { [IO.File]::Delete($source) }
+                    Write-Log "Removed replacement link at $source" -Severity Verbose
+                } catch {
+                    Write-Log "Unlink $source for restore from $holding failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)" -Severity Error
+                }
+            }
+            try {
                 if ($directory) { [IO.Directory]::Move($holding, $source) }
                 else { [IO.File]::Move($holding, $source) }
+                if ((Test-Path -LiteralPath $source) -and !(Test-Path -LiteralPath $holding)) {
+                    $State.RecoveryPath = $null
+                    Write-Log "Restored $source" -Severity Success
+                } else {
+                    Write-Log "Could not verify restore of $source from $holding" -Severity Error
+                }
+            } catch {
+                Write-Log "Recovery of $source from $holding failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)" -Severity Error
             }
         }
-        $State.CleanupStarted = $true
-        Write-Log "Verified $destination. Removing original at $holding" -Severity Info
-        try {
-            if ($directory) { [IO.Directory]::Delete($holding, $true) }
-            else { [IO.File]::Delete($holding) }
-        } catch {
-            return New-KeeperFailure "Backup verified at $destination. Final cleanup incomplete at $holding" $_
-        }
-        if (Test-Path -LiteralPath $holding) { return New-KeeperFailure "Original remains at $holding" }
-        Write-Log "Completed verified removal of $source" -Severity Success
-    } catch {
-        return New-KeeperFailure "Complete-KeeperVerifiedRemoval on $($State.Source) -> $($State.Destination)" $_
     }
+    $State.CleanupStarted = $true
+    Write-Log "Verified $destination. Removing original at $holding" -Severity Info
+    try {
+        if ($directory) { [IO.Directory]::Delete($holding, $true) }
+        else { [IO.File]::Delete($holding) }
+    } catch {
+        $reason = "Backup verified at $destination. Final cleanup incomplete at $holding failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)"
+        Write-Log $reason -Severity Error -WriteBackToHost $true
+        return [pscustomobject]@{Success=$false; Reason=$reason}
+    }
+    if (Test-Path -LiteralPath $holding) {
+        $reason = "Original remains at $holding"
+        Write-Log $reason -Severity Error -WriteBackToHost $true
+        return [pscustomobject]@{Success=$false; Reason=$reason}
+    }
+    Write-Log "Completed verified removal of $source" -Severity Success
 }

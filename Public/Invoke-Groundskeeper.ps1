@@ -45,15 +45,15 @@ function Invoke-Groundskeeper {
         refuse to remove a busy source even with -Force.
     .PARAMETER Path
         Literal paths. Without a destination switch, -Apply permanently deletes the named items.
-        Supply one source per local backup. Preview is the default for every operation.
+        For multiple sources, name an existing destination folder. Preview is the default for every operation.
     .PARAMETER BackupTo
-        Copy to a new, exact path under an existing parent. Verify every file with SHA-256
-        before replacing the source with a symbolic link. Use -KeepSource for a copy only.
+        Copy one source to a new exact path or several to distinct names under an existing folder. Verify every file with SHA-256
+        before replacing the source with a symbolic link. Use -KeepSource for a copy only. Links inside folders are recorded without traversal.
     .PARAMETER VerifyBackup
-        Check an existing copy at this exact path. With -Apply replace the source with a
+        Check an existing copy or the matching names in a destination folder. With -Apply replace the source with a
         link only on a full match. Include -KeepSource to check without removing anything.
     .PARAMETER KeepSource
-        Retain the original after a local backup or comparison.
+        Retain the original after a local backup or comparison. Drive always keeps originals.
     .PARAMETER GoogleDrive
         Upload under a configured rclone Google Drive remote:folder. Show live transfer
         statistics and verify each file by size and MD5. Always keep the local original.
@@ -140,6 +140,7 @@ function Invoke-Groundskeeper {
         [switch]$Trash,
         [Parameter(ParameterSetName='BackupTo')]
         [Parameter(ParameterSetName='VerifyBackup')]
+        [Parameter(ParameterSetName='GoogleDrive')]
         [switch]$KeepSource,
         [Parameter(ParameterSetName='Catalog')]
         [string]$CatalogPath=(Join-Path (Join-Path $script:KeeperRoot 'Config') 'StorageCatalog.psd1'),
@@ -154,18 +155,24 @@ function Invoke-Groundskeeper {
             Write-Log "Invoke-Groundskeeper disabled action $operation. No files changed." -Severity Warning -WriteBackToHost $true
             return
         }
-        if ($Path.Count -ne 1 -and $operation -in 'BackupTo', 'VerifyBackup') {
-            Write-Log 'Invoke-Groundskeeper requires one source per exact backup destination.' -Severity Warning -WriteBackToHost $true
-            return
-        }
         if ($operation -eq 'Archive') { $KeepSource = !$RemoveSource }
         if ($Force -and $Apply -and !$PSBoundParameters.ContainsKey('Confirm')) { $ConfirmPreference = 'None' }
         $destination = if ($operation -notin 'Archive','Trash') { $PSBoundParameters[$operation] }
         $failed = 0
         $completed = 0
         $declined = 0
+        $plans = @()
+        if ($operation -in 'BackupTo','VerifyBackup') {
+            $plans = @(New-KeeperBackupPlan -Path $Path -Operation $operation -Destination $destination)
+            if ($plans.Count -ne $Path.Count) {
+                Write-Log 'Invoke-Groundskeeper could not plan every backup. Nothing changed.' -Severity Error
+                return
+            }
+        }
+        $index = 0
         foreach ($sourceText in $Path) {
-            $rows = Invoke-KeeperPathAction -SourceText $sourceText -Operation $operation -Destination $destination -KeepSource:$KeepSource -Apply:$Apply -Force:$Force
+            $plan = if ($plans.Count) { $plans[$index++] }
+            $rows = Invoke-KeeperPathAction -Plan $plan -SourceText $sourceText -Operation $operation -Destination $destination -KeepSource:$KeepSource -Apply:$Apply -Force:$Force
             $rows
             if (@($rows)[-1].Status -in 'Verified','Archived','Uploaded','Trashed','Linked') { $completed++ }
             if (@($rows)[-1].Status -eq 'Declined') { $declined++ }

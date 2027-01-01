@@ -56,6 +56,17 @@ Describe 'Foreground path operations on disposable storage' {
         [IO.File]::ReadAllText($file) | Should -Be abc
         [IO.File]::ReadAllText($destination) | Should -Be xyz
     }
+    It 'identifies only this runs partial on verification failure' {
+        $previous = "$destination.partial-previous"
+        [IO.File]::WriteAllText($previous,'prior')
+        Mock Test-KeeperFileHashes -ModuleName $moduleName { [pscustomobject]@{Success=$false;Reason='Bad copy'} }
+        $result = Invoke-Groundskeeper -Path $file -BackupTo $destination -Apply -Force
+        $result.Status | Should -Be Failed
+        $result.PartialPath | Should -Match '\.partial-[a-f0-9]{32}$'
+        [IO.File]::ReadAllText($result.PartialPath) | Should -Be abc
+        [IO.File]::ReadAllText($previous) | Should -Be prior
+        [IO.File]::ReadAllText($file) | Should -Be abc
+    }
     It 'refuses to remove a changed original even after verification' {
         Mock Test-KeeperFileHashes -ModuleName $moduleName {
             if ($State.Phase -like 'Rechecking*') { [pscustomobject]@{Success=$false; Reason='Checksum mismatch'} }
@@ -68,6 +79,8 @@ Describe 'Foreground path operations on disposable storage' {
         $archive = New-Item -ItemType Directory -Path (Join-Path $base '.archive')
         $old = Join-Path $archive.FullName 'prior.zip'
         [IO.File]::WriteAllText($old,'prior')
+        $stamp = [datetime]::new(2025,6,5,10,20,22,[DateTimeKind]::Local)
+        [IO.File]::SetLastWriteTime($file,$stamp)
         $result = Invoke-Groundskeeper -Path $source -Archive -RemoveSource -Apply -Confirm:$false
         $result.Reason | Should -BeNullOrEmpty
         $result.Status | Should -Be Archived
@@ -77,7 +90,9 @@ Describe 'Foreground path operations on disposable storage' {
         $zip = [IO.Compression.ZipFile]::OpenRead($result.Destination)
         try {
             $zip.Entries.FullName -join ',' | Should -Match '/data/nested/empty/'
-            ($zip.Entries | Where-Object FullName -Like '*/test.txt').Length | Should -Be 3
+            $entry = $zip.Entries | Where-Object FullName -Like '*/test.txt'
+            $entry.Length | Should -Be 3
+            $entry.LastWriteTime.LocalDateTime | Should -Be $stamp
         } finally { $zip.Dispose() }
     }
     It 'refuses missing projects and existing archives as sources' {
@@ -99,7 +114,7 @@ Describe 'Foreground path operations on disposable storage' {
         try {
             $env:RCLONE_CONFIG = Join-Path $base 'rclone.conf'
             [IO.File]::WriteAllText($env:RCLONE_CONFIG, "[fixture]`ntype = drive`n[other]`ntype = local`n")
-            (Invoke-Groundskeeper -Path $source -GoogleDrive 'fixture:folder').Status | Should -Be Preview
+            (Invoke-Groundskeeper -Path $source -GoogleDrive 'fixture:folder' -KeepSource).Status | Should -Be Preview
             (Invoke-Groundskeeper -Path $source -GoogleDrive 'other:folder').Status | Should -Be Failed
         } finally { $env:RCLONE_CONFIG = $prior }
     }
@@ -150,6 +165,17 @@ Describe 'Foreground path operations on disposable storage' {
         (Invoke-Groundskeeper -Path $source -BackupTo $destination -Apply -Force).Reason | Should -Match 'editor PID 71'
         Test-Path $file | Should -BeTrue
     }
+    It 'retains input, error and failed status when a worker cannot inspect a file' {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Root=$base } {
+            $missing = Join-Path $Root 'missing'
+            $result = Invoke-KeeperTransferBatch @($missing) Inspect $Root
+            $result.Success | Should -BeFalse
+            $script:SyncHash.'Read-KeeperTransferWorker_Input' | Should -Contain $missing
+            $script:SyncHash.'Read-KeeperTransferWorker_WorkerStatus'[$missing] | Should -Be Failed
+            $script:SyncHash.'Read-KeeperTransferWorker_Errors'.Count | Should -Be 1
+            $script:SyncHash.'Read-KeeperTransferWorker_Results'.Count | Should -Be 0
+        }
+    }
     It 'refuses incomplete process evidence' {
         Mock Get-KeeperActiveProcessPath -ModuleName $moduleName { [pscustomobject]@{Success=$true;Paths=@();Unreadable=1} }
         (Invoke-Groundskeeper -Path $source -BackupTo $destination -Apply -Force).Status | Should -Be Failed
@@ -166,10 +192,37 @@ Describe 'Foreground path operations on disposable storage' {
         $result.Reason | Should -BeNullOrEmpty
         (Get-Item "$destination/shortcut").LinkTarget | Should -Be 'nested/test.txt'
     }
-    It 'refuses a link that escapes the original tree' -Skip:(-not $IsLinux) {
+    It 'preserves outside links without reading their targets' -Skip:(!$IsLinux) {
         $null = [IO.File]::CreateSymbolicLink("$source/outside", '../other')
-        (Invoke-Groundskeeper -Path $source -BackupTo $destination -Apply -Force).Status | Should -Be Failed
+        $null = [IO.File]::CreateSymbolicLink("$source/absolute", "$base/missing")
+        $result = Invoke-Groundskeeper -Path $source -BackupTo $destination -Apply -Force -KeepSource
+        $result.Status | Should -Be Verified
+        $result.Links.Count | Should -Be 2
+        (Get-Item -LiteralPath "$destination/outside" -Force).LinkTarget | Should -Be '../other'
+        (Get-Item -LiteralPath "$destination/absolute" -Force).LinkTarget | Should -Be "$base/missing"
+    }
+    It 'checks combined bytes before creating any backups' {
+        $null = New-Item -ItemType Directory -Path $destination
+        $other = Join-Path $base 'other'
+        [IO.File]::WriteAllText($other,'abc')
+        Mock Get-KeeperDriveTestSpace -ModuleName $moduleName { [pscustomobject]@{Success=$true;FreeBytes=5L} }
+        $rows = @(Invoke-Groundskeeper -Path $source,$other -BackupTo $destination -Apply -Force)
+        $rows.Count | Should -Be 2
+        $rows[0].Reason | Should -Match 'Required 6 bytes, available 5 bytes'
+        $rows[1].Status | Should -Be Failed
+        @(Get-ChildItem $destination -Force).Count | Should -Be 0
         Test-Path $file | Should -BeTrue
+    }
+    It 'backs up a file and directory under one destination and reports each result' {
+        $null = New-Item -ItemType Directory -Path $destination
+        $other = Join-Path $base 'other'
+        [IO.File]::WriteAllText($other,'abc')
+        $rows = @(Invoke-Groundskeeper -Path $source,$other -BackupTo $destination -KeepSource -Apply -Force)
+        $rows.Status | Should -Be @('Verified','Verified')
+        [IO.File]::WriteAllText("$destination/other",'xyz')
+        $rows = @(Invoke-Groundskeeper -Path $source,$other -VerifyBackup $destination -Apply -Force)
+        $rows.Status | Should -Be @('Linked','Failed')
+        [IO.File]::ReadAllText($other) | Should -Be abc
     }
     It 'archives a single file under the Git root and rejects the ZIP itself' {
         $null = New-Item -ItemType Directory -Path "$base/.git"
@@ -240,5 +293,18 @@ Describe 'Foreground path operations on disposable storage' {
         $rows[0].Matched | Should -BeTrue
         $rows[0].Destination | Should -Be 'work:docs/data/nested/test.txt'
         Test-Path $file | Should -BeTrue
+    }
+}
+
+Describe 'Verified removal with real process inspection' {
+    It 'moves a disposable file and links back after checking real Linux processes' -Skip:(!$IsLinux) {
+        $source = Join-Path $TestDrive 'real-process-check'
+        $destination = Join-Path $TestDrive 'verified-file'
+        [IO.File]::WriteAllText($source,'fixture')
+        $result = Invoke-Groundskeeper -Path $source -BackupTo $destination -Apply -Confirm:$false
+        $result.Reason | Should -BeNullOrEmpty
+        $result.Status | Should -Be Linked
+        (Get-Item -LiteralPath $source).LinkTarget | Should -Be $destination
+        [IO.File]::ReadAllText($source) | Should -Be fixture
     }
 }
