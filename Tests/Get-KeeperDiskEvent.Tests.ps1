@@ -28,7 +28,7 @@ Describe 'Get-KeeperDiskEvent' -Skip:(-not $IsLinux) {
     }
 
     It 'returns only the resets and errors of the scanned disk' {
-        InModuleScope Groundskeeper -Parameters @{ Link = $script:Link; Log = $script:Log } {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Link = $script:Link; Log = $script:Log } {
             param($Link, $Log)
             Mock Invoke-KeeperNativeCommand { [pscustomobject]@{ Success = $true; StandardOutput = $Log } }
             $result = Get-KeeperDiskEvent -Path '/dev/sdz' -Link $Link -Since ([datetimeoffset]::Now)
@@ -39,7 +39,7 @@ Describe 'Get-KeeperDiskEvent' -Skip:(-not $IsLinux) {
     }
 
     It 'says the log is unreadable instead of reporting no events' {
-        InModuleScope Groundskeeper -Parameters @{ Link = $script:Link } {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Link = $script:Link } {
             param($Link)
             Mock Invoke-KeeperNativeCommand { [pscustomobject]@{ Success = $true; StandardOutput = '' } }
             (Get-KeeperDiskEvent -Path '/dev/sdz' -Link $Link -Since ([datetimeoffset]::Now)).Success | Should -BeFalse
@@ -50,13 +50,13 @@ Describe 'Get-KeeperDiskEvent' -Skip:(-not $IsLinux) {
 
 Describe 'Surface scan result and the system log' {
     BeforeEach {
-        Mock Get-KeeperSurfaceTarget -ModuleName Groundskeeper { [pscustomobject]@{ Success = $true; Path = $Path; SizeBytes = 4096 } }
-        Mock Read-KeeperDisk -ModuleName Groundskeeper { [pscustomobject]@{ Success = $true; Reason = $null; Message = $null; BytesRead = 4096L } }
-        Mock Get-KeeperDiskLink -ModuleName Groundskeeper {}
+        Mock Get-KeeperSurfaceTarget -ModuleName DivergentCortex.Groundskeeper { [pscustomobject]@{ Success = $true; Path = $Path; SizeBytes = 4096 } }
+        Mock Read-KeeperDisk -ModuleName DivergentCortex.Groundskeeper { [pscustomobject]@{ Success = $true; Reason = $null; Message = $null; BytesRead = 4096L } }
+        Mock Get-KeeperDiskLink -ModuleName DivergentCortex.Groundskeeper {}
     }
 
     It 'does not pass a complete read when the connection dropped' {
-        Mock Get-KeeperDiskEvent -ModuleName Groundskeeper { [pscustomobject]@{ Success = $true; Count = 2; Event = @('reset', 'reset') } }
+        Mock Get-KeeperDiskEvent -ModuleName DivergentCortex.Groundskeeper { [pscustomobject]@{ Success = $true; Count = 2; Event = @('reset', 'reset') } }
         $result = Test-GroundskeeperDrive -Path '/dev/fixture' -SurfaceScan -Confirm:$false
         $result.Success | Should -BeFalse
         $result.Reason | Should -Be ConnectionUnstable
@@ -66,7 +66,7 @@ Describe 'Surface scan result and the system log' {
     }
 
     It 'passes but says so when the log could not be read' {
-        Mock Get-KeeperDiskEvent -ModuleName Groundskeeper { [pscustomobject]@{ Success = $false; Count = 0; Event = @() } }
+        Mock Get-KeeperDiskEvent -ModuleName DivergentCortex.Groundskeeper { [pscustomobject]@{ Success = $false; Count = 0; Event = @() } }
         $result = Test-GroundskeeperDrive -Path '/dev/fixture' -SurfaceScan -Confirm:$false
         $result.Success | Should -BeTrue
         $result.SystemLogRead | Should -BeFalse

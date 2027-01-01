@@ -1,6 +1,8 @@
 logs/
 *.log
 *.code-workspace
+/.vscode/
+/.playwright-mcp/
 /_modules
 /.archive/
 /.reviews/

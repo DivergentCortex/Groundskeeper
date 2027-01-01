@@ -18,7 +18,7 @@
 
 BeforeAll {
     $script:ModuleRoot = Split-Path -Parent $PSScriptRoot
-    Remove-Module Groundskeeper -Force -ErrorAction SilentlyContinue
+    Remove-Module DivergentCortex.Groundskeeper -Force -ErrorAction SilentlyContinue
     Import-Module (Join-Path $script:ModuleRoot 'DivergentCortex.Groundskeeper.psd1') -Force -ErrorAction Stop
 
     function New-Payload {
@@ -57,8 +57,8 @@ BeforeAll {
 
 Describe 'Get-KeeperStorageFinding found places' {
     BeforeAll {
-        Mock Get-KeeperActiveProcessPath -ModuleName Groundskeeper { [pscustomobject]@{ Success = $true; Paths = @(); Seats = @(); Holders = @(); ProcessCount = 1; Unreadable = 0; Reduced = $false } }
-        $script:Result = InModuleScope Groundskeeper -Parameters @{ Catalog = $script:Catalog; Base = $script:Base } {
+        Mock Get-KeeperActiveProcessPath -ModuleName DivergentCortex.Groundskeeper { [pscustomobject]@{ Success = $true; Paths = @(); ProcessCount = 1; Unreadable = 0; Reduced = $false } }
+        $script:Result = InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Catalog = $script:Catalog; Base = $script:Base } {
             param($Catalog, $Base)
             Get-KeeperStorageFinding -CatalogPath $Catalog -ScanRoot $Base
         }
@@ -108,7 +108,7 @@ Describe 'Get-KeeperStorageFinding found places' {
     }
 
     It 'states the share of the used space when the drive is larger than 2 GiB' {
-        $named = InModuleScope Groundskeeper -Parameters @{ Catalog = $script:Catalog; Scan = $script:Result.Scan } {
+        $named = InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Catalog = $script:Catalog; Scan = $script:Result.Scan } {
             param($Catalog, $Scan)
             $read = Read-KeeperCatalog -CatalogPath $Catalog
             $read.Review['ShareOfDriveUsedPercent'] = 0
@@ -128,7 +128,7 @@ Describe 'Get-KeeperStorageFinding found places' {
 
 Describe 'Get-KeeperFoundPlace many small files' {
     BeforeAll {
-        $script:Place = InModuleScope Groundskeeper {
+        $script:Place = InModuleScope DivergentCortex.Groundskeeper {
             $root = [System.IO.Path]::GetFullPath((Join-Path $TestDrive 'fake'))
             $path = @($root, (Join-Path $root 'many'), (Join-Path $root 'few'), (Join-Path $root 'bigfiles'))
             $index = [System.Collections.Generic.Dictionary[string, int]]::new([System.StringComparer]::Ordinal)
@@ -162,7 +162,7 @@ Describe 'Get-KeeperFoundPlace many small files' {
 
 Describe 'Get-KeeperFoundPlace old large files by kind' {
     BeforeAll {
-        $script:Old = InModuleScope Groundskeeper {
+        $script:Old = InModuleScope DivergentCortex.Groundskeeper {
             $mebi = [long]1048576
             $root = [System.IO.Path]::GetFullPath((Join-Path $TestDrive 'fake'))
             $path = @($root, (Join-Path $root 'media'))

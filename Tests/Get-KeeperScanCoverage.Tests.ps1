@@ -16,13 +16,13 @@
 
 BeforeAll {
     $script:ModuleRoot = Split-Path -Parent $PSScriptRoot
-    Remove-Module Groundskeeper -Force -ErrorAction SilentlyContinue
+    Remove-Module DivergentCortex.Groundskeeper -Force -ErrorAction SilentlyContinue
     Import-Module (Join-Path $script:ModuleRoot 'DivergentCortex.Groundskeeper.psd1') -Force -ErrorAction Stop
 }
 
 Describe 'Get-KeeperScanCoverage' {
     It 'reports a scan that covers the used space with no holders' {
-        $record = InModuleScope Groundskeeper {
+        $record = InModuleScope DivergentCortex.Groundskeeper {
             $scan = [pscustomobject]@{ TotalBytes = [long]990; UnreadableCount = 0; Unreadable = @() }
             Get-KeeperScanCoverage -Scan $scan -UsedBytes 1000
         }
@@ -33,7 +33,7 @@ Describe 'Get-KeeperScanCoverage' {
     }
 
     It 'names the unreadable places and the usual overhead when the scan falls short' {
-        $record = InModuleScope Groundskeeper {
+        $record = InModuleScope DivergentCortex.Groundskeeper {
             $unreadable = @(
                 [pscustomobject]@{ Path = '/private/area'; Operation = 'DirectoryList' }
                 [pscustomobject]@{ Path = '/other/deeper/area'; Operation = 'DirectoryList' }
@@ -49,7 +49,7 @@ Describe 'Get-KeeperScanCoverage' {
     }
 
     It 'carries the type names the table view reads' {
-        $record = InModuleScope Groundskeeper {
+        $record = InModuleScope DivergentCortex.Groundskeeper {
             $scan = [pscustomobject]@{ TotalBytes = [long]1; UnreadableCount = 0; Unreadable = @() }
             Get-KeeperScanCoverage -Scan $scan -UsedBytes 2
         }

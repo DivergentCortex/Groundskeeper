@@ -19,7 +19,7 @@
 
 BeforeAll {
     $script:ModuleRoot = Split-Path -Parent $PSScriptRoot
-    Remove-Module Groundskeeper -Force -ErrorAction SilentlyContinue
+    Remove-Module DivergentCortex.Groundskeeper -Force -ErrorAction SilentlyContinue
     Import-Module (Join-Path $script:ModuleRoot 'DivergentCortex.Groundskeeper.psd1') -Force -ErrorAction Stop
 
     function New-Payload {
@@ -69,9 +69,9 @@ BeforeAll {
 
 Describe 'Get-KeeperStorageFinding with rules' {
     BeforeAll {
-        Mock Get-KeeperActiveProcessPath -ModuleName Groundskeeper { [pscustomobject]@{ Success = $true; Paths = @(); Seats = @(); Holders = @(); ProcessCount = 1; Unreadable = 0; Reduced = $false } }
+        Mock Get-KeeperActiveProcessPath -ModuleName DivergentCortex.Groundskeeper { [pscustomobject]@{ Success = $true; Paths = @(); ProcessCount = 1; Unreadable = 0; Reduced = $false } }
         $env:KEEPER_TEST_TOOL_CACHE = Join-Path $script:Base 'toolcache'
-        $script:Result = InModuleScope Groundskeeper -Parameters @{ Catalog = $script:Catalog; Base = $script:Base } {
+        $script:Result = InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Catalog = $script:Catalog; Base = $script:Base } {
             param($Catalog, $Base)
             Get-KeeperStorageFinding -CatalogPath $Catalog -ScanRoot $Base
         }

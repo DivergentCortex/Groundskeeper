@@ -32,11 +32,11 @@
 
 BeforeAll {
     $script:ModuleRoot = Split-Path -Parent $PSScriptRoot
-    Remove-Module Groundskeeper -Force -ErrorAction SilentlyContinue
-    Import-Module (Join-Path $script:ModuleRoot 'Groundskeeper.psd1') -Force -ErrorAction Stop
+    Remove-Module DivergentCortex.Groundskeeper -Force -ErrorAction SilentlyContinue
+    Import-Module (Join-Path $script:ModuleRoot 'DivergentCortex.Groundskeeper.psd1') -Force -ErrorAction Stop
 
     $script:Scan = {
-        InModuleScope 'Groundskeeper' {
+        InModuleScope 'DivergentCortex.Groundskeeper' {
             Get-KeeperActiveProcessPath -RootPrefix '/nonexistent/keeper-root'
         }
     }
@@ -44,7 +44,7 @@ BeforeAll {
 
 Describe 'pooled process scan completeness' -Skip:(-not ($IsWindows -eq $false -and $IsMacOS -ne $true)) {
     It 'succeeds when every chunk is Complete and one reference returns per process folder' {
-        Mock Invoke-RunspacePool -ModuleName Groundskeeper {
+        Mock Invoke-RunspacePool -ModuleName DivergentCortex.Groundskeeper {
             param($InputObject, $SyncHash)
             $SyncHash['InvokeRunspacePool_Errors'] = [System.Collections.Concurrent.ConcurrentQueue[object]]::new()
             $status = [System.Collections.Concurrent.ConcurrentDictionary[int, string]]::new()
@@ -60,7 +60,7 @@ Describe 'pooled process scan completeness' -Skip:(-not ($IsWindows -eq $false -
     }
 
     It 'fails closed when fewer references return than process folders' {
-        Mock Invoke-RunspacePool -ModuleName Groundskeeper {
+        Mock Invoke-RunspacePool -ModuleName DivergentCortex.Groundskeeper {
             param($InputObject, $SyncHash)
             $SyncHash['InvokeRunspacePool_Errors'] = [System.Collections.Concurrent.ConcurrentQueue[object]]::new()
             $status = [System.Collections.Concurrent.ConcurrentDictionary[int, string]]::new()
@@ -75,7 +75,7 @@ Describe 'pooled process scan completeness' -Skip:(-not ($IsWindows -eq $false -
     }
 
     It 'fails closed when a worker error was recorded' {
-        Mock Invoke-RunspacePool -ModuleName Groundskeeper {
+        Mock Invoke-RunspacePool -ModuleName DivergentCortex.Groundskeeper {
             param($InputObject, $SyncHash)
             $errors = [System.Collections.Concurrent.ConcurrentQueue[object]]::new()
             $errors.Enqueue([pscustomobject]@{ Operation = 'Read'; Message = 'boom' })
@@ -93,7 +93,7 @@ Describe 'pooled process scan completeness' -Skip:(-not ($IsWindows -eq $false -
     }
 
     It 'fails closed when a chunk status is not Complete although every reference returned' {
-        Mock Invoke-RunspacePool -ModuleName Groundskeeper {
+        Mock Invoke-RunspacePool -ModuleName DivergentCortex.Groundskeeper {
             param($InputObject, $SyncHash)
             $SyncHash['InvokeRunspacePool_Errors'] = [System.Collections.Concurrent.ConcurrentQueue[object]]::new()
             $status = [System.Collections.Concurrent.ConcurrentDictionary[int, string]]::new()
@@ -110,7 +110,7 @@ Describe 'pooled process scan completeness' -Skip:(-not ($IsWindows -eq $false -
     }
 
     It 'fails closed when the pool recorded no chunk status at all' {
-        Mock Invoke-RunspacePool -ModuleName Groundskeeper {
+        Mock Invoke-RunspacePool -ModuleName DivergentCortex.Groundskeeper {
             param($InputObject, $SyncHash)
             $SyncHash['InvokeRunspacePool_Errors'] = [System.Collections.Concurrent.ConcurrentQueue[object]]::new()
             $SyncHash['InvokeRunspacePool_WorkerStatus'] = [System.Collections.Concurrent.ConcurrentDictionary[int, string]]::new()

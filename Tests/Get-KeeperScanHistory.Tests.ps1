@@ -17,26 +17,26 @@
 
 BeforeAll {
     $script:ModuleRoot = Split-Path -Parent $PSScriptRoot
-    Remove-Module Groundskeeper -Force -ErrorAction SilentlyContinue
-    Import-Module (Join-Path $script:ModuleRoot 'Groundskeeper.psd1') -Force -ErrorAction Stop
+    Remove-Module DivergentCortex.Groundskeeper -Force -ErrorAction SilentlyContinue
+    Import-Module (Join-Path $script:ModuleRoot 'DivergentCortex.Groundskeeper.psd1') -Force -ErrorAction Stop
 }
 
 Describe 'Resolve-KeeperHistoryPath' {
     It 'accepts a file inside the test drive' {
         $file = Join-Path $TestDrive 'state/scans.json'
-        $outcome = InModuleScope Groundskeeper -Parameters @{ File = $file } { Resolve-KeeperHistoryPath -HistoryPath $File }
+        $outcome = InModuleScope DivergentCortex.Groundskeeper -Parameters @{ File = $file } { Resolve-KeeperHistoryPath -HistoryPath $File }
         $outcome.Success | Should -BeTrue
         $outcome.Path | Should -Be ([System.IO.Path]::GetFullPath($file))
     }
 
     It 'refuses a file outside the test drive' {
-        $outcome = InModuleScope Groundskeeper { Resolve-KeeperHistoryPath -HistoryPath ([System.IO.Path]::Combine([System.IO.Path]::GetPathRoot($HOME), 'nowhere', 'scans.json')) }
+        $outcome = InModuleScope DivergentCortex.Groundskeeper { Resolve-KeeperHistoryPath -HistoryPath ([System.IO.Path]::Combine([System.IO.Path]::GetPathRoot($HOME), 'nowhere', 'scans.json')) }
         $outcome.Success | Should -BeFalse
         $outcome.Reason | Should -Be 'TestBoundary'
     }
 
     It 'refuses the default file during a test run' {
-        $outcome = InModuleScope Groundskeeper { Resolve-KeeperHistoryPath }
+        $outcome = InModuleScope DivergentCortex.Groundskeeper { Resolve-KeeperHistoryPath }
         $outcome.Success | Should -BeFalse
         $outcome.Reason | Should -Be 'TestBoundary'
     }
@@ -45,7 +45,7 @@ Describe 'Resolve-KeeperHistoryPath' {
 Describe 'Save-KeeperScanHistory and Get-KeeperScanHistory' {
     It 'treats a missing file as an empty history' {
         $file = Join-Path $TestDrive 'none/scans.json'
-        $read = InModuleScope Groundskeeper -Parameters @{ File = $file } { Get-KeeperScanHistory -Path $File }
+        $read = InModuleScope DivergentCortex.Groundskeeper -Parameters @{ File = $file } { Get-KeeperScanHistory -Path $File }
         $read.Success | Should -BeTrue
         @($read.Snapshot).Count | Should -Be 0
     }
@@ -53,14 +53,14 @@ Describe 'Save-KeeperScanHistory and Get-KeeperScanHistory' {
     It 'reports a file that is not valid JSON' {
         $file = Join-Path $TestDrive 'broken.json'
         [System.IO.File]::WriteAllText($file, '{ not json')
-        $read = InModuleScope Groundskeeper -Parameters @{ File = $file } { Get-KeeperScanHistory -Path $File }
+        $read = InModuleScope DivergentCortex.Groundskeeper -Parameters @{ File = $file } { Get-KeeperScanHistory -Path $File }
         $read.Success | Should -BeFalse
         $read.Reason | Should -Be 'HistoryUnreadable'
     }
 
     It 'keeps only the newest five snapshots and the largest places' {
         $file = Join-Path $TestDrive 'roll/scans.json'
-        $count = InModuleScope Groundskeeper -Parameters @{ File = $file } {
+        $count = InModuleScope DivergentCortex.Groundskeeper -Parameters @{ File = $file } {
             for ($run = 1; $run -le 7; $run++) {
                 $past = Get-KeeperScanHistory -Path $File
                 $finding = @(
@@ -86,12 +86,12 @@ Describe 'Get-KeeperGrowth' {
     }
 
     It 'returns nothing without a saved snapshot' {
-        $growth = InModuleScope Groundskeeper { @(Get-KeeperGrowth -Finding @([pscustomobject]@{ Id = 'a'; Name = 'Alpha'; SizeBytes = [long]1 }) -Snapshot @()) }
+        $growth = InModuleScope DivergentCortex.Groundskeeper { @(Get-KeeperGrowth -Finding @([pscustomobject]@{ Id = 'a'; Name = 'Alpha'; SizeBytes = [long]1 }) -Snapshot @()) }
         $growth.Count | Should -Be 0
     }
 
     It 'reports only places that gained at least 1 MiB, fastest first, with change percent and days' {
-        $growth = InModuleScope Groundskeeper -Parameters @{ Mebibyte = $script:Mebibyte } {
+        $growth = InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Mebibyte = $script:Mebibyte } {
             $ticks = [datetime]::UtcNow.AddDays(-2).Ticks
             $place = @(
                 [pscustomobject]@{ Id = 'a'; Name = 'Alpha'; SizeBytes = 100 * $Mebibyte }
@@ -126,7 +126,7 @@ Describe 'Get-Groundskeeper history' {
     It 'names a place that grew between two scans and saves each scan' {
         $file = Join-Path $TestDrive 'public/scans.json'
         $size = [long](100 * 1048576)
-        $first = InModuleScope Groundskeeper -Parameters @{ File = $file; Size = $size } {
+        $first = InModuleScope DivergentCortex.Groundskeeper -Parameters @{ File = $file; Size = $size } {
             Mock Get-KeeperStorageFinding {
                 [pscustomobject]@{
                     Reason = ''; UsedBytes = [long]1000; Scan = [pscustomobject]@{ TotalBytes = [long]900; UnreadableCount = 0; Unreadable = @() }
@@ -139,7 +139,7 @@ Describe 'Get-Groundskeeper history' {
         }
         $first.Count | Should -Be 0
         Test-Path -LiteralPath $file | Should -BeTrue
-        $second = InModuleScope Groundskeeper -Parameters @{ File = $file; Size = $size } {
+        $second = InModuleScope DivergentCortex.Groundskeeper -Parameters @{ File = $file; Size = $size } {
             Mock Get-KeeperStorageFinding {
                 [pscustomobject]@{
                     Reason = ''; UsedBytes = [long]1000; Scan = [pscustomobject]@{ TotalBytes = [long]900; UnreadableCount = 0; Unreadable = @() }
@@ -153,7 +153,7 @@ Describe 'Get-Groundskeeper history' {
         $second.Count | Should -Be 1
         $second[0].Name | Should -Be 'Xray'
         $second[0].ChangePercent | Should -Be 200
-        $read = InModuleScope Groundskeeper -Parameters @{ File = $file } { Get-KeeperScanHistory -Path $File }
+        $read = InModuleScope DivergentCortex.Groundskeeper -Parameters @{ File = $file } { Get-KeeperScanHistory -Path $File }
         @($read.Snapshot).Count | Should -Be 2
     }
 }

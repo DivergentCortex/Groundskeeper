@@ -19,8 +19,8 @@ BeforeDiscovery {
 
 BeforeAll {
     $script:ModuleRoot = Split-Path -Parent $PSScriptRoot
-    Remove-Module Groundskeeper -Force -ErrorAction SilentlyContinue
-    Import-Module (Join-Path $script:ModuleRoot 'Groundskeeper.psd1') -Force -ErrorAction Stop
+    Remove-Module DivergentCortex.Groundskeeper -Force -ErrorAction SilentlyContinue
+    Import-Module (Join-Path $script:ModuleRoot 'DivergentCortex.Groundskeeper.psd1') -Force -ErrorAction Stop
 
     function Get-ExpectedDiskBytes {
         param([string]$Path)
@@ -47,7 +47,7 @@ BeforeAll {
 
 Describe 'Get-KeeperStorageFinding' {
     BeforeEach {
-        Mock Get-KeeperActiveProcessPath -ModuleName Groundskeeper { [pscustomobject]@{ Success = $true; Paths = @(); Seats = @(); Holders = @(); ProcessCount = 1; Unreadable = 0; Reduced = $false } }
+        Mock Get-KeeperActiveProcessPath -ModuleName DivergentCortex.Groundskeeper { [pscustomobject]@{ Success = $true; Paths = @(); ProcessCount = 1; Unreadable = 0; Reduced = $false } }
     }
 
     It 'splits Safe to clean from Investigate, sizes each place and lists Investigate first, then the largest Safe place' {
@@ -61,7 +61,7 @@ Describe 'Get-KeeperStorageFinding' {
             @{ Id = 'LargeCache'; Name = 'Large cache'; Group = 'Safe'; Mode = 'Contents'; Path = @((Join-Path $base 'large')) }
             @{ Id = 'Models'; Name = 'Models'; Group = 'Investigate'; Mode = 'None'; Path = @((Join-Path $base 'models')) })
         $expectedLarge = Get-ExpectedDiskBytes -Path (Join-Path $base 'large')
-        InModuleScope Groundskeeper -Parameters @{ Catalog = $catalog; ExpectedLarge = $expectedLarge } {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Catalog = $catalog; ExpectedLarge = $expectedLarge } {
             param($Catalog, $ExpectedLarge)
             $result = Get-KeeperStorageFinding -CatalogPath $Catalog
             $result.Success | Should -BeTrue
@@ -84,9 +84,9 @@ Describe 'Get-KeeperStorageFinding' {
         $catalog = Join-Path $TestDrive 'inuse.psd1'
         New-CatalogFile -Path $catalog -Entry @(@{ Id = 'Busy'; Name = 'Busy cache'; Group = 'Safe'; Mode = 'Contents'; Path = @((Join-Path $base 'busy')) })
         $heldFile = Join-Path (Join-Path $base 'busy') 'data.bin'
-        $heldMock = [scriptblock]::Create("[pscustomobject]@{ Success = `$true; Paths = @('$heldFile'); Seats = @(); Holders = @(); ProcessCount = 1; Unreadable = 0; Reduced = `$false }")
-        Mock Get-KeeperActiveProcessPath -ModuleName Groundskeeper $heldMock
-        InModuleScope Groundskeeper -Parameters @{ Catalog = $catalog } {
+        $heldMock = [scriptblock]::Create("[pscustomobject]@{ Success = `$true; Paths = @('$heldFile'); ProcessCount = 1; Unreadable = 0; Reduced = `$false }")
+        Mock Get-KeeperActiveProcessPath -ModuleName DivergentCortex.Groundskeeper $heldMock
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Catalog = $catalog } {
             param($Catalog)
             $result = Get-KeeperStorageFinding -CatalogPath $Catalog
             $result.Finding[0].Status | Should -Be 'In use'
@@ -100,8 +100,8 @@ Describe 'Get-KeeperStorageFinding' {
         New-CacheFolder -Path (Join-Path $base 'cache') -Bytes 2000
         $catalog = Join-Path $TestDrive 'unchecked.psd1'
         New-CatalogFile -Path $catalog -Entry @(@{ Id = 'Cache'; Name = 'Cache'; Group = 'Safe'; Mode = 'Contents'; Path = @((Join-Path $base 'cache')) })
-        Mock Get-KeeperActiveProcessPath -ModuleName Groundskeeper { [pscustomobject]@{ Success = $false; Paths = @(); Seats = @(); Holders = @(); ProcessCount = 0; Unreadable = 0; Reduced = $true } }
-        InModuleScope Groundskeeper -Parameters @{ Catalog = $catalog } {
+        Mock Get-KeeperActiveProcessPath -ModuleName DivergentCortex.Groundskeeper { [pscustomobject]@{ Success = $false; Paths = @(); ProcessCount = 0; Unreadable = 0; Reduced = $true } }
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Catalog = $catalog } {
             param($Catalog)
             $result = Get-KeeperStorageFinding -CatalogPath $Catalog
             $result.Finding[0].Status | Should -Be 'Not checked'
@@ -118,7 +118,7 @@ Describe 'Get-KeeperStorageFinding' {
             @{ Id = 'Good'; Name = 'Good'; Group = 'Safe'; Mode = 'Contents'; Path = @((Join-Path $base 'good')) }
             @{ Id = 'BadMode'; Name = 'Bad'; Group = 'Investigate'; Mode = 'Contents'; Path = @((Join-Path $base 'bad')) }
             @{ Id = 'BadGroup'; Name = 'Bad'; Group = 'Maybe'; Mode = 'None'; Path = @((Join-Path $base 'bad')) })
-        InModuleScope Groundskeeper -Parameters @{ Catalog = $catalog } {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Catalog = $catalog } {
             param($Catalog)
             $result = Get-KeeperStorageFinding -CatalogPath $Catalog
             $result.Success | Should -BeFalse
@@ -133,11 +133,11 @@ Describe 'Get-KeeperStorageFinding' {
         $catalog = Join-Path $TestDrive 'home.psd1'
         $homeFolder = $HOME
         New-CatalogFile -Path $catalog -Entry @(@{ Id = 'WholeHome'; Name = 'Home'; Group = 'Safe'; Mode = 'Contents'; Path = @($homeFolder) })
-        InModuleScope Groundskeeper -Parameters @{ Catalog = $catalog } {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Catalog = $catalog } {
             param($Catalog)
             $result = Get-KeeperStorageFinding -CatalogPath $Catalog
             @($result.Finding).Count | Should -Be 0
-            Should -Invoke Get-KeeperActiveProcessPath -ModuleName Groundskeeper -Times 0
+            Should -Invoke Get-KeeperActiveProcessPath -ModuleName DivergentCortex.Groundskeeper -Times 0
         }
     }
 
@@ -148,7 +148,7 @@ Describe 'Get-KeeperStorageFinding' {
         New-CatalogFile -Path $catalog -Entry @(
             @{ Id = 'Empty'; Name = 'Empty'; Group = 'Safe'; Mode = 'Contents'; Path = @((Join-Path $base 'none')) }
             @{ Id = 'Missing'; Name = 'Missing'; Group = 'Safe'; Mode = 'Contents'; Path = @((Join-Path $base 'nothing-here')) })
-        InModuleScope Groundskeeper -Parameters @{ Catalog = $catalog } {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Catalog = $catalog } {
             param($Catalog)
             $result = Get-KeeperStorageFinding -CatalogPath $Catalog
             $result.Success | Should -BeTrue
@@ -162,7 +162,7 @@ Describe 'Get-KeeperStorageFinding' {
         $null = New-Item -ItemType SymbolicLink -Path (Join-Path $base 'shortcut') -Target (Join-Path $base 'real')
         $catalog = Join-Path $TestDrive 'link.psd1'
         New-CatalogFile -Path $catalog -Entry @(@{ Id = 'Shortcut'; Name = 'Shortcut'; Group = 'Safe'; Mode = 'Contents'; Path = @((Join-Path $base 'shortcut')) })
-        InModuleScope Groundskeeper -Parameters @{ Catalog = $catalog } {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Catalog = $catalog } {
             param($Catalog)
             $result = Get-KeeperStorageFinding -CatalogPath $Catalog
             @($result.Finding).Count | Should -Be 0
@@ -177,7 +177,7 @@ Describe 'Get-KeeperStorageFinding' {
         New-CatalogFile -Path $catalog -Entry @(
             @{ Id = 'One'; Name = 'One'; Group = 'Safe'; Mode = 'Contents'; Path = @((Join-Path $base 'one')) }
             @{ Id = 'Two'; Name = 'Two'; Group = 'Safe'; Mode = 'Contents'; Path = @((Join-Path $base 'two')) })
-        InModuleScope Groundskeeper -Parameters @{ Catalog = $catalog } {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Catalog = $catalog } {
             param($Catalog)
             $result = Get-KeeperStorageFinding -CatalogPath $Catalog -ItemId 'Two'
             @($result.Finding).Count | Should -Be 1
@@ -186,7 +186,7 @@ Describe 'Get-KeeperStorageFinding' {
     }
 
     It 'reports a missing catalog without throwing' {
-        InModuleScope Groundskeeper -Parameters @{ Missing = (Join-Path $TestDrive 'no-such-catalog.psd1') } {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Missing = (Join-Path $TestDrive 'no-such-catalog.psd1') } {
             param($Missing)
             $result = Get-KeeperStorageFinding -CatalogPath $Missing
             $result.Success | Should -BeFalse
@@ -196,7 +196,7 @@ Describe 'Get-KeeperStorageFinding' {
     }
 
     It 'ships a catalog whose entries all pass its own checks' {
-        InModuleScope Groundskeeper {
+        InModuleScope DivergentCortex.Groundskeeper {
             $result = Get-KeeperStorageFinding
             @($result.Rejected).Count | Should -Be 0
             $result.Reason | Should -BeNullOrEmpty
@@ -206,7 +206,7 @@ Describe 'Get-KeeperStorageFinding' {
 
 Describe 'Get-KeeperDriveSpace' {
     It 'lists real drives of at least 1 GiB with the shared row type and no repeated bind mount' {
-        InModuleScope Groundskeeper {
+        InModuleScope DivergentCortex.Groundskeeper {
             $result = Get-KeeperDriveSpace
             $result.Success | Should -BeTrue
             foreach ($drive in @($result.Drive)) {
@@ -222,7 +222,7 @@ Describe 'Get-KeeperDriveSpace' {
 
 Describe 'Get-Groundskeeper default report' {
     BeforeAll {
-        InModuleScope Groundskeeper {
+        InModuleScope DivergentCortex.Groundskeeper {
             Mock Get-KeeperStorageFinding {
                 $rows = foreach ($spec in @(
                         @{ Id = 'A'; Group = 'Safe to clean'; Size = 300; Clean = $true }
@@ -261,9 +261,9 @@ Describe 'Get-Groundskeeper default report' {
     }
 
     It 'returns nothing and logs a warning when the catalog cannot be read' {
-        Mock Write-Log -ModuleName Groundskeeper {}
-        Mock Get-KeeperStorageFinding -ModuleName Groundskeeper { [pscustomobject]@{ Success = $false; Finding = @(); Rejected = @(); Reason = 'CatalogMissing'; ScanSeconds = 0; ExceptionType = $null; Message = 'CatalogMissing'; ExitCode = 2 } }
+        Mock Write-Log -ModuleName DivergentCortex.Groundskeeper {}
+        Mock Get-KeeperStorageFinding -ModuleName DivergentCortex.Groundskeeper { [pscustomobject]@{ Success = $false; Finding = @(); Rejected = @(); Reason = 'CatalogMissing'; ScanSeconds = 0; ExceptionType = $null; Message = 'CatalogMissing'; ExitCode = 2 } }
         @(Get-Groundskeeper).Count | Should -Be 0
-        Should -Invoke Write-Log -ModuleName Groundskeeper -ParameterFilter { $Severity -eq 'Warning' -and $Message -like '*CatalogMissing*' }
+        Should -Invoke Write-Log -ModuleName DivergentCortex.Groundskeeper -ParameterFilter { $Severity -eq 'Warning' -and $Message -like '*CatalogMissing*' }
     }
 }

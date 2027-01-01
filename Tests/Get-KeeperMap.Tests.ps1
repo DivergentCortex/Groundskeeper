@@ -20,7 +20,7 @@ BeforeDiscovery {
 
 BeforeAll {
     $script:ModuleRoot = Split-Path -Parent $PSScriptRoot
-    Remove-Module Groundskeeper -Force -ErrorAction SilentlyContinue
+    Remove-Module DivergentCortex.Groundskeeper -Force -ErrorAction SilentlyContinue
     Import-Module (Join-Path $script:ModuleRoot 'DivergentCortex.Groundskeeper.psd1') -Force -ErrorAction Stop
 
     function Get-ExpectedDiskBytes {
@@ -46,7 +46,7 @@ BeforeAll {
 
 Describe 'Format-KeeperAge' {
     It 'renders minutes, hours and days, an empty string for no timestamp and in future for a clock ahead' {
-        InModuleScope Groundskeeper {
+        InModuleScope DivergentCortex.Groundskeeper {
             $now = [datetime]'2026-06-15T12:00:00'
             Format-KeeperAge -Timestamp $now.AddMinutes(-42) -Now $now | Should -Be '42m ago'
             Format-KeeperAge -Timestamp $now.AddHours(-5) -Now $now | Should -Be '5h ago'
@@ -69,7 +69,7 @@ Describe 'Get-KeeperMapNode' {
             $expectedRoll = [long]0
             foreach ($name in 'p3', 'p4', 'deep') { $expectedRoll += Get-ExpectedDiskBytes -Path (Join-Path $script:MapBase $name) }
         }
-        InModuleScope Groundskeeper -Parameters @{ Base = $script:MapBase; ExpectedRoll = $expectedRoll } {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Base = $script:MapBase; ExpectedRoll = $expectedRoll } {
             param($Base, $ExpectedRoll)
             $scan = Get-KeeperDirectoryScan -Path $Base
             $result = Get-KeeperMapNode -Scan $scan -MaxDepth 0 -Top 2 -NameShare 0
@@ -86,7 +86,7 @@ Describe 'Get-KeeperMapNode' {
     }
 
     It 'names every folder at or above the name share of the root even past Top' {
-        InModuleScope Groundskeeper -Parameters @{ Base = $script:MapBase } {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Base = $script:MapBase } {
             param($Base)
             $scan = Get-KeeperDirectoryScan -Path $Base
             $rootBytes = [long]$scan.FolderTotalBytes[0]
@@ -102,7 +102,7 @@ Describe 'Get-KeeperMapNode' {
 
     It 'lists large files and folds the small files of a folder into one other-files line' {
         $expectedOther = Get-ExpectedDiskBytes -Path $script:MapBase -OwnOnly
-        InModuleScope Groundskeeper -Parameters @{ Base = $script:MapBase; ExpectedOther = $expectedOther } {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Base = $script:MapBase; ExpectedOther = $expectedOther } {
             param($Base, $ExpectedOther)
             $scan = Get-KeeperDirectoryScan -Path $Base
             $result = Get-KeeperMapNode -Scan $scan -MaxDepth 1 -Top 12
@@ -117,7 +117,7 @@ Describe 'Get-KeeperMapNode' {
     }
 
     It 'always lists a tagged folder and the folders above it, however deep and whatever Top says' {
-        InModuleScope Groundskeeper -Parameters @{ Base = $script:MapBase } {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Base = $script:MapBase } {
             param($Base)
             $scan = Get-KeeperDirectoryScan -Path $Base
             $tagged = Join-Path $Base 'deep/a/b/c'
@@ -133,7 +133,7 @@ Describe 'Get-KeeperMapNode' {
     }
 
     It 'marks only the last line of each level as last' {
-        InModuleScope Groundskeeper -Parameters @{ Base = $script:MapBase } {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Base = $script:MapBase } {
             param($Base)
             $scan = Get-KeeperDirectoryScan -Path $Base
             $result = Get-KeeperMapNode -Scan $scan -MaxDepth 0 -Top 12
@@ -147,7 +147,7 @@ Describe 'Get-KeeperMapNode' {
         $base = Join-Path $TestDrive 'map-link'
         New-MapFixture -Base $base
         $null = New-Item -ItemType SymbolicLink -Path (Join-Path $base 'lnk') -Target (Join-Path $base 'p1')
-        InModuleScope Groundskeeper -Parameters @{ Base = $base } {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Base = $base } {
             param($Base)
             $scan = Get-KeeperDirectoryScan -Path $Base
             $result = Get-KeeperMapNode -Scan $scan -MaxDepth 1 -Top 12
@@ -159,7 +159,7 @@ Describe 'Get-KeeperMapNode' {
     }
 
     It 'reports a root that is not in the model' {
-        InModuleScope Groundskeeper -Parameters @{ Base = $script:MapBase } {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Base = $script:MapBase } {
             param($Base)
             $scan = Get-KeeperDirectoryScan -Path $Base
             $result = Get-KeeperMapNode -Scan $scan -RootIndex 9999
@@ -177,7 +177,7 @@ Describe 'Get-KeeperMap' {
 
     It 'prints the path trunk, the Get-DowserMap connectors and markers, folder names ending in the separator and the size in brackets' {
         $expectedRoot = Get-ExpectedDiskBytes -Path $script:MapBase
-        InModuleScope Groundskeeper -Parameters @{ Base = $script:MapBase; ExpectedRoot = $expectedRoot } {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Base = $script:MapBase; ExpectedRoot = $expectedRoot } {
             param($Base, $ExpectedRoot)
             $scan = Get-KeeperDirectoryScan -Path $Base
             $lines = @(Get-KeeperMap -Path $Base -Scan $scan -Finding @() -MaxDepth 0 -NoColor)
@@ -195,7 +195,7 @@ Describe 'Get-KeeperMap' {
     }
 
     It 'marks a cleanup place at the end of its line in brackets' {
-        InModuleScope Groundskeeper -Parameters @{ Base = $script:MapBase } {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Base = $script:MapBase } {
             param($Base)
             $scan = Get-KeeperDirectoryScan -Path $Base
             $finding = [pscustomobject]@{ Group = 'Safe to clean'; Path = (Join-Path $Base 'p2'); PathList = @(Join-Path $Base 'p2'); SizeBytes = 3145828; CanClean = $true }
@@ -208,7 +208,7 @@ Describe 'Get-KeeperMap' {
     }
 
     It 'draws plain ASCII with -Ascii and adds the count and age with -Show' {
-        InModuleScope Groundskeeper -Parameters @{ Base = $script:MapBase } {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Base = $script:MapBase } {
             param($Base)
             $scan = Get-KeeperDirectoryScan -Path $Base
             $lines = @(Get-KeeperMap -Path $Base -Scan $scan -Finding @() -MaxDepth 0 -Ascii -NoColor -Show Size, Count, Modified)
@@ -220,7 +220,7 @@ Describe 'Get-KeeperMap' {
 
     It 'adds the totals and the cleanup list totals under the tree with -EmitSummary' {
         $expectedRoot = Get-ExpectedDiskBytes -Path $script:MapBase
-        InModuleScope Groundskeeper -Parameters @{ Base = $script:MapBase; ExpectedRoot = $expectedRoot } {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Base = $script:MapBase; ExpectedRoot = $expectedRoot } {
             param($Base, $ExpectedRoot)
             $scan = Get-KeeperDirectoryScan -Path $Base
             $finding = [pscustomobject]@{ Group = 'Safe to clean'; Path = (Join-Path $Base 'p2'); PathList = @(Join-Path $Base 'p2'); SizeBytes = 3145828; CanClean = $true }
@@ -239,7 +239,7 @@ Describe 'Get-KeeperMap' {
     }
 
     It 'returns nothing and warns for a folder that does not exist' {
-        InModuleScope Groundskeeper -Parameters @{ Base = $script:MapBase } {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Base = $script:MapBase } {
             param($Base)
             $lines = @(Get-KeeperMap -Path (Join-Path $Base 'no-such-folder') -Finding @() -NoColor)
             $lines.Count | Should -Be 0
@@ -247,8 +247,8 @@ Describe 'Get-KeeperMap' {
     }
 
     It 'is reached through Get-Groundskeeper -Tree with the summary included' {
-        Mock Get-KeeperActiveProcessPath -ModuleName Groundskeeper { [pscustomobject]@{ Success = $true; Paths = @(); Seats = @(); Holders = @(); ProcessCount = 1; Unreadable = 0; Reduced = $false } }
-        InModuleScope Groundskeeper -Parameters @{ Base = $script:MapBase } {
+        Mock Get-KeeperActiveProcessPath -ModuleName DivergentCortex.Groundskeeper { [pscustomobject]@{ Success = $true; Paths = @(); ProcessCount = 1; Unreadable = 0; Reduced = $false } }
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Base = $script:MapBase } {
             param($Base)
             $catalog = Join-Path (Split-Path -Parent $Base) 'map-catalog.psd1'
             Set-Content -LiteralPath $catalog -Value "@{ Items = @(`n@{ Id='Cache'; Name='Test cache'; Group='Safe'; Platform='Any'; Mode='Contents'; Path=@('$(Join-Path $Base 'p2')'); What='Test files.'; IfGone='They come back.' }`n) }"

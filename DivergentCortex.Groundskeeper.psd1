@@ -24,12 +24,12 @@
 
     .DESCRIPTION
         Declares the exported command surface and module metadata. Loading logic
-        lives in Groundskeeper.psm1.
+        lives in DivergentCortex.Groundskeeper.psm1.
 #>
 
 @{
-    RootModule        = 'Groundskeeper.psm1'
-    ModuleVersion     = '2026.12.30.119'
+    RootModule        = 'DivergentCortex.Groundskeeper.psm1'
+    ModuleVersion     = '2026.12.31.127'
     GUID              = 'f2088fcb-8e06-4816-83fc-fbc0cc92d5ca'
     Author            = 'Curtis Leggett'
     CompanyName       = 'Divergent Cortex'
@@ -44,7 +44,7 @@
         'Show-Groundskeeper',
         'Test-GroundskeeperDrive'
     )
-    FormatsToProcess = @('Groundskeeper.Format.ps1xml')
+    FormatsToProcess = @('DivergentCortex.Groundskeeper.Format.ps1xml')
     AliasesToExport   = @()
     CmdletsToExport   = @()
     VariablesToExport = @('SyncHash')

@@ -16,7 +16,7 @@
 
 BeforeAll {
     $script:ModuleRoot = Split-Path -Parent $PSScriptRoot
-    Remove-Module Groundskeeper -Force -ErrorAction SilentlyContinue
+    Remove-Module DivergentCortex.Groundskeeper -Force -ErrorAction SilentlyContinue
     Import-Module (Join-Path $script:ModuleRoot 'DivergentCortex.Groundskeeper.psd1') -Force -ErrorAction Stop
 
     $script:Base = Join-Path $TestDrive 'html-fixture'
@@ -39,7 +39,7 @@ BeforeAll {
 ) }
 "@
     Set-Content -LiteralPath $script:Catalog -Value $text
-    Mock Get-KeeperActiveProcessPath -ModuleName Groundskeeper { [pscustomobject]@{ Success = $true; Paths = @(); Seats = @(); Holders = @(); ProcessCount = 1; Unreadable = 0; Reduced = $false } }
+    Mock Get-KeeperActiveProcessPath -ModuleName DivergentCortex.Groundskeeper { [pscustomobject]@{ Success = $true; Paths = @(); ProcessCount = 1; Unreadable = 0; Reduced = $false } }
     $script:ExpectedRoot = $null
     if ($IsLinux) {
         $duText = @(& du -x -B1 -s $script:Base 2>$null)
@@ -115,7 +115,7 @@ Describe 'Get-Groundskeeper -Html' {
 
 Describe 'Get-KeeperHtmlReport refusals' {
     It 'refuses a file name that is not .html or .htm and writes nothing' {
-        InModuleScope Groundskeeper -Parameters @{ Base = $script:Base; Catalog = $script:Catalog } {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Base = $script:Base; Catalog = $script:Catalog } {
             param($Base, $Catalog)
             $target = Join-Path $TestDrive 'report.txt'
             $result = Get-KeeperHtmlReport -Path $Base -CatalogPath $Catalog -OutFile $target
@@ -126,7 +126,7 @@ Describe 'Get-KeeperHtmlReport refusals' {
     }
 
     It 'refuses a path outside TestDrive while a test runs and writes nothing' {
-        InModuleScope Groundskeeper -Parameters @{ Base = $script:Base; Catalog = $script:Catalog } {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Base = $script:Base; Catalog = $script:Catalog } {
             param($Base, $Catalog)
             $target = Join-Path ([System.IO.Path]::GetTempPath()) 'keeper-html-must-not-exist.html'
             $result = Get-KeeperHtmlReport -Path $Base -CatalogPath $Catalog -OutFile $target
@@ -137,7 +137,7 @@ Describe 'Get-KeeperHtmlReport refusals' {
     }
 
     It 'reports a folder that does not exist without writing a file' {
-        InModuleScope Groundskeeper -Parameters @{ Base = $script:Base; Catalog = $script:Catalog } {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Base = $script:Base; Catalog = $script:Catalog } {
             param($Base, $Catalog)
             $target = Join-Path $TestDrive 'missing.html'
             $result = Get-KeeperHtmlReport -Path (Join-Path $Base 'no-such-folder') -CatalogPath $Catalog -OutFile $target -Finding @()
@@ -175,7 +175,7 @@ Describe 'Report folder setting' {
     }
 
     It 'ships reports as the default folder and falls back to it for a missing or invalid file' {
-        InModuleScope Groundskeeper {
+        InModuleScope DivergentCortex.Groundskeeper {
             $shipped = Get-KeeperSetting
             $shipped.Success | Should -BeTrue
             $shipped.Source | Should -Be 'File'
@@ -192,8 +192,8 @@ Describe 'Report folder setting' {
         }
     }
 
-    It 'resolves a relative folder under the Groundskeeper folder, where a test run may not write' {
-        InModuleScope Groundskeeper -Parameters @{ Base = $script:Base; Catalog = $script:Catalog } {
+    It 'resolves a relative folder under the module folder, where a test run may not write' {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Base = $script:Base; Catalog = $script:Catalog } {
             param($Base, $Catalog)
             $settings = Join-Path $TestDrive 'settings-relative.psd1'
             Set-Content -LiteralPath $settings -Value "@{ ReportFolder = 'reports' }"

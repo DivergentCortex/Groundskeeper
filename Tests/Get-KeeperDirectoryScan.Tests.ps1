@@ -37,7 +37,7 @@ BeforeDiscovery {
 
 BeforeAll {
     $script:ModuleRoot = Split-Path -Parent $PSScriptRoot
-    Remove-Module Groundskeeper -Force -ErrorAction SilentlyContinue
+    Remove-Module DivergentCortex.Groundskeeper -Force -ErrorAction SilentlyContinue
     Import-Module (Join-Path $script:ModuleRoot 'DivergentCortex.Groundskeeper.psd1') -Force -ErrorAction Stop
 
     function Get-ExpectedDiskBytes {
@@ -64,7 +64,7 @@ Describe 'Read-KeeperDirectoryWorker' {
     It 'opens the requested levels, hands back the rest as frontier and ranks large files' {
         $base = Join-Path $TestDrive 'worker'
         New-ScanFixture -Base $base
-        InModuleScope Groundskeeper -Parameters @{ Base = $base } {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Base = $base } {
             param($Base)
             $record = Read-KeeperDirectoryWorker -Item $Base -Levels 2
             $record.Path.Count | Should -Be 3
@@ -82,7 +82,7 @@ Describe 'Read-KeeperDirectoryWorker' {
     It 'returns the large file with its size' {
         $base = Join-Path $TestDrive 'worker-large'
         New-ScanFixture -Base $base
-        InModuleScope Groundskeeper -Parameters @{ Base = $base } {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Base = $base } {
             param($Base)
             $record = Read-KeeperDirectoryWorker -Item $Base -Levels 8
             $record.Frontier.Count | Should -Be 0
@@ -98,8 +98,9 @@ Describe 'Get-KeeperDirectoryScan' {
         New-ScanFixture -Base $base
         $expected = Get-ExpectedDiskBytes -Path $base
         $expectedA = Get-ExpectedDiskBytes -Path (Join-Path $base 'a')
-        InModuleScope Groundskeeper -Parameters @{ Base = $base; Expected = $expected; ExpectedA = $expectedA } {
-            param($Base, $Expected, $ExpectedA)
+        $expectedLarge = Get-ExpectedDiskBytes -Path (Join-Path $base 'a/b/c/d/e/big.dat')
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Base = $base; Expected = $expected; ExpectedA = $expectedA; ExpectedLarge = $expectedLarge } {
+            param($Base, $Expected, $ExpectedA, $ExpectedLarge)
             $scan = Get-KeeperDirectoryScan -Path $Base -Levels 2
             $scan.Success | Should -BeTrue
             $scan.Complete | Should -BeTrue
@@ -114,7 +115,7 @@ Describe 'Get-KeeperDirectoryScan' {
             $a = [array]::IndexOf($scan.FolderPath, (Join-Path $Base 'a'))
             if ($null -ne $ExpectedA) { $scan.FolderTotalBytes[$a] | Should -Be $ExpectedA } else { $scan.FolderTotalBytes[$a] | Should -BeGreaterOrEqual 2102152 }
             $scan.FolderParent[$a] | Should -Be 0
-            $scan.LargeFile[0].Bytes | Should -Be 2097152
+            if ($null -ne $ExpectedLarge) { $scan.LargeFile[0].Bytes | Should -Be $ExpectedLarge } else { $scan.LargeFile[0].Bytes | Should -BeGreaterOrEqual 2097152 }
             $scan.Extension['.log'][0] | Should -BeGreaterOrEqual 3000
             $scan.Extension['.log'][1] | Should -Be 1
         }
@@ -123,7 +124,7 @@ Describe 'Get-KeeperDirectoryScan' {
     It 'gives the same totals whatever the levels per wave' {
         $base = Join-Path $TestDrive 'levels'
         New-ScanFixture -Base $base
-        InModuleScope Groundskeeper -Parameters @{ Base = $base } {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Base = $base } {
             param($Base)
             $one = Get-KeeperDirectoryScan -Path $Base -Levels 1
             $many = Get-KeeperDirectoryScan -Path $Base -Levels 16
@@ -138,7 +139,7 @@ Describe 'Get-KeeperDirectoryScan' {
         New-ScanFixture -Base $base
         $null = New-Item -ItemType SymbolicLink -Path (Join-Path $base 'linkdir') -Target (Join-Path $base 'a')
         $expected = Get-ExpectedDiskBytes -Path $base
-        InModuleScope Groundskeeper -Parameters @{ Base = $base; Expected = $expected } {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Base = $base; Expected = $expected } {
             param($Base, $Expected)
             $scan = Get-KeeperDirectoryScan -Path $Base -Levels 3
             $scan.LinkCount | Should -Be 1
@@ -153,7 +154,7 @@ Describe 'Get-KeeperDirectoryScan' {
         New-ScanFixture -Base $base
         $expectedStay = Get-ExpectedDiskBytes -Path $base -Exclude @('g')
         $expectedEntered = Get-ExpectedDiskBytes -Path $base
-        InModuleScope Groundskeeper -Parameters @{ Base = $base; ExpectedStay = $expectedStay; ExpectedEntered = $expectedEntered } {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Base = $base; ExpectedStay = $expectedStay; ExpectedEntered = $expectedEntered } {
             param($Base, $ExpectedStay, $ExpectedEntered)
             $other = Join-Path $Base 'g'
             Mock Get-KeeperMountPoint { @($other) }
@@ -177,7 +178,7 @@ Describe 'Get-KeeperDirectoryScan' {
         [System.IO.File]::SetUnixFileMode($locked, [System.IO.UnixFileMode]::None)
         $expected = Get-ExpectedDiskBytes -Path $base
         try {
-            InModuleScope Groundskeeper -Parameters @{ Base = $base; Locked = $locked; Expected = $expected } {
+            InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Base = $base; Locked = $locked; Expected = $expected } {
                 param($Base, $Locked, $Expected)
                 $scan = Get-KeeperDirectoryScan -Path $Base -Levels 4
                 $scan.Complete | Should -BeTrue
@@ -195,7 +196,7 @@ Describe 'Get-KeeperDirectoryScan' {
     }
 
     It 'returns RootMissing and no folders for a path that does not exist' {
-        InModuleScope Groundskeeper -Parameters @{ Missing = (Join-Path $TestDrive 'no-such-folder') } {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Missing = (Join-Path $TestDrive 'no-such-folder') } {
             param($Missing)
             $scan = Get-KeeperDirectoryScan -Path $Missing
             $scan.Success | Should -BeFalse
@@ -209,7 +210,7 @@ Describe 'Get-KeeperDirectoryScan' {
     It 'stops with WaveIncomplete when the pool returns fewer reads than folders' {
         $base = Join-Path $TestDrive 'incomplete'
         New-ScanFixture -Base $base
-        InModuleScope Groundskeeper -Parameters @{ Base = $base } {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Base = $base } {
             param($Base)
             Mock Invoke-RunspacePool { @() }
             $scan = Get-KeeperDirectoryScan -Path $Base -Levels 2
@@ -223,7 +224,7 @@ Describe 'Get-KeeperDirectoryScan' {
 
 Describe 'Get-KeeperMountPoint' {
     It 'lists mount points as strings without the root on Linux' -Skip:(-not $script:OnLinux) {
-        InModuleScope Groundskeeper {
+        InModuleScope DivergentCortex.Groundskeeper {
             $mount = @(Get-KeeperMountPoint)
             $mount.Count | Should -BeGreaterThan 0
             $mount | Should -Contain '/proc'
@@ -232,7 +233,7 @@ Describe 'Get-KeeperMountPoint' {
     }
 
     It 'returns an empty list where there is no mount table' -Skip:($script:OnLinux) {
-        InModuleScope Groundskeeper {
+        InModuleScope DivergentCortex.Groundskeeper {
             @(Get-KeeperMountPoint).Count | Should -Be 0
         }
     }

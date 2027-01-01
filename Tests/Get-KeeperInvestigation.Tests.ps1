@@ -16,7 +16,7 @@
 
 BeforeAll {
     $script:ModuleRoot = Split-Path -Parent $PSScriptRoot
-    Remove-Module Groundskeeper -Force -ErrorAction SilentlyContinue
+    Remove-Module DivergentCortex.Groundskeeper -Force -ErrorAction SilentlyContinue
     Import-Module (Join-Path $script:ModuleRoot 'DivergentCortex.Groundskeeper.psd1') -Force -ErrorAction Stop
 
     function New-Payload {
@@ -78,7 +78,7 @@ Describe 'Get-Groundskeeper -Investigate' {
 
 Describe 'Get-KeeperInvestigation by name' {
     It 'finds a place by words from its name in supplied finder records' {
-        $outcome = InModuleScope Groundskeeper -Parameters @{ Base = $script:Base } {
+        $outcome = InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Base = $script:Base } {
             param($Base)
             $finding = @([pscustomobject]@{ RecordType = 'StorageFinding'; Name = 'Model library'; Id = 'ModelLibrary'; Path = $Base; PathList = @($Base); Why = 'Models that are downloaded again.' })
             Get-KeeperInvestigation -Target 'library' -Finding $finding
@@ -89,7 +89,7 @@ Describe 'Get-KeeperInvestigation by name' {
     }
 
     It 'says so when the text matches no folder or place' {
-        $outcome = InModuleScope Groundskeeper {
+        $outcome = InModuleScope DivergentCortex.Groundskeeper {
             Get-KeeperInvestigation -Target 'no-such-place-anywhere' -Finding @()
         }
         $outcome.Success | Should -BeFalse
