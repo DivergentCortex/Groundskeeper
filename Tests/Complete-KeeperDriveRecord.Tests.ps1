@@ -18,7 +18,7 @@ Describe 'Drive record text' {
         $reason = [regex]::Matches(($code -join "`n"), "(?:record|Record|answer)\.Reason = '([A-Za-z ]+)'|-Reason ([A-Z]\w+)") |
             ForEach-Object { "$($_.Groups[1].Value)$($_.Groups[2].Value)" } | Sort-Object -Unique
         $reason.Count | Should -BeGreaterThan 20
-        InModuleScope Groundskeeper -Parameters @{ Reason = $reason } {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Reason = $reason } {
             param($Reason)
             # the surface scan writes these two itself
             $missing = $Reason | Where-Object { $_ -notin 'ConnectionUnstable', 'VolumeNotEmpty' -and (Get-KeeperReasonText -Reason $_ -Target 'X') -like '*did not finish (*' }
@@ -27,9 +27,9 @@ Describe 'Drive record text' {
     }
 
     It 'keeps every property and shows words instead of the code' {
-        $record = InModuleScope Groundskeeper { New-KeeperDriveHealthRecord -Device '/dev/fixture' -Source smartctl -CheckedAt (Get-Date) }
+        $record = InModuleScope DivergentCortex.Groundskeeper { New-KeeperDriveHealthRecord -Device '/dev/fixture' -Source smartctl -CheckedAt (Get-Date) }
         $record.Reason = 'SmartQueryIncomplete'
-        Mock Get-KeeperDriveHealth -ModuleName Groundskeeper { [pscustomobject]@{ Success = $true; Drive = @($record) } }.GetNewClosure()
+        Mock Get-KeeperDriveHealth -ModuleName DivergentCortex.Groundskeeper { [pscustomobject]@{ Success = $true; Drive = @($record) } }.GetNewClosure()
         $result = Get-GroundskeeperDriveHealth
         $result.Reason | Should -Be SmartQueryIncomplete
         $result.PSObject.Properties.Name | Should -Contain PendingSectors

@@ -22,12 +22,12 @@ function Complete-KeeperDriveRecord {
         #  \====================================================================/
     .DESCRIPTION
         Runs once per record as it leaves a public command. The type name selects the short
-        table in Groundskeeper.Format.ps1xml. Every property stays on the record. A message
+        table in DivergentCortex.Groundskeeper.Format.ps1xml. Every property stays on the record. A message
         written by the check itself is kept.
     .PARAMETER Record
         Drive test or drive health record.
     .PARAMETER TypeName
-        Type name from Groundskeeper.Format.ps1xml.
+        Type name from DivergentCortex.Groundskeeper.Format.ps1xml.
     .OUTPUTS
         The same record.
     #>
