@@ -40,10 +40,29 @@ function Invoke-Groundskeeper {
     .PARAMETER Force
         With -Apply, skips the questions. Without -Apply it changes nothing. A place you named
         with -Path or -ItemId is removed even when a running program has it open. With nothing
-        named, a place in use is still skipped.
+        named, a place in use is still skipped. Backup, archive and Trash operations
+        refuse to remove a busy source even with -Force.
     .PARAMETER Path
-        Files or folders to delete for good, whatever they are. Each is taken literally, so
-        wildcards are not expanded. Without -Apply it only shows their size and status.
+        Literal paths. Without a destination switch, -Apply permanently deletes the named items.
+        Supply one source per local backup. Preview is the default for every operation.
+    .PARAMETER BackupTo
+        Copy to a new, exact path under an existing parent. Verify every file with SHA-256
+        before replacing the source with a symbolic link. Use -KeepSource for a copy only.
+    .PARAMETER VerifyBackup
+        Check an existing copy at this exact path. With -Apply replace the source with a
+        link only on a full match. Include -KeepSource to check without removing anything.
+    .PARAMETER KeepSource
+        Retain the original after a local backup or comparison.
+    .PARAMETER GoogleDrive
+        Upload under a configured rclone Google Drive remote:folder. Show live transfer
+        statistics and verify each file by size and MD5. Always keep the local original.
+    .PARAMETER Archive
+        Create a new ZIP in the nearest project .archive folder, read back every entry
+        and keep the source. A Git root can start a new archive.
+    .PARAMETER RemoveSource
+        With -Archive, remove the source after verifying the ZIP and rechecking the original.
+    .PARAMETER Trash
+        Move each named path to system Trash or the Recycle Bin. There is no permanent fallback.
     .PARAMETER CatalogPath
         Path to a trusted catalog. Defaults to Config/StorageCatalog.psd1.
         Review custom entries before allowing removal.
@@ -70,7 +89,15 @@ function Invoke-Groundskeeper {
         Invoke-Groundskeeper -Path ~/vm/old-server.vmdk, ~/Videos/raw -Apply
 
         Deletes one file and one folder, asking about each, and logs what went.
+    .EXAMPLE
+        Invoke-Groundskeeper -Path ./reports -GoogleDrive 'work:Backups' -Apply
+        Upload with rclone progress and check the remote files. Keep local reports.
+    .EXAMPLE
+        Invoke-Groundskeeper -Path ./notes -Archive -Apply
+        Verify a new project ZIP and keep the notes.
     .OUTPUTS
+        Destination operations return a PathAction record with Status, Verified, Reason,
+        LogPath and source SizeBytes. Drive verification also reports each file.
         PSCustomObject. Preview lists findings, totals and drive space. With -Apply,
         inspect each Status and the CleanupTotal record. SizeBytes reports space freed.
         FailedCount, SkippedCount and DeclinedCount explain incomplete cleanup.
@@ -87,13 +114,54 @@ function Invoke-Groundskeeper {
         [switch]$Apply,
         [switch]$Force,
         [Parameter(Mandatory=$true, ParameterSetName='Path')]
+        [Parameter(Mandatory=$true, ParameterSetName='BackupTo')]
+        [Parameter(Mandatory=$true, ParameterSetName='VerifyBackup')]
+        [Parameter(Mandatory=$true, ParameterSetName='GoogleDrive')]
+        [Parameter(Mandatory=$true, ParameterSetName='Archive')]
+        [Parameter(Mandatory=$true, ParameterSetName='Trash')]
         [ValidateNotNullOrEmpty()]
         [string[]]$Path,
+        [Parameter(Mandatory=$true, ParameterSetName='BackupTo')]
+        [ValidateNotNullOrEmpty()]
+        [string]$BackupTo,
+        [Parameter(Mandatory=$true, ParameterSetName='VerifyBackup')]
+        [ValidateNotNullOrEmpty()]
+        [string]$VerifyBackup,
+        [Parameter(Mandatory=$true, ParameterSetName='GoogleDrive')]
+        [ValidateNotNullOrEmpty()]
+        [string]$GoogleDrive,
+        [Parameter(Mandatory=$true, ParameterSetName='Archive')]
+        [switch]$Archive,
+
+        [Parameter(ParameterSetName='Archive')]
+        [switch]$RemoveSource,
+        [Parameter(Mandatory=$true, ParameterSetName='Trash')]
+        [switch]$Trash,
+        [Parameter(ParameterSetName='BackupTo')]
+        [Parameter(ParameterSetName='VerifyBackup')]
+        [switch]$KeepSource,
         [Parameter(ParameterSetName='Catalog')]
         [string]$CatalogPath=(Join-Path (Join-Path $script:KeeperRoot 'Config') 'StorageCatalog.psd1'),
         [Parameter(ParameterSetName='Catalog')]
         [string[]]$ItemId=@()
     )
+
+    $operation = $PSCmdlet.ParameterSetName
+    if ($operation -notin 'Catalog', 'Path') {
+        if ($PSBoundParameters[$operation] -is [switch] -and -not $PSBoundParameters[$operation]) {
+            Write-Log "Disabled action $operation. No files changed." -Severity Warning -WriteBackToHost $true
+            return
+        }
+        if ($Path.Count -ne 1 -and $operation -in 'BackupTo', 'VerifyBackup') {
+            Write-Log 'Specify one source for each exact backup destination.' -Severity Warning -WriteBackToHost $true
+            return
+        }
+        if ($operation -eq 'Archive') { $KeepSource = !$RemoveSource }
+        foreach ($sourceText in $Path) {
+            Invoke-KeeperPathAction -SourceText $sourceText -Operation $operation -Destination $PSBoundParameters[$operation] -KeepSource:$KeepSource -Apply:$Apply -Force:$Force
+        }
+        return
+    }
 
     Write-Log "Starting Invoke-Groundskeeper (apply=$([bool]$Apply), force=$([bool]$Force), catalog='$CatalogPath')" -Severity Info
     if ($Force -and $Apply -and -not $PSBoundParameters.ContainsKey('Confirm')) { $ConfirmPreference = 'None' }

@@ -62,6 +62,29 @@ Invoke-Groundskeeper -Path ~/vm/old-server.vmdk, ~/Videos/raw -Apply
 
 The first line shows the sizes and whether a program has them open. The second asks about each one and deletes it for good. With `-Force` it does not ask, and it also deletes a path that is in use. Close the program first when you can.
 
+### Back up, archive or move a path to Trash
+
+Run these previews in PowerShell. Check the printed source, destination and action, then add `-Apply` to the command you want. Plain `-Path` with `-Apply` permanently deletes the named item.
+
+```powershell
+Invoke-Groundskeeper -Path ./reports -BackupTo /mnt/backup/reports -KeepSource
+Invoke-Groundskeeper -Path ./reports -VerifyBackup /mnt/backup/reports -KeepSource
+Invoke-Groundskeeper -Path ./reports -GoogleDrive 'work:Backups'
+Invoke-Groundskeeper -Path ./reports -Archive
+Invoke-Groundskeeper -Path ./reports -Archive -RemoveSource
+Invoke-Groundskeeper -Path ./reports -Trash
+```
+
+**Local copies.** Mount the target and check the volume first. Supply one source and its exact destination under an existing parent. `-BackupTo` creates a new copy. `-VerifyBackup` checks an existing copy without writing to it. Both compare tree entries and SHA-256 file hashes. **Omitting `-KeepSource` replaces the original with a symbolic link to the verified destination** after a final source check. Keep that destination mounted. File content checks do not certify ownership, ACLs, hard-link relationships or extended attributes.
+
+**Google Drive.** Configure a Google Drive remote with `rclone config` first. The example sends reports to `work:Backups/reports`. Groundskeeper runs rclone in the foreground with `--progress --stats=1s --checksum --immutable`. It refuses links and conflicting changes, checks remote sizes and MD5 hashes per file and always keeps the original. A failed transfer may leave files on Drive. Check each DriveUploadFile record and the final PathAction status.
+
+**Project ZIP.** Groundskeeper looks upwards for an existing `.archive` directory or a Git root where it can create one. Each run adds a timestamped ZIP with project-relative paths. It reads every entry back and compares SHA-256 hashes. Relative links within the tree become text markers. Add `-RemoveSource` only when you want the verified ZIP to replace the original content. No link is left for this operation.
+
+**Trash.** Groundskeeper uses Linux `gio trash` or the Windows Recycle Bin. If unavailable, the operation fails without falling back to permanent deletion. Restore through the desktop Trash or Recycle Bin.
+
+Watch the foreground progress and check Status, Reason and LogPath. SizeBytes measures source data. If interrupted, check the log for a `.partial-…` staging path or a `.verified-…` original awaiting cleanup. Inspect both locations before retrying. Stop applications writing to the source or destination before starting.
+
 ### Live page options
 
 `Show-Groundskeeper -Port` picks the port, `-NoBrowser` prints the address instead of opening it, and `-IdleMinutes` changes the 30-minute limit. Anyone who has the address while the page runs can use it, so do not share it.

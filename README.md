@@ -67,11 +67,25 @@ Run it from a normal session. When a drive check needs administrator rights, the
 
 `Get-Help <command> -Full` has the parameters, examples and risks.
 
+## Choose a destination
+
+These commands preview the action. Add `-Apply` to run it in the foreground. Check the displayed source and destination first.
+
+```powershell
+Invoke-Groundskeeper -Path ./data -BackupTo /mnt/backup/data -KeepSource
+Invoke-Groundskeeper -Path ./data -VerifyBackup /mnt/backup/data -KeepSource
+Invoke-Groundskeeper -Path ./data -GoogleDrive 'work:Reports'
+Invoke-Groundskeeper -Path ./data -Archive
+Invoke-Groundskeeper -Path ./data -Trash
+```
+
+For either local backup option, omitting `-KeepSource` replaces the original with a link to the verified copy when applied. Google Drive uploads always keep the original. See the [runbook](docs/RUNBOOK.md) for verification, project archives and recovery.
+
 ## Before it deletes anything
 
 - `Invoke-Groundskeeper` is a preview until you add `-Apply`.
 - Each place is checked again right before it is emptied. It must still exist, must not be a link, and must not be open in a running program.
-- A cleanup place keeps its folder and loses the contents. A file or folder you name with `-Path` goes completely. Every removal is logged.
+- A cleanup place keeps its folder and loses the contents. Plain `-Path` with `-Apply` permanently removes the named item. `-Trash` requests recoverable removal. `-Archive` keeps the original unless you add `-RemoveSource`. Every removal is logged.
 - It refuses a whole drive, your home folder and any folder that holds it.
 - AI models, git repositories, browser profiles and system stores are never listed as Safe to clean.
 

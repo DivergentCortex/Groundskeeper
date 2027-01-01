@@ -1,5 +1,11 @@
 # Changelog
 
+## [2027.01.01.134] - Verified backups, project archives, Google Drive and Trash
+
+Invoke-Groundskeeper can verify a local copy before replacing the original with a link,
+create and verify a project ZIP, upload with visible rclone progress and per-file checks,
+or move named items to native Trash. All actions preview by default.
+
 ## [2027.01.01.133] - Invoke-Groundskeeper help lists all four refusals
 Invoke-Groundskeeper help lists all four refusals
 

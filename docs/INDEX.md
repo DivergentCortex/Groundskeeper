@@ -24,7 +24,8 @@ After import, use `Get-Command -Module DivergentCortex.Groundskeeper` to list co
 ## Private helpers
 
 - `Private/Catalog/`: catalog loading and validation, path expansion, tool cache discovery, and catalog place records.
-- `Private/Cleanup/`: safe-place cleanup, its test boundary, and the Pester-only restriction on paths outside `TestDrive` or through a reparse point.
+- `Private/Cleanup/`: catalog cleanup and the Pester test boundary. `Invoke-KeeperPathAction.ps1` coordinates named operations, `TransferVerification.ps1` checks source trees and hashes streams, `VerifiedRemoval.ps1` handles local copies and ZIPs, and `NativeDestinations.ps1` handles rclone and system Trash.
+- `Tests/Invoke-Groundskeeper.PathActions.Tests.ps1`: disposable file operations, failure handling and local rclone transport.
 - `Private/DriveTesting/`: the drive picker. The tests sit in subfolders.
   - `Access/`: administrator rights, sudo and UAC approval.
   - `Health/`: drive inventory, SMART and Windows health counters.

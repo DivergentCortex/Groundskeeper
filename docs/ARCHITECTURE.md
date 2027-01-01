@@ -5,7 +5,7 @@ Groundskeeper exports five commands. Each public function reads its parameters, 
 | Command | Entry point in `Private/` |
 | --- | --- |
 | `Get-Groundskeeper` | `Get-KeeperStorageFinding`, `Get-KeeperInvestigation`, `Get-KeeperMap`, `Get-KeeperHtmlReport` |
-| `Invoke-Groundskeeper` | `Invoke-KeeperStorageCleanup` |
+| `Invoke-Groundskeeper` | `Invoke-KeeperStorageCleanup` for direct cleanup or `Invoke-KeeperPathAction` for an explicit destination |
 | `Show-Groundskeeper` | `New-KeeperLiveSession`, `Invoke-KeeperLiveRequest` |
 | `Get-GroundskeeperDriveHealth` | `Get-KeeperDriveHealth` |
 | `Test-GroundskeeperDrive` | `Invoke-KeeperDriveSelection`, `Test-KeeperDriveRead`, `Test-KeeperDriveWrite`, `Test-KeeperDriveSurface`, `Test-KeeperDriveCapacity` |
