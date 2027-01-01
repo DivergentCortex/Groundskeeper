@@ -94,6 +94,7 @@ function Get-KeeperCatalogPlace {
             $fallback 
         } }
 
+    $mountPoints = @(Get-KeeperMountPoint)
     $usable = {
         param($full, $group, $id)
         try {
@@ -102,9 +103,9 @@ function Get-KeeperCatalogPlace {
             if ($group -ne 'Investigate' -or @($ItemId).Count -gt 0) {
                 $isRoot = [System.IO.Path]::GetPathRoot($full).TrimEnd([char[]]@('/', '\')) -eq $full.TrimEnd([char[]]@('/', '\'))
                 $holdsHome = @($homeSpelling | Where-Object { ($_ + $separator).StartsWith($full.TrimEnd([char[]]@('/', '\')) + $separator, [System.StringComparison]::OrdinalIgnoreCase) }).Count -gt 0
-                $isMount = $chosen -and @(Get-KeeperMountPoint) -ccontains $full
+                $isMount = $mountPoints -contains $full
                 if ($isRoot -or $holdsHome -or $isMount) {
-                    Write-Log "CatalogPlace refused '$full' of '$id': a removable entry may not be a whole drive, the home folder or a folder that holds it" -Severity Warning -WriteBackToHost $chosen
+                    Write-Log "CatalogPlace refused '$full' of '$id': a removable entry may not be a whole drive, a mount point, the home folder or a folder that holds it" -Severity Warning -WriteBackToHost $chosen
                     return $false
                 }
             }

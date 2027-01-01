@@ -61,7 +61,7 @@ Run it from a normal session. When a drive check needs administrator rights, the
 | --- | --- |
 | `Show-Groundskeeper` | Opens the page where you review and confirm cleanup |
 | `Get-Groundskeeper` | Lists what is using space. `-Investigate` looks inside one place, `-Tree` maps a folder, `-Html` saves a report |
-| `Invoke-Groundskeeper` | Previews cleanup. `-Apply` empties the safe places, asking about each one. `-Path` deletes the files and folders you name |
+| `Invoke-Groundskeeper` | Previews cleanup. `-Apply` empties eligible Safe places. Permanent removal of named paths and Investigate IDs requires YES for each item |
 | `Get-GroundskeeperDriveHealth` | Shows the health each drive reports |
 | `Test-GroundskeeperDrive` | Lets you pick a drive and check it |
 
@@ -84,7 +84,7 @@ For either local backup option, omitting `-KeepSource` replaces the original wit
 ## Before it deletes anything
 
 - `Invoke-Groundskeeper` is a preview until you add `-Apply`.
-- Each place is checked again right before it is emptied. It must still exist, must not be a link, and must not be open in a running program.
+- Groundskeeper rechecks each place and refuses links, drives, mount points and home directories. Only `-Force` on a named target permits removal while busy. Permanent removal of a literal path or Investigate ID requires YES even with `-Force` or `-Confirm:$false`.
 - A cleanup place keeps its folder and loses the contents. Plain `-Path` with `-Apply` permanently removes the named item. `-Trash` requests recoverable removal. `-Archive` keeps the original unless you add `-RemoveSource`. Every removal is logged.
 - It refuses a whole drive, your home folder and any folder that holds it.
 - AI models, git repositories, browser profiles and system stores are never listed as Safe to clean.

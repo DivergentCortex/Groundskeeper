@@ -1,5 +1,14 @@
 # Changelog
 
+## [2027.01.01.137] - Protect mounted catalog folders and record confirmation outcomes
+Protect mounted catalog folders and record confirmation outcomes
+
+Apply mount protection to selected Investigate IDs. Log each confirmation decision and native fixture measurement through Witness. Archive the one-off storage check and document how Force and explicit selection interact.
+
+Files changed:
+- scripts/Test-StorageReview.ps1: removed
+- DivergentCortex.Groundskeeper.psd1: line 32
+
 ## [2027.01.01.136] - Verify path operations at the point of execution
 Verify path operations at the point of execution
 

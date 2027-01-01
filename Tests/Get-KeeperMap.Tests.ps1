@@ -27,11 +27,20 @@ BeforeAll {
         param([string]$Path, [switch]$OwnOnly)
         if (-not $IsLinux) { return $null }
         $arguments = if ($OwnOnly) { @('-x', '-B1', '-S', $Path) } else { @('-x', '-B1', '-s', $Path) }
-        $text = @(& du @arguments 2>&1)
-        if ($LASTEXITCODE -ne 0 -or !$text.Count) {
-            Write-Error "du failed for '$Path' (exit $LASTEXITCODE). $($text -join ' ')" -ErrorAction Stop
+        Write-Log "Measuring expected bytes with du for '$Path'" -Severity Verbose
+        try {
+            $text = @(& du @arguments 2>&1)
+            if ($LASTEXITCODE -ne 0 -or !$text.Count) {
+                Write-Log "du failed for '$Path' (exit $LASTEXITCODE). $($text -join ' ')" -Severity Error
+                return -1L
+            }
+            $bytes = [long](([string]$text[-1]) -split '\s+')[0]
+            Write-Log "du measured $bytes bytes for '$Path'" -Severity Verbose
+            return $bytes
+        } catch {
+            Write-Log "du failed for '$Path' with $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Error
+            return -1L
         }
-        [long](([string]($text | Select-Object -Last 1)) -split '\s+')[0]
     }
 
     function New-MapFixture {

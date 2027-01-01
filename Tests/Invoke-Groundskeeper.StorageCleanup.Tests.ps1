@@ -193,6 +193,15 @@ Describe 'Invoke-Groundskeeper storage cleanup' {
         $row.Path | Should -Be (Join-Path $fixture.Outside 'keep.txt')
     }
 
+    It 'refuses an Investigate ID whose folder is a mount point' {
+        $fixture = New-CleanupFixture -Name 'mounted'
+        $mount = $fixture.Models
+        Mock Get-KeeperMountPoint -ModuleName DivergentCortex.Groundskeeper { @($mount) }
+        $null = Invoke-Groundskeeper -Apply -Force -CatalogPath $fixture.Catalog -ItemId Models
+        Test-Path (Join-Path $fixture.Models 'model.bin') | Should -BeTrue
+        Should -Invoke Read-Host -ModuleName DivergentCortex.Groundskeeper -Times 0 -Exactly
+    }
+
     It 'limits the cleanup to the ids asked for' {
         # Confirm the selected Investigate item only.
         $fixture = New-CleanupFixture -Name 'idfilter'

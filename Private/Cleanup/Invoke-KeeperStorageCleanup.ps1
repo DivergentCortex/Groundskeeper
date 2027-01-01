@@ -1,10 +1,20 @@
 function Confirm-KeeperRemoval {
+    <#
+    .SYNOPSIS
+        Ask for confirmation before permanent removal.
+    .DESCRIPTION
+        A named path or Investigate location needs a separate YES for each item.
+        An unavailable prompt leaves the item untouched.
+    #>
     param([string]$Target, [string]$Action)
     try {
+        Write-Log "Requesting permanent removal confirmation for $Target" -Severity Info
         $answer = Read-Host "$Action at $Target? Type YES to confirm permanent removal"
-        return $answer -ceq 'YES'
+        $confirmed = $answer -ceq 'YES'
+        Write-Log "Permanent removal confirmation for $Target returned $confirmed" -Severity Verbose
+        return $confirmed
     } catch {
-        Write-Log "Cannot confirm removal of $Target. $($_.Exception.Message)" -Severity Warning
+        Write-Log "Cannot confirm removal of $Target. $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
         return $false
     }
 }
@@ -118,7 +128,6 @@ function Invoke-KeeperStorageCleanup {
             $target = "$($row.Name) ($size in $($row.FileCount) files at $($row.Path))"
             # Literal paths bypass catalog classification, so require a decision for each one.
             $needsReview = $byPath -or $row.Group -eq 'Investigate'
-            if ($needsReview -and !$named) { continue }
             $approved = if ($needsReview -and !$WhatIfPreference) {
                 Confirm-KeeperRemoval -Target $target -Action $action
             } else {
