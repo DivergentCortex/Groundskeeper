@@ -30,9 +30,10 @@ function Invoke-Groundskeeper {
 
         To delete anything else, name it. -Path deletes a file or a whole folder, and -ItemId
         empties a catalog place, whatever group it is in. Your choice is not second-guessed.
-        Three things cannot be named: a whole drive, the home folder or a folder that holds it,
-        and a folder with another drive mounted inside it. Links are removed without being
-        followed, every place is checked again right before its delete, and every removal is logged.
+        Four things cannot be named: a whole drive, the home folder or a folder that holds it,
+        a folder with another drive mounted inside it, and a link (name the real file or folder).
+        Links inside a folder are removed without being followed, every place is checked again
+        right before its delete, and every removal is logged.
     .PARAMETER Apply
         Delete after confirmation. Use -Apply -WhatIf to see proposed deletions. Deleted data
         cannot be restored by this command. A later application run may download caches again.
