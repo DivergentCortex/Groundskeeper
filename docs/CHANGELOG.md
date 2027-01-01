@@ -1,5 +1,21 @@
 # Changelog
 
+## [2027.01.01.129] - The storage finder and the delete accept a path or id the user names
+The storage finder and the delete accept a path or id the user names
+
+- Get-KeeperStorageFinding takes Path. Each named file or folder becomes a catalog entry for that run, so it gets the same existence, in-use and size checks as a listed place. A place named by ItemId or Path can be Ready whatever group it is in.
+- Remove-KeeperStorageItem no longer refuses a place because it is marked Investigate. A named path is deleted as a whole, a catalog folder is emptied as before, and Force removes a place that is in use.
+- The three helper files and the OpenOnly option started in 2027.01.01.128 are removed. The existing functions do the work.
+
+## [2027.01.01.128] - Progress lines, a faster place sort and clearer names in the storage report
+Progress lines, a faster place sort and clearer names in the storage report
+
+- Get-Groundskeeper now prints what it is doing at each step and a closing line, and its warnings show on screen even with ConsoleLog off. Before, a failed scan printed nothing at all.
+- Get-KeeperHitPlace checks each matched folder with set lookups instead of running through every known place. On a drive with about 50,000 matches the old version took 53 seconds with nothing on screen.
+- Folders found by a name or marker rule are named by where they are, such as webapp/site/node_modules, instead of repeating the rule name on every row.
+- Files dated in the future no longer give a negative age. The table shows "future" and LastUsed keeps the date.
+- Work in progress in the same entry: Remove-KeeperEntry, Get-KeeperChosenPath, Remove-KeeperChosenPath and the OpenOnly option were started for deleting a named path. They are replaced in the next entry by changes to the existing functions.
+
 ## [2026.12.31.127] - README pictures, shorter architecture guide, steadier scan test
 README pictures, shorter architecture guide, steadier scan test
 
