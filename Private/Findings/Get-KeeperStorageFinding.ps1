@@ -188,12 +188,20 @@ function Get-KeeperStorageFinding {
         }
     }
 
+    # the step lines print even when the console echo is off, so a long run never looks stuck
+    if ($catalogOnlyRun) {
+        Write-Log "Measuring $($place.Count) known cleanup place(s)" -Severity Info -WriteBackToHost $true
+    }
+    else {
+        Write-Log "Reading every folder on $($root -join ', '). This is the slow part and can take a few minutes on a full drive" -Severity Info -WriteBackToHost $true
+    }
     $scan = Get-KeeperDirectoryScan -Path $root.ToArray() -Levels 4 -NameSet $nameSet -MarkerSet $markerSet -ProgressActivity $activity @scanOption
     if (-not $scan.Success) {
         Write-Log "StorageFinding cannot size the places: scan ended with $($scan.Reason)" -Severity Warning
         return (& $outcome $false @() $rejected "ScanIncomplete:$($scan.Reason)" $scan.Seconds $null "ScanIncomplete:$($scan.Reason)" (Get-WindowsErrorCode -HResult 0x8007001F) $scan)
     }
     if (-not $catalogOnlyRun) {
+        Write-Log "Read $('{0:N0}' -f $scan.DirectoryCount) folders and $('{0:N0}' -f $scan.TotalFiles) files in $([int]$scan.Seconds) s. Picking out the caches, large folders and old files" -Severity Info -WriteBackToHost $true
         $claimedFolder = @($place | ForEach-Object { $_.Folder })
         $claimedGroup = @($place | ForEach-Object { $group = $_.Group; foreach ($folder in $_.Folder) {
                     $group 
@@ -213,6 +221,7 @@ function Get-KeeperStorageFinding {
     $holdKnown = $true
     $removable = @($place | Where-Object { $_.Origin -eq 'Catalog' -and $_.Group -eq 'Safe' -and $_.Mode -eq 'Contents' })
     if ($removable.Count -gt 0) {
+        Write-Log "Checking whether a running program is using any of the $($removable.Count) cache(s) that can be cleaned" -Severity Info -WriteBackToHost $true
         $holders = Get-KeeperActiveProcessPath -RootPrefix @($removable | ForEach-Object { $_.Folder })
         if ($holders.Success) {
             $held = @($holders.Paths) 
@@ -257,7 +266,8 @@ function Get-KeeperStorageFinding {
         else {
             $null 
         }
-        $ageDays = if ($newest -gt 0) {
+        # a file dated in the future has no age, LastUsed still carries its date
+        $ageDays = if ($newest -gt 0 -and $newest -le $reference.Ticks) {
             [int][math]::Floor(($reference - [datetime]::new($newest, [System.DateTimeKind]::Utc)).TotalDays) 
         }
         else {

@@ -74,11 +74,20 @@ function Get-KeeperHitPlace {
     $minimumOwn = [long]$Catalog.Review['FoundPlaceMinimumBytes']
     $minimumSafe = [long]$Catalog.Review['SmallPlaceBytes']
     $claimed = [System.Collections.Generic.HashSet[string]]::new($comparer)
-    $claimedInvestigate = [System.Collections.Generic.List[string]]::new()
+    # every folder above an existing place, so each hit needs one lookup instead of a pass over all places
+    $aboveClaimed = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
+    $investigateAbove = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
     for ($i = 0; $i -lt $ClaimedFolder.Count; $i++) {
         $null = $claimed.Add($ClaimedFolder[$i])
-        if ($i -lt $ClaimedGroup.Count -and $ClaimedGroup[$i] -eq 'Investigate') {
-            $claimedInvestigate.Add($ClaimedFolder[$i]) 
+        $isInvestigate = $i -lt $ClaimedGroup.Count -and $ClaimedGroup[$i] -eq 'Investigate'
+        $walk = [System.IO.Path]::GetDirectoryName($ClaimedFolder[$i].TrimEnd([char[]]@('/', '\')))
+        while ($walk) {
+            $above = $walk.TrimEnd([char[]]@('/', '\'))
+            $null = $aboveClaimed.Add($above)
+            if ($isInvestigate) {
+                $null = $investigateAbove.Add($above)
+            }
+            $walk = [System.IO.Path]::GetDirectoryName($walk)
         }
     }
     $text = { param($entry, $name, $fallback) if ($entry.ContainsKey($name) -and -not [string]::IsNullOrWhiteSpace([string]$entry[$name])) {
@@ -87,17 +96,6 @@ function Get-KeeperHitPlace {
         else {
             $fallback 
         } }
-    $insideSet = {
-        param($path, $set)
-        $walk = $path
-        while ($walk) {
-            if ($set.Contains($walk)) {
-                return $true 
-            }
-            $walk = [System.IO.Path]::GetDirectoryName($walk)
-        }
-        return $false
-    }
 
     $byName = [System.Collections.Generic.Dictionary[string, System.Collections.Generic.List[object]]]::new([System.StringComparer]::OrdinalIgnoreCase)
     $byMarker = [System.Collections.Generic.Dictionary[string, object]]::new([System.StringComparer]::OrdinalIgnoreCase)
@@ -166,50 +164,46 @@ function Get-KeeperHitPlace {
 
     $accepted = @{ Safe = [System.Collections.Generic.HashSet[string]]::new($comparer); Investigate = [System.Collections.Generic.HashSet[string]]::new($comparer) }
     $hit = [System.Collections.Generic.List[object]]::new()
-    $investigateAbove = [System.Collections.Generic.HashSet[string]]::new($comparer)
     # investigate first so a removable rule never takes a folder a rule says to look at; ordinal order
     # puts every folder before the folders inside it, which the nesting check relies on
-    $candidate.Sort([System.Comparison[object]] {
-            param($left, $right)
-            $leftRank = if ([string]$left.Rule['Group'] -eq 'Investigate') {
-                0 
-            }
-            else {
-                1 
-            }
-            $rightRank = if ([string]$right.Rule['Group'] -eq 'Investigate') {
-                0 
-            }
-            else {
-                1 
-            }
-            if ($leftRank -ne $rightRank) {
-                return $leftRank - $rightRank 
-            }
-            return $comparer.Compare($left.Path, $right.Path)
-        })
-    foreach ($item in $candidate) {
+    $sortKey = [string[]]::new($candidate.Count)
+    for ($i = 0; $i -lt $candidate.Count; $i++) {
+        $rank = if ([string]$candidate[$i].Rule['Group'] -eq 'Investigate') { '0' } else { '1' }
+        $sortKey[$i] = $rank + $candidate[$i].Path
+    }
+    $sorted = $candidate.ToArray()
+    [System.Array]::Sort([System.Array]$sortKey, [System.Array]$sorted, [System.Collections.IComparer]$comparer)
+    foreach ($item in $sorted) {
         $group = [string]$item.Rule['Group']
         $at = $null
         if (-not $Scan.Index.TryGetValue($item.Path, [ref]$at)) {
             continue 
         }
-        if (& $insideSet $item.Path $claimed) {
-            continue 
+        $alreadyListed = $false
+        $insideInvestigate = $false
+        $walk = $item.Path
+        while ($walk) {
+            if ($claimed.Contains($walk) -or $accepted[$group].Contains($walk)) {
+                $alreadyListed = $true
+                break
+            }
+            if ($accepted['Investigate'].Contains($walk)) {
+                $insideInvestigate = $true
+            }
+            $walk = [System.IO.Path]::GetDirectoryName($walk)
         }
-        if (& $insideSet $item.Path $accepted[$group]) {
-            continue 
+        if ($alreadyListed) {
+            continue
         }
         $full = $item.Path.TrimEnd([char[]]@('/', '\'))
         # a folder that holds an existing place is a container, its places are listed on their own
-        if (@($ClaimedFolder | Where-Object { $_.StartsWith($full + $separator, [System.StringComparison]::OrdinalIgnoreCase) }).Count -gt 0) {
+        if ($aboveClaimed.Contains($full)) {
             continue 
         }
         if ($group -eq 'Safe') {
             $isRoot = [System.IO.Path]::GetPathRoot($item.Path).TrimEnd([char[]]@('/', '\')) -eq $full
             $holdsHome = ($homeFull + $separator).StartsWith($full + $separator, [System.StringComparison]::OrdinalIgnoreCase)
-            $holdsInvestigate = $investigateAbove.Contains($full) -or (@($claimedInvestigate | Where-Object { $_.StartsWith($full + $separator, [System.StringComparison]::OrdinalIgnoreCase) }).Count -gt 0)
-            $insideInvestigate = & $insideSet $item.Path $accepted['Investigate']
+            $holdsInvestigate = $investigateAbove.Contains($full)
             if ($isRoot -or $holdsHome -or $holdsInvestigate -or $insideInvestigate) {
                 Write-Log "HitPlace refused '$($item.Path)' of '$($item.Rule['Id'])': a removable place may not be a drive root, the home folder or a folder that holds the home folder or a place to investigate, or sit inside one" -Severity Verbose
                 continue
@@ -257,7 +251,9 @@ function Get-KeeperHitPlace {
             if ($owner.Name -eq '') {
                 foreach ($one in $members) {
                     if ($one.Bytes -ge $threshold) {
-                        $place.Add((& $make $rule "$($rule['Id']):$($one.Path)" ([string]$rule['Name']) $one.Path)) 
+                        # named by where it is, the rule name alone would repeat for every project
+                        $where = @($one.Path.Trim([char[]]@('/', '\')) -split '[\\/]' | Select-Object -Last 3) -join '/'
+                        $place.Add((& $make $rule "$($rule['Id']):$($one.Path)" $where $one.Path)) 
                     }
                     else {
                         $small.Add($one.Path); $smallBytes += $one.Bytes 

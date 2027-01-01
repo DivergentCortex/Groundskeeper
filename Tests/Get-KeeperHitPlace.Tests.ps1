@@ -85,15 +85,16 @@ Describe 'Get-KeeperStorageFinding with rules' {
     }
 
     It 'lists a folder with a valid CACHEDIR.TAG as Safe to clean and ignores a forged tag' {
-        $tagged = @($script:Row | Where-Object { $_.Name -eq 'Tagged cache' })
+        $tagged = @($script:Row | Where-Object { $_.Kind -eq 'Tagged cache' })
         $tagged.Count | Should -Be 1
+        $tagged[0].Name | Should -BeLike '*/tools/cachey' -Because 'the name says where the folder is'
         $tagged[0].Group | Should -Be 'Safe to clean'
         $tagged[0].Path | Should -Be ([System.IO.Path]::GetFullPath((Join-Path $script:Base 'tools/cachey')))
         @($script:Row | Where-Object { $_.Path -like '*tools?fake*' }).Count | Should -Be 0
     }
 
     It 'shows a place the scan found but never offers it for removal' {
-        $tagged = @($script:Row | Where-Object { $_.Name -eq 'Tagged cache' })[0]
+        $tagged = @($script:Row | Where-Object { $_.Kind -eq 'Tagged cache' })[0]
         $tagged.Status | Should -Be 'Found'
         $tagged.CanClean | Should -BeFalse
     }
