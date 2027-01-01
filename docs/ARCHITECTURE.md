@@ -14,7 +14,7 @@ Groundskeeper exports five commands. Each public function reads its parameters, 
 
 `DivergentCortex.Groundskeeper.psm1` does this once at import:
 
-1. Imports the Witness logger and the `DivergentCortex.Invoke-Runspaces` pool from `Modules/`.
+1. Imports `DivergentCortex.Invoke-Runspaces` from `Modules/`. Uses the shared Witness manifest under `_modules/ps` when available and the bundled `Modules/DivergentCortex.Witness` manifest in standalone installations.
 2. Loads `Private/Errors/Get-WindowsErrorCode.ps1`, then the other private and public functions.
 3. Creates the module's one `$SyncHash` and registers the functions the pool may run.
 4. Exports the five commands and `$SyncHash`.

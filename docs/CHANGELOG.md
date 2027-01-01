@@ -1,5 +1,16 @@
 # Changelog
 
+## [2027.01.01.138] - Align the standalone storage package and public command outcomes
+Align the standalone storage package and public command outcomes
+
+Refresh bundled Witness to 2026.12.30.068 and retain the standalone pool. Report incomplete scans, rejected selections, previews and confirmed results directly from Get-Groundskeeper and Invoke-Groundskeeper. Cover early exits and native pipeline consumption in public tests.
+
+Files changed:
+- Modules/DivergentCortex.Witness/DivergentCortex.Witness.psd1: line 16
+- Modules/DivergentCortex.Witness/Private/Get-BannerConfig.ps1: lines 31-32
+- Modules/DivergentCortex.Witness/tests/DivergentCortex.Witness.Tests.ps1: lines 19-20, 23, 27-46, 517-519, 521, 527-535, 1109, 1111, 1118-1119, 1163, 1165, 1169
+- DivergentCortex.Groundskeeper.psd1: line 32
+
 ## [2027.01.01.137] - Protect mounted catalog folders and record confirmation outcomes
 Protect mounted catalog folders and record confirmation outcomes
 

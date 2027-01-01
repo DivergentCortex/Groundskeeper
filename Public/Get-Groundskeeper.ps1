@@ -151,7 +151,13 @@ function Get-Groundskeeper {
         if ($PSBoundParameters.ContainsKey('Path')) {
             $mapArgument['Path'] = $Path 
         }
-        Get-KeeperMap @mapArgument
+        $lines = @(Get-KeeperMap @mapArgument)
+        if ($lines.Count) {
+            $lines
+            Write-Log "Get-Groundskeeper completed tree for '$Path' with $($lines.Count) lines" -Severity Success
+        } else {
+            Write-Log "Get-Groundskeeper produced no tree for '$Path'" -Severity Warning
+        }
         return
     }
     if ($Html) {
@@ -188,6 +194,7 @@ function Get-Groundskeeper {
         Write-Log "Get-Groundskeeper could not measure this machine: $($found.Reason)" -Severity Warning -WriteBackToHost $true
         return
     }
+    $degraded = $false
     $finding = @($found.Finding)
     $finding
     Get-KeeperStorageTotal -Finding $finding
@@ -199,6 +206,7 @@ function Get-Groundskeeper {
         $historyArgument['HistoryPath'] = $HistoryPath 
     }
     $historyFile = Resolve-KeeperHistoryPath @historyArgument
+    if (!$historyFile.Success) { $degraded = $true }
     if ($historyFile.Success -and $found.Scan) {
         $past = Get-KeeperScanHistory -Path $historyFile.Path
         if ($past.Success) {
@@ -206,10 +214,15 @@ function Get-Groundskeeper {
         }
         $kept = Save-KeeperScanHistory -Path $historyFile.Path -Snapshot $past.Snapshot -Finding $finding -UsedBytes ([long]$found.UsedBytes) -ScannedBytes ([long]$found.Scan.TotalBytes)
         if (-not $kept.Success) {
+            $degraded = $true
             Write-Log "Get-Groundskeeper did not save this scan to the history: $($kept.Reason)" -Severity Warning -WriteBackToHost $true
         }
     }
     $space = Get-KeeperDriveSpace
     $space.Drive
+    if ($degraded -or !$space.Drive) {
+        Write-Log "Get-Groundskeeper returned partial results for $($finding.Count) places. Check drive and history diagnostics." -Severity Warning
+        return
+    }
     Write-Log "Get-Groundskeeper completed: $($finding.Count) place(s) listed, $($space.Drive.Count) drive(s). Nothing was changed. Invoke-Groundskeeper previews what can be cleaned" -Severity Success -WriteBackToHost $true
 }

@@ -16,12 +16,33 @@
 param()
 
 BeforeAll {
-    $script:ManifestPath = Join-Path $PSScriptRoot '..' 'DivergentCortex.Witness.psd1'
+    # 5.1 Join-Path takes two parts only
+    $script:ManifestPath = [System.IO.Path]::Combine($PSScriptRoot, '..', 'DivergentCortex.Witness.psd1')
 
     # test logs stay inside the repo
-    $script:TestTempDir = Join-Path $PSScriptRoot '..' 'logs' "WitnessTests_$PID"
+    $script:TestTempDir = [System.IO.Path]::Combine($PSScriptRoot, '..', 'logs', "WitnessTests_$PID")
     $script:TestTempDir = [System.IO.Path]::GetFullPath($script:TestTempDir)
     New-Item -Path $script:TestTempDir -ItemType Directory -Force | Out-Null
+
+    $script:OnWindows = [System.Environment]::OSVersion.Platform -eq [System.PlatformID]::Win32NT
+
+    # makes a log rename fail while appends still work: windows refuses to rename a file
+    # someone holds open without delete sharing, elsewhere a read only folder refuses it
+    $script:BlockRename = {
+        param([string]$Folder, [string]$LogPath)
+        if ($script:OnWindows) {
+            return [System.IO.File]::Open($LogPath, [System.IO.FileMode]::Open, [System.IO.FileAccess]::Read, [System.IO.FileShare]::ReadWrite)
+        }
+        chmod 0555 $Folder
+    }
+    $script:AllowRename = {
+        param([string]$Folder, $Handle)
+        if ($script:OnWindows) {
+            $Handle.Dispose()
+            return
+        }
+        chmod 0755 $Folder
+    }
 
     # drop any loaded copy so tests start clean
     if (Get-Module -Name DivergentCortex.Witness) {
@@ -493,17 +514,25 @@ Describe 'Line ending consistency' {
         $mixed | Should -Be $false -Because 'log file must not mix CRLF and LF line endings'
     }
 
-    It 'on Linux, lines end with LF not CRLF' {
-        $logPath = & $script:NewTestLogPath -Suffix '_lf_only'
-        Initialize-Log -LogFilePath $logPath -ScriptName 'LFTest' -Version '0.0'
+    It 'lines end with the platform newline, CRLF on Windows and LF elsewhere' {
+        $logPath = & $script:NewTestLogPath -Suffix '_newline'
+        Initialize-Log -LogFilePath $logPath -ScriptName 'NewlineTest' -Version '0.0'
 
-        Write-Log -Message 'lf-check' -Logfile $logPath -Severity Info -WriteBackToHost:$false
+        Write-Log -Message 'newline-check' -Logfile $logPath -Severity Info -WriteBackToHost:$false
 
         $bytes   = [System.IO.File]::ReadAllBytes($logPath)
         $content = [System.Text.Encoding]::UTF8.GetString($bytes)
 
         $crlfCount = ([regex]::Matches($content, "`r`n")).Count
-        $crlfCount | Should -Be 0 -Because 'Linux log files should use LF only'
+        $lfCount   = ([regex]::Matches($content, "(?<!`r)`n")).Count
+        if ($script:OnWindows) {
+            $lfCount   | Should -Be 0 -Because 'Windows log files should use CRLF only'
+            $crlfCount | Should -BeGreaterThan 0
+        }
+        else {
+            $crlfCount | Should -Be 0 -Because 'log files outside Windows should use LF only'
+            $lfCount   | Should -BeGreaterThan 0
+        }
     }
 }
 
@@ -1077,16 +1106,7 @@ Describe 'Log rotation and component detection regressions' {
         $Global:WriteLogMaxSizeMB = 0.001
         [System.IO.File]::AppendAllText($logPath, ('x' * 1100))
 
-        # a read only folder makes the rename fail
-        try {
-            chmod 0555 $rotDir
-        }
-        catch {
-            # no chmod so skip instead of guessing
-            Set-ItResult -Skipped -Because 'chmod not available on this platform'
-            return
-        }
-
+        $handle = & $script:BlockRename $rotDir $logPath
         try {
             # the failed rename must not truncate the log
             Write-Log -Message 'after-failed-rotation' -Logfile $logPath -Severity Info -WriteBackToHost:$false 3>$null
@@ -1095,8 +1115,8 @@ Describe 'Log rotation and component detection regressions' {
             # a blocked write is not the failure under test
         }
         finally {
-            # restore permissions so cleanup can run
-            chmod 0755 $rotDir
+            # let go so cleanup can run
+            & $script:AllowRename $rotDir $handle
             Remove-Variable -Name WriteLogMaxSizeMB -Scope Global -ErrorAction SilentlyContinue
         }
 
@@ -1140,20 +1160,13 @@ Describe 'Write-Log failure path' {
         $Global:WriteLogMaxSizeMB = 0.001
         [System.IO.File]::AppendAllText($logPath, ('x' * 1100))
 
-        try {
-            chmod 0555 $rotDir
-        }
-        catch {
-            Set-ItResult -Skipped -Because 'chmod not available on this platform'
-            return
-        }
-
+        $handle = & $script:BlockRename $rotDir $logPath
         try {
             { Write-Log -Message 'failpath-entry' -Logfile $logPath -Severity Info -WriteBackToHost:$false } |
                 Should -Not -Throw -Because 'a failed rotation is reported, never thrown'
         }
         finally {
-            chmod 0755 $rotDir
+            & $script:AllowRename $rotDir $handle
             Remove-Variable -Name WriteLogMaxSizeMB -Scope Global -ErrorAction SilentlyContinue
         }
 

@@ -113,10 +113,42 @@ Describe 'Console log echo' {
 Describe 'Pool function registration' {
     It 'registers the process readers and the directory worker on the shared pool' {
         $record = InModuleScope DivergentCortex.Groundskeeper {
-            foreach ($name in 'Get-WindowsErrorCode', 'Get-KeeperProcessReference', 'Read-KeeperDirectoryWorker') {
+            foreach ($name in 'Get-WindowsErrorCode', 'Get-KeeperProcessReference', 'Read-KeeperDirectoryWorker', 'Read-KeeperTransferWorker') {
                 [pscustomobject]@{ Name = $name; Registered = [bool](Register-RunspaceFunction -Name $name -ScriptBlock (Get-Command $name -CommandType Function).ScriptBlock) }
             }
         }
         @($record | Where-Object { -not $_.Registered }).Count | Should -Be 0
+    }
+}
+
+Describe 'Storage package command outcomes' {
+    BeforeEach {
+        Mock Write-Log -ModuleName DivergentCortex.Groundskeeper {}
+    }
+
+    It 'reports preview records to a native pipeline and records the outcome' {
+        $target = Join-Path $TestDrive 'preview.bin'
+        [IO.File]::WriteAllText($target, 'preview')
+        Mock Get-KeeperActiveProcessPath -ModuleName DivergentCortex.Groundskeeper {
+            [pscustomobject]@{Success=$true;Paths=@();Unreadable=0;Reduced=$false}
+        }
+        $item = Invoke-Groundskeeper -Path $target |
+            Where-Object RecordType -eq StorageFinding | Select-Object Id, Status, SizeBytes
+        $item.Id | Should -Be "Named:$target"
+        $item.Status | Should -Be Ready
+        $item.SizeBytes | Should -BeGreaterThan 0
+        Test-Path -LiteralPath $target | Should -BeTrue
+        Should -Invoke Write-Log -ModuleName DivergentCortex.Groundskeeper -ParameterFilter { $Message -like 'Starting Invoke-Groundskeeper*' -and $Severity -eq 'Info' }
+        Should -Invoke Write-Log -ModuleName DivergentCortex.Groundskeeper -ParameterFilter { $Message -like 'Invoke-Groundskeeper preview completed*' -and $Severity -eq 'Success' }
+    }
+
+    It 'reports early exits without success for a missing catalog and a disabled operation' {
+        Mock Get-KeeperStorageFinding -ModuleName DivergentCortex.Groundskeeper { [pscustomobject]@{Reason='CatalogMissing'} }
+        $null = Get-Groundskeeper -CatalogPath (Join-Path $TestDrive absent)
+        $null = Invoke-Groundskeeper -Path $TestDrive -Trash:$false
+        Should -Invoke Write-Log -ModuleName DivergentCortex.Groundskeeper -ParameterFilter { $Message -like 'Starting Get-Groundskeeper*' -and $Severity -eq 'Info' }
+        Should -Invoke Write-Log -ModuleName DivergentCortex.Groundskeeper -ParameterFilter { $Message -like 'Get-Groundskeeper could not measure*' -and $Severity -eq 'Warning' }
+        Should -Invoke Write-Log -ModuleName DivergentCortex.Groundskeeper -ParameterFilter { $Message -like 'Invoke-Groundskeeper disabled*' -and $Severity -eq 'Warning' }
+        Should -Invoke Write-Log -ModuleName DivergentCortex.Groundskeeper -Times 0 -Exactly -ParameterFilter { $Severity -eq 'Success' }
     }
 }

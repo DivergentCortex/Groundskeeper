@@ -149,27 +149,30 @@ function Invoke-Groundskeeper {
 
     $operation = $PSCmdlet.ParameterSetName
     if ($operation -notin 'Catalog', 'Path') {
+        Write-Log "Starting Invoke-Groundskeeper $operation for $($Path.Count) paths" -Severity Info
         if ($PSBoundParameters[$operation] -is [switch] -and -not $PSBoundParameters[$operation]) {
-            Write-Log "Disabled action $operation. No files changed." -Severity Warning -WriteBackToHost $true
+            Write-Log "Invoke-Groundskeeper disabled action $operation. No files changed." -Severity Warning -WriteBackToHost $true
             return
         }
         if ($Path.Count -ne 1 -and $operation -in 'BackupTo', 'VerifyBackup') {
-            Write-Log 'Specify one source for each exact backup destination.' -Severity Warning -WriteBackToHost $true
+            Write-Log 'Invoke-Groundskeeper requires one source per exact backup destination.' -Severity Warning -WriteBackToHost $true
             return
         }
         if ($operation -eq 'Archive') { $KeepSource = !$RemoveSource }
         if ($Force -and $Apply -and !$PSBoundParameters.ContainsKey('Confirm')) { $ConfirmPreference = 'None' }
         $destination = if ($operation -notin 'Archive','Trash') { $PSBoundParameters[$operation] }
-        Write-Log "Starting Invoke-Groundskeeper $operation for $($Path.Count) paths" -Severity Info
         $failed = 0
         $completed = 0
+        $declined = 0
         foreach ($sourceText in $Path) {
             $rows = Invoke-KeeperPathAction -SourceText $sourceText -Operation $operation -Destination $destination -KeepSource:$KeepSource -Apply:$Apply -Force:$Force
             $rows
             if (@($rows)[-1].Status -in 'Verified','Archived','Uploaded','Trashed','Linked') { $completed++ }
-            if (!$rows -or $rows.Status -contains 'Failed' -or $rows.Status -contains 'Cancelled' -or $rows.Status -contains 'CleanupIncomplete') { $failed++ }
+            if (@($rows)[-1].Status -eq 'Declined') { $declined++ }
+            if (!$rows -or @($rows)[-1].Status -in 'Failed','Cancelled','CleanupIncomplete') { $failed++ }
         }
         if ($failed) { Write-Log "Invoke-Groundskeeper $operation failed for $failed paths" -Severity Error }
+        elseif ($declined) { Write-Log "Invoke-Groundskeeper $operation declined $declined of $($Path.Count) paths" -Severity Warning }
         elseif ($completed -eq $Path.Count) { Write-Log "Invoke-Groundskeeper $operation completed for $completed paths" -Severity Success }
         else { Write-Log "Invoke-Groundskeeper $operation completed $completed of $($Path.Count) paths" -Severity Info }
         return
@@ -177,21 +180,39 @@ function Invoke-Groundskeeper {
 
     Write-Log "Starting Invoke-Groundskeeper (apply=$([bool]$Apply), force=$([bool]$Force), catalog='$CatalogPath')" -Severity Info
     if ($Force -and $Apply -and -not $PSBoundParameters.ContainsKey('Confirm')) { $ConfirmPreference = 'None' }
-    if ($PSCmdlet.ParameterSetName -ne 'Path') {
-        Invoke-KeeperStorageCleanup -Apply:$Apply -Force:$Force -CatalogPath $CatalogPath -ItemId $ItemId
-        return
-    }
-    $full = foreach ($text in $Path) {
-        try {
-            Write-Log "Resolving the named path '$text'" -Severity Verbose
-            $resolved = [System.IO.Path]::GetFullPath($PSCmdlet.GetUnresolvedProviderPathFromPSPath($text))
-            $root = [System.IO.Path]::GetPathRoot($resolved)
-            if ($resolved.Length -gt $root.Length) { $resolved.TrimEnd([System.IO.Path]::DirectorySeparatorChar) } else { $resolved }
-            Write-Log "Resolved '$text' to '$resolved'" -Severity Verbose
+    $selection = @{ CatalogPath=$CatalogPath; ItemId=$ItemId }
+    $expected = @($ItemId | Select-Object -Unique).Count
+    if ($operation -eq 'Path') {
+        $full = foreach ($text in $Path) {
+            try {
+                Write-Log "Resolving the named path '$text'" -Severity Verbose
+                $resolved = [System.IO.Path]::GetFullPath($PSCmdlet.GetUnresolvedProviderPathFromPSPath($text))
+                $root = [System.IO.Path]::GetPathRoot($resolved)
+                if ($resolved.Length -gt $root.Length) { $resolved.TrimEnd([System.IO.Path]::DirectorySeparatorChar) } else { $resolved }
+                Write-Log "Resolved '$text' to '$resolved'" -Severity Verbose
+            }
+            catch {
+                Write-Log "'$text' is not a usable path and was left out: $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning -WriteBackToHost $true
+            }
         }
-        catch {
-            Write-Log "'$text' is not a usable path and was left out: $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning -WriteBackToHost $true
+        if (!$full) {
+            Write-Log 'Invoke-Groundskeeper found no usable paths. Nothing was removed.' -Severity Warning
+            return
         }
+        $selection = @{Path=@($full | Select-Object -Unique)}
+        $expected = $selection.Path.Count
     }
-    if ($full) { Invoke-KeeperStorageCleanup -Apply:$Apply -Force:$Force -Path @($full | Select-Object -Unique) }
+    $records = @(Invoke-KeeperStorageCleanup -Apply:$Apply -Force:$Force @selection)
+    $records
+    $places = @($records | Where-Object RecordType -eq StorageFinding).Count
+    $total = $records | Where-Object RecordType -eq CleanupTotal
+    if (!$records.Count -or ($Apply -and !$total)) {
+        Write-Log 'Invoke-Groundskeeper returned no verified cleanup result.' -Severity Warning
+    } elseif ($places -lt $expected -or $total.FailedCount -or $total.SkippedCount -or $total.DeclinedCount) {
+        Write-Log "Invoke-Groundskeeper incomplete. Found $places of $expected requested, removed $($total.PlaceCount), failed $($total.FailedCount), skipped $($total.SkippedCount), declined $($total.DeclinedCount)." -Severity Warning
+    } elseif ($Apply -and !$WhatIfPreference) {
+        Write-Log "Invoke-Groundskeeper completed. Removed $($total.PlaceCount) places, freed $($total.SizeBytes) bytes." -Severity Success
+    } else {
+        Write-Log "Invoke-Groundskeeper preview completed for $places places." -Severity Success
+    }
 }

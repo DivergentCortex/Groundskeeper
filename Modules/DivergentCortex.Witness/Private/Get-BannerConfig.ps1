@@ -28,7 +28,8 @@ function Get-BannerConfig {
         [string]$ConfigPath
     )
 
-    $defaultPath = Join-Path $PSScriptRoot '..' 'config' 'banner.psd1'
+    # 5.1 Join-Path takes two parts only
+    $defaultPath = [System.IO.Path]::Combine($PSScriptRoot, '..', 'config', 'banner.psd1')
     $defaultPath = [System.IO.Path]::GetFullPath($defaultPath)
 
     $resolvedPath = $null

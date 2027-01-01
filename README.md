@@ -51,7 +51,7 @@ git clone https://github.com/DivergentCortex/Groundskeeper.git
 Import-Module ./Groundskeeper/DivergentCortex.Groundskeeper.psd1
 ```
 
-The logger and the runspace pool it uses ship in `Modules/`, so there is nothing else to install. On Linux, install `smartmontools` if you want drive health.
+Keep `Modules/` beside the manifest. It includes Witness and the runspace pool for standalone use. A development checkout can also load Witness through `_modules/ps`. Verified local backups and project ZIPs require PowerShell 7.3 or later. Google Drive uses a configured rclone remote. On Linux, install `smartmontools` if you want drive health.
 
 Run it from a normal session. When a drive check needs administrator rights, the module asks for them itself.
 

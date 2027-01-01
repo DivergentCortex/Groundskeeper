@@ -41,7 +41,7 @@ After import, use `Get-Command -Module DivergentCortex.Groundskeeper` to list co
 
 ## Tests
 
-- `Tests/Groundskeeper.Module.Tests.ps1`: module load, exports, rendered help, parameter descriptions, the storage-only command surface and pool function registration.
+- `Tests/Groundskeeper.Module.Tests.ps1`: module load, exports, rendered help, parameter descriptions, the storage-only command surface, preview pipeline, public logging outcomes and pool function registration.
 - `Tests/Test-GroundskeeperMedia.Tests.ps1`: helper syntax, Witness output, drive selection, disposable surface and USB fixtures, corruption detection and cleanup safeguards.
 - `Tests/Test-GroundskeeperDrive.Tests.ps1`: repeated reads, write opt-in, temporary-file cleanup, and unknown health values.
 - `Tests/Request-KeeperDriveAccess.Tests.ps1`: asking for administrator access, refusal, and which programs may run elevated.
