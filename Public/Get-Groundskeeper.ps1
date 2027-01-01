@@ -142,7 +142,7 @@ function Get-Groundskeeper {
             Write-Log "Get-Groundskeeper completed: looked inside '$Investigate', $(@($looked.Record).Count) record(s)" -Severity Success
         }
         else {
-            Write-Log "Get-Groundskeeper could not look inside '$Investigate': $($looked.Message)" -Severity Warning 
+            Write-Log "Get-Groundskeeper could not look inside '$Investigate': $($looked.Message)" -Severity Warning -WriteBackToHost $true
         }
         return
     }
@@ -178,14 +178,14 @@ function Get-Groundskeeper {
             Write-Log "Get-Groundskeeper completed: HTML report '$($written.Report.Path)'" -Severity Success
         }
         else {
-            Write-Log "Get-Groundskeeper wrote no HTML report: $($written.Reason)" -Severity Warning 
+            Write-Log "Get-Groundskeeper wrote no HTML report: $($written.Reason)" -Severity Warning -WriteBackToHost $true
         }
         return
     }
 
     $found = Get-KeeperStorageFinding -CatalogPath $CatalogPath
     if ($found.Reason -like 'ScanIncomplete*' -or $found.Reason -in 'CatalogMissing', 'CatalogUnreadable', 'NoItems') {
-        Write-Log "Get-Groundskeeper could not measure this machine: $($found.Reason)" -Severity Warning
+        Write-Log "Get-Groundskeeper could not measure this machine: $($found.Reason)" -Severity Warning -WriteBackToHost $true
         return
     }
     $finding = @($found.Finding)
@@ -206,10 +206,10 @@ function Get-Groundskeeper {
         }
         $kept = Save-KeeperScanHistory -Path $historyFile.Path -Snapshot $past.Snapshot -Finding $finding -UsedBytes ([long]$found.UsedBytes) -ScannedBytes ([long]$found.Scan.TotalBytes)
         if (-not $kept.Success) {
-            Write-Log "Get-Groundskeeper did not save this scan to the history: $($kept.Reason)" -Severity Warning 
+            Write-Log "Get-Groundskeeper did not save this scan to the history: $($kept.Reason)" -Severity Warning -WriteBackToHost $true
         }
     }
     $space = Get-KeeperDriveSpace
     $space.Drive
-    Write-Log "Get-Groundskeeper completed: $($finding.Count) place(s), $($space.Drive.Count) drive(s)" -Severity Success
+    Write-Log "Get-Groundskeeper completed: $($finding.Count) place(s) listed, $($space.Drive.Count) drive(s). Nothing was changed. Invoke-Groundskeeper previews what can be cleaned" -Severity Success -WriteBackToHost $true
 }
