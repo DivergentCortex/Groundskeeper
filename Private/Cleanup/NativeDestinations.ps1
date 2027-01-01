@@ -41,7 +41,7 @@ function Send-KeeperDriveContent {
     .SYNOPSIS
         Copy immutable content with foreground transfer statistics.
     .DESCRIPTION
-        Streams foreground rclone statistics and keeps local sources.
+        Streams foreground rclone statistics without removing local sources.
     #>
     param($State)
     Write-Log "Starting rclone copy on $($State.Destination)" -Severity Info
@@ -81,7 +81,7 @@ function Get-KeeperDriveContent {
     #>
     param($State, [bool]$Folder)
     Write-Log "Starting rclone lsjson on $($State.Destination)" -Severity Verbose
-    [string[]]$options = if ($Folder) { '--recursive','--files-only' } else { '--stat' }
+    [string[]]$options = if ($Folder) { '--recursive' } else { '--stat' }
     Write-Log "Starting rclone lsjson on $($State.Destination)" -Severity Verbose
     try {
         $response = & $State.Rclone lsjson $State.Destination --hash-type MD5 --ask-password=false --contimeout=15s --timeout=1m @options 2>&1
@@ -128,6 +128,18 @@ function Send-KeeperVerifiedUpload {
     Start-KeeperTransferPhase $State 'Uploading to Google Drive'
     $failure = Send-KeeperDriveContent $State
     if ($failure) { return $failure }
+    Test-KeeperDriveCopy $State $Tree
+}
+
+function Test-KeeperDriveCopy {
+    <#
+    .SYNOPSIS
+        Check the Drive listing and the local content against the original upload.
+    .DESCRIPTION
+        Reject missing directories and changed hashes before committing any removal.
+    #>
+    param($State, $Tree, [switch]$Recheck)
+    $folder = $Tree[''].Kind -eq 'Directory'
     Start-KeeperTransferPhase $State 'Verifying Drive file sizes and MD5 checksums'
     $remote = [Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
     foreach ($item in @(Get-KeeperDriveContent $State $folder)) {
@@ -149,17 +161,26 @@ function Send-KeeperVerifiedUpload {
         foreach ($record in $batch.Records) { $hashes.Add($record.Path, $record.Hash) }
     }
     foreach ($file in $Tree.get_Values()) {
-        if ($file.Kind -ne 'File') { continue }
-        $key = $file.Key.Replace('\','/')
+        $key = $file.Key.Replace([IO.Path]::DirectorySeparatorChar, [char]'/')
+        if ($file.Kind -eq 'Directory') {
+            if ($key -and !$remote[$key].IsDir) {
+                $failures++
+                Write-Log "Missing Drive directory $key" -Severity Warning
+            }
+            continue
+        }
         $uploaded = $remote[$key]
         $hash = if ($files.Count -gt 1) { $hashes[$file.Path] } else { Get-KeeperStreamHash $State $file -Algorithm MD5 }
         if ($hash -isnot [string]) { return $hash }
-        $matched = $null -ne $uploaded -and $uploaded.Size -eq $file.Length -and $uploaded.Hashes.MD5 -eq $hash
+        $matched = $null -ne $uploaded -and !$uploaded.IsDir -and $null -ne $uploaded.Size -and $hash -match '^[0-9a-f]{32}$' -and $uploaded.Size -eq $file.Length -and $uploaded.Hashes.MD5 -eq $hash
+        if ($Recheck) { $matched = $matched -and $file.Hash -eq $hash }
+        else { $file.Hash = $hash }
         if (!$matched) {
             $failures++
             Write-Log "Missing or mismatched Drive file $($file.Path) at $($State.Destination)" -Severity Warning
         }
         Write-Log "Drive verification file='$($file.Path)' bytes=$($file.Length) matched=$matched" -Severity Verbose
+        if ($Recheck) { continue }
         $State.Results.Add([pscustomobject]@{
             RecordType='DriveUploadFile'; Source=$file.Path; Destination=($State.Destination + '/' + $key).TrimEnd('/')
             SizeBytes=$file.Length; Matched=$matched; LocalMD5=$hash; RemoteMD5=$uploaded.Hashes.MD5
@@ -168,7 +189,7 @@ function Send-KeeperVerifiedUpload {
     $failure = Compare-KeeperTransferTree $Tree (Get-KeeperTransferTree $State.Source) -CheckStamp
     if ($failure) { return $failure }
     if ($failures) {
-        $reason = "$failures Google Drive files missing or mismatched."
+        $reason = "$failures Google Drive entries missing or mismatched."
         Write-Log $reason -Severity Error -WriteBackToHost $true
         return [pscustomobject]@{Success=$false; Reason=$reason}
     }
@@ -285,4 +306,59 @@ function Move-KeeperToTrash {
     }
     Write-Log "Completed verify absence of $Source" -Severity Verbose
     Write-Log "System Trash accepted $Source" -Severity Success
+}
+
+function Complete-KeeperDriveBatch {
+    <#
+    .SYNOPSIS
+        Verify the entire Drive batch before removing its first source.
+    .DESCRIPTION
+        Reject overlaps and repeat the checks at each reversible rename.
+    #>
+    param($Queue, $Actions)
+    $buffer = [byte[]]::new(2MB)
+    $failure = $null
+    $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $separator = [IO.Path]::DirectorySeparatorChar
+    try {
+        foreach ($state in $Queue) {
+            $state.Buffer = $buffer
+            if (!$seen.Add($state.Destination) -or !$state.Files) {
+                $failure = [pscustomobject]@{Reason="Duplicate destination or no files to verify at $($state.Destination)"}
+                break
+            }
+            foreach ($other in $Queue) {
+                if ([object]::ReferenceEquals($state,$other)) { continue }
+                if (($state.Source + $separator).StartsWith($other.Source + $separator,[StringComparison]::OrdinalIgnoreCase)) {
+                    $failure = [pscustomobject]@{Reason="Overlapping Drive sources at $($state.Source)"}
+                    break
+                }
+            }
+            if ($failure) { break }
+            $failure = Test-KeeperDriveCopy $state $state.Tree -Recheck
+            if ($failure) { break }
+            $failure = Assert-KeeperSource $state.Source -CheckUse
+            if ($failure) { break }
+        }
+        for ($i = 0; $i -lt $Queue.Count; $i++) {
+            $state = $Queue[$i]
+            $row = $Actions[$i]
+            if (!$failure) {
+                $failure = Complete-KeeperVerifiedRemoval -State $state -Tree $state.Tree -Drive
+            }
+            if (!$failure) {
+                $row.SourceRemoved = $true
+                Write-Log "Drive verified at $($state.Destination). Removed $($state.Source)" -Severity Success -WriteBackToHost $true
+                continue
+            }
+            $row.Status = if ($state.CleanupStarted) { 'CleanupIncomplete' } else { 'Failed' }
+            $row.Verified = [bool]$state.CleanupStarted
+            $row.RecoveryPath = $state.RecoveryPath
+            $row.Reason = "Drive removal stopped for $($state.Source). $($failure.Reason)"
+            if ($state.RecoveryPath) { $row.Reason += " Inspect original at $($state.RecoveryPath)." }
+            Write-Log $row.Reason -Severity Error -WriteBackToHost $true
+        }
+    } finally {
+        Write-Progress -Activity 'Verifying Drive batch' -Completed
+    }
 }

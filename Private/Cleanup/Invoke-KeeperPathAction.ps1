@@ -160,7 +160,7 @@ function Invoke-KeeperPathAction {
         Emits transfer verification records followed by one final outcome.
     #>
     [CmdletBinding(SupportsShouldProcess=$true, ConfirmImpact='High')]
-    param([string]$SourceText, [string]$Operation, [string]$Destination, [switch]$Apply, [switch]$Force, [switch]$KeepSource, $Plan)
+    param([string]$SourceText, [string]$Operation, [string]$Destination, [switch]$Apply, [switch]$Force, [switch]$KeepSource, $Plan, $DriveQueue)
     $clock = [Diagnostics.Stopwatch]::StartNew()
     $state = @{
         Source=$SourceText; Destination=$(if ($Operation -notin 'Archive','Trash') { $Destination }); Phase='Planning'; Bytes=0L
@@ -169,7 +169,7 @@ function Invoke-KeeperPathAction {
     $status = 'Cancelled'
     $failure = $null
     $verified = $false
-    $removing = !$KeepSource -and $Operation -ne 'GoogleDrive'
+    $removing = !$KeepSource
     Write-Log "Starting $Operation for $SourceText" -Severity Info
     try {
         if ($Plan) {
@@ -182,7 +182,10 @@ function Invoke-KeeperPathAction {
         $source = $state.Source
         $tree = $state.Tree
         $action = switch ($Operation) {
-            'GoogleDrive' { 'Upload and verify, keep original' }
+            'GoogleDrive' {
+                if ($KeepSource) { 'Upload and verify, keep original' }
+                else { 'Upload, verify and remove original' }
+            }
             'Archive' {
                 if ($KeepSource) { 'Create and verify project ZIP, keep original' }
                 else { 'Create and verify project ZIP, remove original' }
@@ -210,7 +213,14 @@ function Invoke-KeeperPathAction {
         }
         if ($Operation -eq 'GoogleDrive') {
             $failure = Send-KeeperVerifiedUpload $state $tree
-            if (!$failure) { $verified = $true; $status = 'Uploaded' }
+            if (!$failure) {
+                $verified = $true
+                $status = 'Uploaded'
+                if ($removing) {
+                    $state.Buffer = $null
+                    $DriveQueue.Add($state)
+                }
+            }
             return
         }
         $archive = $Operation -eq 'Archive'
@@ -248,6 +258,7 @@ function Invoke-KeeperPathAction {
             Destination=$state.Destination; SizeBytes=$state.Bytes; FileCount=$state.Files
             RequiredBytes=$state.RequiredBytes; AvailableBytes=$state.AvailableBytes
             Links=$state.Links; PartialPath=$state.PartialPath; RecoveryPath=$state.RecoveryPath
+            SourceRemoved=$(if ($Operation -eq 'GoogleDrive') { $false })
             Verified=$verified; Reason=$reason; Duration=$clock.Elapsed; LogPath=$script:KeeperLogPath
         }
     }

@@ -1,5 +1,15 @@
 # Changelog
 
+## [2027.01.01.141] - Verify Google Drive uploads before removing originals (#4795)
+Verify Google Drive uploads before removing originals (#4795)
+
+Applying a Drive transfer now checks the whole batch before removal, then rechecks each original and remote copy. Use -KeepSource for upload only. Preview remains the default. PathAction reports SourceRemoved.
+
+Files changed:
+- scripts/Measure-StandalonePackage.ps1: removed
+- scripts/Test-TrashDecline.ps1: removed
+- DivergentCortex.Groundskeeper.psd1: line 32
+
 ## [2027.01.01.140] - Preflight multiple local backups and preserve symbolic links
 Preflight multiple local backups and preserve symbolic links
 

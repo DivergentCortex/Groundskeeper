@@ -360,23 +360,29 @@ function Complete-KeeperVerifiedRemoval {
     .DESCRIPTION
         Stages a reversible rename before committing a verified removal.
     #>
-    param($State, $Tree, $Copy, [switch]$Link)
+    param($State, $Tree, $Copy, [switch]$Link, [switch]$Drive)
     Write-Log "Starting Complete-KeeperVerifiedRemoval on $($State.Source) -> $($State.Destination)" -Severity Verbose
     $source = $State.Source
     $destination = $State.Destination
     $directory = $Tree[''].Kind -eq 'Directory'
     $holding = "$source.verified-$([guid]::NewGuid().ToString('N'))"
-    Start-KeeperTransferPhase $State 'Rechecking original SHA-256'
+    $algorithm = if ($Drive) { 'MD5' } else { 'SHA256' }
+    Start-KeeperTransferPhase $State "Rechecking original $algorithm"
     $failure = Compare-KeeperTransferTree $Tree (Get-KeeperTransferTree $source) -CheckStamp
     if ($failure) { return $failure }
-    $failure = Test-KeeperFileHashes $State $Tree $Tree
+    $failure = Test-KeeperFileHashes $State $Tree $Tree -Algorithm $algorithm
     if ($failure) { return $failure }
     $failure = Assert-KeeperSource $source -CheckUse
     if ($failure) { return $failure }
-    $resolved = Resolve-KeeperLiteralPath $destination
-    if ($resolved -isnot [string]) { return $resolved }
-    $failure = Compare-KeeperTransferTree $Copy (Get-KeeperTransferTree $destination) -CheckStamp
-    if ($failure) { return $failure }
+    if ($Drive) {
+        $failure = Test-KeeperDriveCopy $State $Tree -Recheck
+        if ($failure) { return $failure }
+    } else {
+        $resolved = Resolve-KeeperLiteralPath $destination
+        if ($resolved -isnot [string]) { return $resolved }
+        $failure = Compare-KeeperTransferTree $Copy (Get-KeeperTransferTree $destination) -CheckStamp
+        if ($failure) { return $failure }
+    }
     $failure = Compare-KeeperTransferTree $Tree (Get-KeeperTransferTree $source) -CheckStamp
     if ($failure) { return $failure }
 
@@ -396,6 +402,13 @@ function Complete-KeeperVerifiedRemoval {
         Write-Log "Completed rename $source to $holding" -Severity Verbose
         $failure = Compare-KeeperTransferTree $Tree (Get-KeeperTransferTree $holding) -CheckStamp
         if ($failure) { return $failure }
+        if ($Drive) {
+            $held = Get-KeeperTransferTree $holding
+            $failure = Compare-KeeperTransferTree $Tree $held -CheckStamp
+            if ($failure) { return $failure }
+            $failure = Test-KeeperFileHashes $State $Tree $held -Algorithm MD5
+            if ($failure) { return $failure }
+        }
         if ($Link) {
             Write-Log "Starting link $source to $destination" -Severity Verbose
             try {

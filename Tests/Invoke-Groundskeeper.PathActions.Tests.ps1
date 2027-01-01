@@ -244,13 +244,27 @@ Describe 'Foreground path operations on disposable storage' {
             $state = @{Rclone=$Exe;Source=$Local;Destination=$Saved}
             Send-KeeperDriveContent $state
             $rows = @(Get-KeeperDriveContent $state $true)
-            $rows.Count | Should -Be 1
-            $rows[0].Hashes.MD5 | Should -Be '900150983cd24fb0d6963f7d28e17f72'
+            $rows.Count | Should -Be 3
+            ($rows | Where-Object { !$_.IsDir }).Hashes.MD5 | Should -Be '900150983cd24fb0d6963f7d28e17f72'
             $state.Source = "$Local/nested/test.txt"
             $state.Destination = "$Saved/single"
             Send-KeeperDriveContent $state
             (Get-KeeperDriveContent $state $false).Size | Should -Be 3
         }
+    }
+    It 'verifies and removes a disposable file through real rclone on a local alias' -Skip:(!(Get-Command rclone -ErrorAction Ignore)) {
+        $previous = $env:RCLONE_CONFIG
+        try {
+            $env:RCLONE_CONFIG = Join-Path $base 'offline.conf'
+            [IO.File]::WriteAllText($env:RCLONE_CONFIG, "[keeperoffline]`ntype = alias`nremote = $destination`n")
+            Mock Get-KeeperDriveRemote -ModuleName $moduleName { (Get-Command rclone -CommandType Application | Select-Object -First 1).Source }
+            $rows = @(Invoke-Groundskeeper -Path $file -GoogleDrive 'keeperoffline:docs' -Apply -Confirm:$false)
+            $rows[-1].Reason | Should -BeNullOrEmpty
+            $rows[-1].SourceRemoved | Should -BeTrue
+            $rows[0].Matched | Should -BeTrue
+            [IO.File]::ReadAllText((Join-Path $destination 'docs/test.txt')) | Should -Be abc
+            Test-Path $file | Should -BeFalse
+        } finally { $env:RCLONE_CONFIG = $previous }
     }
     It 'does not report success for a Drive checksum mismatch' {
         Mock Get-KeeperDriveRemote -ModuleName $moduleName { 'fake' }
@@ -273,21 +287,53 @@ Describe 'Foreground path operations on disposable storage' {
         Mock Get-KeeperDriveRemote -ModuleName $moduleName { 'fake' }
         Mock Send-KeeperDriveContent -ModuleName $moduleName {}
         Mock Get-KeeperDriveContent -ModuleName $moduleName {
+            foreach ($path in 'nested','nested/empty') { [pscustomobject]@{Path=$path;IsDir=$true} }
             foreach ($path in 'nested/test.txt','another') {
                 [pscustomobject]@{Path=$path;Size=3;Hashes=@{MD5='900150983cd24fb0d6963f7d28e17f72'}}
             }
         }
         $rows = @(Invoke-Groundskeeper -Path $source -GoogleDrive 'work:docs' -Apply -Force)
         $rows.Count | Should -Be 3
+        $rows[-1].Reason | Should -BeNullOrEmpty
+        $rows[-1].SourceRemoved | Should -BeTrue
+        Test-Path $source | Should -BeFalse
         $rows[-1].Status | Should -Be Uploaded
+    }
+    It 'retains the first source if the second Drive upload fails' {
+        $other = Join-Path $base 'other.txt'
+        [IO.File]::WriteAllText($other,'abc')
+        Mock Get-KeeperDriveRemote -ModuleName $moduleName { 'fake' }
+        Mock Send-KeeperDriveContent -ModuleName $moduleName {
+            if ($State.Source.EndsWith('other.txt')) { [pscustomobject]@{Success=$false;Reason='Cancelled transfer'} }
+        }
+        Mock Get-KeeperDriveContent -ModuleName $moduleName {
+            [pscustomobject]@{Path='test.txt';Size=3;Hashes=@{MD5='900150983cd24fb0d6963f7d28e17f72'}}
+        }
+        $rows = @(Invoke-Groundskeeper -Path $file,$other -GoogleDrive 'work:docs' -Apply -Force)
+        $rows[-1].Reason | Should -Match 'Cancelled'
+        $rows[1].SourceRemoved | Should -BeFalse
+        Test-Path $file | Should -BeTrue
+        Test-Path $other | Should -BeTrue
+    }
+    It 'retains a file changed between Drive verification and removal' {
+        Mock Get-KeeperDriveRemote -ModuleName $moduleName { 'fake' }
+        Mock Send-KeeperDriveContent -ModuleName $moduleName {}
+        Mock Get-KeeperDriveContent -ModuleName $moduleName {
+            if ($State.Results.Count) { [IO.File]::WriteAllText($State.Source,'xyz') }
+            [pscustomobject]@{Path='test.txt';Size=3;Hashes=@{MD5='900150983cd24fb0d6963f7d28e17f72'}}
+        }
+        $rows = @(Invoke-Groundskeeper -Path $file -GoogleDrive 'work:docs' -Apply -Force)
+        $rows[-1].Status | Should -Be Failed
+        [IO.File]::ReadAllText($file) | Should -Be xyz
     }
     It 'reports Drive matches per file and keeps originals' {
         Mock Get-KeeperDriveRemote -ModuleName $moduleName { 'fake' }
         Mock Send-KeeperDriveContent -ModuleName $moduleName {}
         Mock Get-KeeperDriveContent -ModuleName $moduleName {
+            foreach ($path in 'nested','nested/empty') { [pscustomobject]@{Path=$path;IsDir=$true} }
             [pscustomobject]@{Path='nested/test.txt';Size=3;Hashes=@{MD5='900150983cd24fb0d6963f7d28e17f72'}}
         }
-        $rows = @(Invoke-Groundskeeper -Path $source -GoogleDrive 'work:docs' -Apply -Confirm:$false)
+        $rows = @(Invoke-Groundskeeper -Path $source -GoogleDrive 'work:docs' -KeepSource -Apply -Confirm:$false)
         $rows[-1].Reason | Should -BeNullOrEmpty
         $rows[-1].Status | Should -Be Uploaded
         $rows[0].Matched | Should -BeTrue

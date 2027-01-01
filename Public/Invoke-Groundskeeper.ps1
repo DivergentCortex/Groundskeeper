@@ -53,10 +53,10 @@ function Invoke-Groundskeeper {
         Check an existing copy or the matching names in a destination folder. With -Apply replace the source with a
         link only on a full match. Include -KeepSource to check without removing anything.
     .PARAMETER KeepSource
-        Retain the original after a local backup or comparison. Drive always keeps originals.
+        Retain the original after a local backup, comparison or Google Drive upload.
     .PARAMETER GoogleDrive
         Upload under a configured rclone Google Drive remote:folder. Show live transfer
-        statistics and verify each file by size and MD5. Always keep the local original.
+        statistics and verify each file by size and MD5. On apply, remove verified originals unless you specify -KeepSource.
     .PARAMETER Archive
         Create a new ZIP in the nearest project .archive folder, read back every entry
         and keep the source. A Git root can start a new archive.
@@ -91,7 +91,7 @@ function Invoke-Groundskeeper {
 
         Deletes one file and one folder, asking about each, and logs what went.
     .EXAMPLE
-        Invoke-Groundskeeper -Path ./reports -GoogleDrive 'work:Backups' -Apply
+        Invoke-Groundskeeper -Path ./reports -GoogleDrive 'work:Backups' -KeepSource -Apply
         Upload with rclone progress and check the remote files. Keep local reports.
     .EXAMPLE
         Invoke-Groundskeeper -Path ./notes -Archive -Apply
@@ -169,14 +169,28 @@ function Invoke-Groundskeeper {
                 return
             }
         }
+        $driveQueue = [Collections.Generic.List[object]]::new()
+        $driveResults = [Collections.Generic.List[object]]::new()
         $index = 0
         foreach ($sourceText in $Path) {
             $plan = if ($plans.Count) { $plans[$index++] }
-            $rows = Invoke-KeeperPathAction -Plan $plan -SourceText $sourceText -Operation $operation -Destination $destination -KeepSource:$KeepSource -Apply:$Apply -Force:$Force
-            $rows
+            $rows = Invoke-KeeperPathAction -DriveQueue $driveQueue -Plan $plan -SourceText $sourceText -Operation $operation -Destination $destination -KeepSource:$KeepSource -Apply:$Apply -Force:$Force
+            if ($operation -eq 'GoogleDrive' -and !$KeepSource -and $Apply) {
+                foreach ($row in $rows) { $driveResults.Add($row) }
+            } else { $rows }
             if (@($rows)[-1].Status -in 'Verified','Archived','Uploaded','Trashed','Linked') { $completed++ }
             if (@($rows)[-1].Status -eq 'Declined') { $declined++ }
             if (!$rows -or @($rows)[-1].Status -in 'Failed','Cancelled','CleanupIncomplete') { $failed++ }
+        }
+        if ($driveResults.Count) {
+            if ($driveQueue.Count -eq $Path.Count) {
+                $actions = @($driveResults | Where-Object RecordType -eq PathAction)
+                Complete-KeeperDriveBatch $driveQueue $actions
+                $failed = @($actions | Where-Object Status -ne Uploaded).Count
+            } else {
+                Write-Log 'Drive batch incomplete. All originals retained.' -Severity Warning -WriteBackToHost $true
+            }
+            $driveResults
         }
         if ($failed) { Write-Log "Invoke-Groundskeeper $operation failed for $failed paths" -Severity Error }
         elseif ($declined) { Write-Log "Invoke-Groundskeeper $operation declined $declined of $($Path.Count) paths" -Severity Warning }

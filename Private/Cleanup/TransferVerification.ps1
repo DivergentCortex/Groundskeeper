@@ -417,18 +417,19 @@ function Get-KeeperStreamHash {
 function Test-KeeperFileHashes {
     <#
     .SYNOPSIS
-        Compare recorded SHA-256 values with a new read of every file.
+        Compare recorded digest values with a new read of every file.
     .DESCRIPTION
         Dispatches independent files to the shared pool and compares their digests.
     #>
-    param($State, $Tree, $Other)
+    param($State, $Tree, $Other, [ValidateSet('SHA256','MD5')][string]$Algorithm='SHA256')
     Write-Log "Checking file hashes under $($Other[''].Path)" -Severity Verbose
     $paths = [Collections.Generic.Dictionary[string,object]]::new([StringComparer]::Ordinal)
     foreach ($file in $Tree.get_Values()) {
         if ($file.Kind -eq 'File') { $paths.Add($Other[$file.Key].Path, $file) }
     }
     if ($paths.Count -gt 1) {
-        $batch = Invoke-KeeperTransferBatch @($paths.Keys) Hash $Other[''].Path $State
+        $mode = if ($Algorithm -eq 'MD5') { 'MD5' } else { 'Hash' }
+        $batch = Invoke-KeeperTransferBatch @($paths.Keys) $mode $Other[''].Path $State
         if (!$batch.Success) { return $batch }
         foreach ($record in $batch.Records) {
             if ($paths[$record.Path].Hash -ne $record.Hash) {
@@ -439,7 +440,7 @@ function Test-KeeperFileHashes {
         }
     } elseif ($paths.Count) {
         $file = @($paths.Values)[0]
-        $hash = Get-KeeperStreamHash $State $Other[$file.Key]
+        $hash = Get-KeeperStreamHash $State $Other[$file.Key] -Algorithm $Algorithm
         if ($hash -isnot [string]) { return $hash }
         if ($file.Hash -ne $hash) {
             $reason = "Checksum mismatch for $($file.Path)"

@@ -79,7 +79,7 @@ Invoke-Groundskeeper -Path ./data -Archive
 Invoke-Groundskeeper -Path ./data -Trash
 ```
 
-For either local backup option, omitting `-KeepSource` replaces the original with a link to the verified copy when applied. Google Drive uploads always keep the original. `-KeepSource` makes that explicit. For several local inputs, pass `-Path file1, folder2` and an existing destination directory. Groundskeeper checks combined space before copying and preserves links without following them. See the [runbook](docs/RUNBOOK.md) for verification, project archives and recovery.
+For either local backup option, omitting `-KeepSource` replaces the original with a link to the verified copy when applied. **Google Drive removes verified originals on `-Apply` without leaving a link. Add `-KeepSource` to retain them.** For several local inputs, pass `-Path file1, folder2` and an existing destination directory. Groundskeeper checks combined space before copying and preserves links without following them. See the [runbook](docs/RUNBOOK.md) for verification, project archives and recovery.
 
 ## Before it deletes anything
 
