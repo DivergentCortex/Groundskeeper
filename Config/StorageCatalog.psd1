@@ -4,7 +4,7 @@
 # happens when it goes. A place nothing here describes is still listed, with its size, as Investigate.
 #
 # Group       Safe         the owning program makes it again by itself, so Invoke-Groundskeeper -Apply may empty it
-#             Investigate  only a person can judge it; it is listed and never removed
+#             Investigate  only a person can judge it; it is listed, and removed only when the user names it
 # Mode        Contents     removing means deleting what is inside the folder and keeping the folder
 #             None         listed only (always the mode of an Investigate entry)
 # Platform    Linux, Windows or Any
@@ -19,14 +19,14 @@
 # Cleaner     optional, the owning program's own cleanup command as plain text; it is shown next to
 #             the place and never run by Groundskeeper; on an Investigate entry it is information only
 #
-# Never removed by Groundskeeper, in writing: AI models, git working trees, browser profiles, and
-# stores the system manages, such as WinSxS. Each is Investigate here with Mode None, so no command
-# can delete it; the page shows the owning system's own command instead.
+# Never offered for cleanup: AI models, git working trees, browser profiles, and stores the system
+# manages, such as WinSxS. Each is Investigate here with Mode None, so it goes only when the user
+# names it; the page shows the owning system's own command instead.
 #
 # A leading ~ is the home folder and %NAME% an environment variable. A Safe entry is never a link, the
 # home folder or a drive root, and is skipped while a running program holds a file in it. When unsure,
-# an entry belongs in Investigate. Finding more places never loosens this: only a place named here as
-# Safe, or one that carries a valid CACHEDIR.TAG, can ever be removed.
+# an entry belongs in Investigate. Finding more places never loosens this: without the user naming
+# something, only a place listed here as Safe is ever removed.
 #
 @{
     # fixed places: one entry per known folder
@@ -124,7 +124,7 @@
             Source = 'https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/cleanmgr' }
         @{ Id = 'WindowsWinSxS'; Name = 'Windows component store'; Group = 'Investigate'; Platform = 'Windows'; Mode = 'None'; Kind = 'Windows components'
             Path = @('%SystemRoot%\WinSxS')
-            What = 'Every installed Windows component and the previous versions kept for rollback; hard links make the folder look larger than the space it uses. Windows manages this store and Groundskeeper never removes it.'
+            What = 'Every installed Windows component and the previous versions kept for rollback; hard links make the folder look larger than the space it uses. Windows manages this store.'
             IfGone = 'Never delete this folder. Reduce it with DISM StartComponentCleanup; deleting it can stop Windows from booting or updating.'
             Volatility = 'grows on updates'
             Cleaner = 'Dism.exe /online /Cleanup-Image /StartComponentCleanup'
@@ -225,14 +225,14 @@
 
         @{ Id = 'HuggingFaceModels'; Name = 'Hugging Face models'; Group = 'Investigate'; Platform = 'Any'; Mode = 'None'; Kind = 'AI models'
             Path = @('~/.cache/huggingface')
-            What = 'AI models and datasets downloaded by Hugging Face tools; Groundskeeper never removes them.'
+            What = 'AI models and datasets downloaded by Hugging Face tools; they stay unless you name this folder.'
             IfGone = 'They download again when used, which can take hours on a slow line.'
             Volatility = 'grows on downloads'
             Cleaner = 'hf cache prune'
             Source = 'https://huggingface.co/docs/huggingface_hub/guides/manage-cache' }
         @{ Id = 'ModelScopeModels'; Name = 'ModelScope models'; Group = 'Investigate'; Platform = 'Any'; Mode = 'None'; Kind = 'AI models'
             Path = @('~/.cache/modelscope')
-            What = 'AI models and datasets downloaded by ModelScope tools; Groundskeeper never removes them.'
+            What = 'AI models and datasets downloaded by ModelScope tools; they stay unless you name this folder.'
             IfGone = 'They download again when used, which can be slow, and a model that is no longer published cannot be fetched at all.'
             Volatility = 'grows on downloads'
             Source = 'https://modelscope.cn/docs/models/download' }
@@ -251,7 +251,7 @@
             Source = 'https://pptr.dev/browsers-api' }
         @{ Id = 'OllamaModels'; Name = 'Ollama models'; Group = 'Investigate'; Platform = 'Any'; Mode = 'None'; Kind = 'AI models'
             Path = @('~/.ollama/models')
-            What = 'Language models pulled for Ollama; Groundskeeper never removes them.'
+            What = 'Language models pulled for Ollama; they stay unless you name this folder.'
             IfGone = 'Each has to be pulled again before it can be used.'
             Volatility = 'grows on downloads'
             Cleaner = 'ollama rm <model>'
@@ -383,21 +383,21 @@
             Source = 'https://docs.npmjs.com/cli/v10/configuring-npm/folders' }
         @{ Id = 'GitRepository'; Name = 'Git repository'; Group = 'Investigate'; Mode = 'None'; Kind = 'Git repository'
             Names = @('.git'); Roots = @()
-            What = 'The history, branches and settings of a git working tree; the working files around it hold your uncommitted changes. Groundskeeper never removes a git working tree.'
+            What = 'The history, branches and settings of a git working tree; the working files around it hold your uncommitted changes. It stays unless you name it.'
             IfGone = 'Never delete this folder; you lose the project history and branches. Shrink it with git gc or git gc --prune=now.'
             Volatility = 'grows with edits'
             Cleaner = 'git gc'
             Source = 'https://git-scm.com/docs/git-gc' }
         @{ Id = 'ChromiumBrowserProfile'; Name = 'Chromium browser profile'; Group = 'Investigate'; Mode = 'None'; Kind = 'Browser profile'
             Names = @('User Data'); Roots = @('~/.config', '%APPDATA%', '%LOCALAPPDATA%')
-            What = 'A Chromium browser profile for Chrome, Edge, Brave or an Electron app: bookmarks, passwords, history, extensions and saved pages. Groundskeeper never removes a browser profile.'
+            What = 'A Chromium browser profile for Chrome, Edge, Brave or an Electron app: bookmarks, passwords, history, extensions and saved pages. It stays unless you name it.'
             IfGone = 'Never delete this folder; you lose bookmarks, passwords and extensions. Clear cache folders inside it, or use the browser settings to clear browsing data.'
             Volatility = 'grows with browsing'
             Cleaner = 'Browser settings > Clear browsing data'
             Source = 'https://chromium.googlesource.com/chromium/src/+/main/docs/user_data_dir.md' }
         @{ Id = 'MozillaProfile'; Name = 'Firefox or Thunderbird profile'; Group = 'Investigate'; Mode = 'None'; Kind = 'Browser profile'
             Names = @('.mozilla', 'Mozilla'); Roots = @()
-            What = 'A Firefox or Thunderbird profile: bookmarks, passwords, mail, history and extensions. Groundskeeper never removes a browser profile.'
+            What = 'A Firefox or Thunderbird profile: bookmarks, passwords, mail, history and extensions. It stays unless you name it.'
             IfGone = 'Never delete this folder; you lose bookmarks, passwords and mail. Clear cache folders inside it, or use the browser settings to clear browsing data.'
             Volatility = 'grows with browsing'
             Cleaner = 'Browser settings > Clear browsing data'
