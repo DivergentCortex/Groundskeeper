@@ -10,8 +10,8 @@
 
 BeforeAll {
     $script:ModuleRoot = Split-Path -Parent $PSScriptRoot
-    Remove-Module Groundskeeper -Force -ErrorAction SilentlyContinue
-    Import-Module (Join-Path $script:ModuleRoot 'Groundskeeper.psd1') -Force -ErrorAction Stop
+    Remove-Module DivergentCortex.Groundskeeper -Force -ErrorAction SilentlyContinue
+    Import-Module (Join-Path $script:ModuleRoot 'DivergentCortex.Groundskeeper.psd1') -Force -ErrorAction Stop
 }
 
 Describe 'Test-GroundskeeperDrive' {
@@ -61,7 +61,7 @@ Describe 'Test-GroundskeeperDrive' {
     It 'rejects a changed sample length before claiming stability' {
         $path = Join-Path $TestDrive 'growing.bin'
         [System.IO.File]::WriteAllText($path, 'abcd')
-        Mock Get-Item -ModuleName Groundskeeper -ParameterFilter { $LiteralPath -like '*growing.bin' } {
+        Mock Get-Item -ModuleName DivergentCortex.Groundskeeper -ParameterFilter { $LiteralPath -like '*growing.bin' } {
             [pscustomobject]@{ Length = 3; Attributes = 0; UnixStat = @{ ItemType = 'File' } }
         }
         $result = Test-GroundskeeperDrive -Path $path
@@ -82,17 +82,17 @@ Describe 'Test-GroundskeeperDrive' {
     }
 
     It 'refuses a volume below the reserve without creating a file' {
-        Mock Get-KeeperDriveTestSpace -ModuleName Groundskeeper { @{Success = $true; FreeBytes = 256MB} }
+        Mock Get-KeeperDriveTestSpace -ModuleName DivergentCortex.Groundskeeper { @{Success = $true; FreeBytes = 256MB} }
         $result = Test-GroundskeeperDrive -Path $TestDrive -WriteVerify -SizeMB 1 -Confirm:$false
         $result.Reason | Should -Be 'InsufficientFreeSpace'
         $result.TemporaryFilePath | Should -BeNullOrEmpty
     }
 
     It 'never borrows space from the parent filesystem' {
-        Mock Get-KeeperDriveTestSpace -ModuleName Groundskeeper { @{Success = $false; FreeBytes = $null} }
-        Mock Get-KeeperDriveSpace -ModuleName Groundskeeper {}
+        Mock Get-KeeperDriveTestSpace -ModuleName DivergentCortex.Groundskeeper { @{Success = $false; FreeBytes = $null} }
+        Mock Get-KeeperDriveSpace -ModuleName DivergentCortex.Groundskeeper {}
         $result = Test-GroundskeeperDrive -Path $TestDrive -WriteVerify -SizeMB 1 -Confirm:$false
-        Should -Invoke Get-KeeperDriveSpace -ModuleName Groundskeeper -Times 0 -Exactly
+        Should -Invoke Get-KeeperDriveSpace -ModuleName DivergentCortex.Groundskeeper -Times 0 -Exactly
         $result.Reason | Should -Be 'DriveSpaceUnknown'
         $result.BytesWritten | Should -Be 0
     }
@@ -121,7 +121,7 @@ Describe 'Test-GroundskeeperDrive' {
 
 Describe 'Get-GroundskeeperDriveHealth' {
     It 'keeps query errors and SMART history separate from current failure' {
-        InModuleScope Groundskeeper {
+        InModuleScope DivergentCortex.Groundskeeper {
             $data = @{ smart_status = @{ passed = $true } }
             (Get-KeeperSmartAssessment -Data $data -ExitCode 0).HealthStatus | Should -Be Healthy
             (Get-KeeperSmartAssessment -Data $data -ExitCode 2).HealthStatus | Should -Be Unknown
@@ -134,7 +134,7 @@ Describe 'Get-GroundskeeperDriveHealth' {
     }
 
     It 'reports NVMe and ATA media problems even with a passing summary' {
-        InModuleScope Groundskeeper {
+        InModuleScope DivergentCortex.Groundskeeper {
             $data = @{ smart_status = @{ passed = $true }; nvme_smart_health_information_log = @{ media_errors = 2 } }
             $nvme = Get-KeeperSmartAssessment -Data $data -ExitCode 0
             $nvme.HealthStatus | Should -Be Warning
@@ -149,7 +149,7 @@ Describe 'Get-GroundskeeperDriveHealth' {
     }
 
     It 'does not infer disk health from Win32 inventory OK' {
-        $inventory = InModuleScope Groundskeeper {
+        $inventory = InModuleScope DivergentCortex.Groundskeeper {
             $wasWindows = $IsWindows
             try {
                 Set-Variable -Name IsWindows -Value $true -Scope Script
@@ -169,7 +169,7 @@ Describe 'Get-GroundskeeperDriveHealth' {
     }
 
     It 'reports Unknown when Windows inventory has no health status' {
-        $inventory = InModuleScope Groundskeeper {
+        $inventory = InModuleScope DivergentCortex.Groundskeeper {
             $wasWindows = $IsWindows
             $wasLinux = $IsLinux
             try {
@@ -200,7 +200,7 @@ Describe 'Get-GroundskeeperDriveHealth' {
     }
 
     It 'preserves Unknown rather than turning missing drive-health data into Healthy' {
-        Mock Get-KeeperDriveHealth -ModuleName Groundskeeper {
+        Mock Get-KeeperDriveHealth -ModuleName DivergentCortex.Groundskeeper {
             [pscustomobject]@{
                 Success = $true
                 Drive = @([pscustomobject]@{

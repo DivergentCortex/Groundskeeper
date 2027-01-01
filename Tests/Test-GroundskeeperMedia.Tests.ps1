@@ -1,7 +1,7 @@
 #Requires -Modules @{ModuleName='Pester';ModuleVersion='5.0'}
 # All writes use disposable Pester TestDrive files. No real devices are opened.
 BeforeAll {
-    Import-Module (Join-Path (Split-Path $PSScriptRoot) 'Groundskeeper.psd1') -Force -ErrorAction Stop
+    Import-Module (Join-Path (Split-Path $PSScriptRoot) 'DivergentCortex.Groundskeeper.psd1') -Force -ErrorAction Stop
 }
 
 Describe 'Drive helper contracts' {
@@ -9,7 +9,7 @@ Describe 'Drive helper contracts' {
         $path = Join-Path $TestDrive 'witness-fixture.bin'
         [IO.File]::WriteAllBytes($path, [byte[]]::new(512))
         $log = Join-Path $TestDrive 'keeper.fixture.log'
-        InModuleScope Groundskeeper -Parameters @{File = $path; Log = $log} {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{File = $path; Log = $log} {
             param($File, $Log)
             $PSDefaultParameterValues = @{'Write-Log:Logfile' = $Log; 'Write-Log:WriteBackToHost' = $false}
             (Test-GroundskeeperDrive -Path $File).Success | Should -BeTrue
@@ -37,47 +37,47 @@ Describe 'Drive helper contracts' {
 
 Describe 'Read-only drive picker' {
     BeforeEach {
-        Mock Get-KeeperDriveHealth -ModuleName Groundskeeper {
+        Mock Get-KeeperDriveHealth -ModuleName DivergentCortex.Groundskeeper {
             $disks = @(
                 [pscustomobject]@{ Device = '/dev/fixture1'; Model = 'First'; BusType = 'USB'; SizeBytes = 1GB }
                 [pscustomobject]@{ Device = '/dev/fixture2'; Model = 'Second'; BusType = 'USB'; SizeBytes = 2GB }
             )
             @{ Success = $true; Drive = @($disks | Where-Object { -not $DeviceId -or $_.Device -in $DeviceId }) }
         }
-        Mock Test-KeeperDriveSurface -ModuleName Groundskeeper {
+        Mock Test-KeeperDriveSurface -ModuleName DivergentCortex.Groundskeeper {
             foreach ($item in $Path) { [pscustomobject]@{ Success = $true; Path = $item; BytesRead = 1GB } }
         }
-        Mock Test-KeeperDriveWrite -ModuleName Groundskeeper {}
-        Mock Test-KeeperDriveCapacity -ModuleName Groundskeeper {}
+        Mock Test-KeeperDriveWrite -ModuleName DivergentCortex.Groundskeeper {}
+        Mock Test-KeeperDriveCapacity -ModuleName DivergentCortex.Groundskeeper {}
     }
     AfterEach {
-        Should -Invoke Test-KeeperDriveWrite -ModuleName Groundskeeper -Times 0 -Exactly
-        Should -Invoke Test-KeeperDriveCapacity -ModuleName Groundskeeper -Times 0 -Exactly
+        Should -Invoke Test-KeeperDriveWrite -ModuleName DivergentCortex.Groundskeeper -Times 0 -Exactly
+        Should -Invoke Test-KeeperDriveCapacity -ModuleName DivergentCortex.Groundskeeper -Times 0 -Exactly
     }
     It 'binds with no path and never requests a file or a write' {
-        Mock Read-Host -ModuleName Groundskeeper { 'Q' }
+        Mock Read-Host -ModuleName DivergentCortex.Groundskeeper { 'Q' }
         $null = Test-GroundskeeperDrive
-        Should -Invoke Get-KeeperDriveHealth -ModuleName Groundskeeper -Times 1 -Exactly -ParameterFilter { $InventoryOnly }
-        Should -Invoke Test-KeeperDriveSurface -ModuleName Groundskeeper -Times 0 -Exactly
+        Should -Invoke Get-KeeperDriveHealth -ModuleName DivergentCortex.Groundskeeper -Times 1 -Exactly -ParameterFilter { $InventoryOnly }
+        Should -Invoke Test-KeeperDriveSurface -ModuleName DivergentCortex.Groundskeeper -Times 0 -Exactly
     }
     It 'lists devices without further queries' {
         @(Test-GroundskeeperDrive -List).Count | Should -Be 2
-        Should -Invoke Get-KeeperDriveHealth -ModuleName Groundskeeper -Times 1 -Exactly
+        Should -Invoke Get-KeeperDriveHealth -ModuleName DivergentCortex.Groundskeeper -Times 1 -Exactly
     }
     It 'defaults all drives to health only' {
         @(Test-GroundskeeperDrive -All).Count | Should -Be 2
-        Should -Invoke Test-KeeperDriveSurface -ModuleName Groundskeeper -Times 0 -Exactly
+        Should -Invoke Test-KeeperDriveSurface -ModuleName DivergentCortex.Groundskeeper -Times 0 -Exactly
     }
     It 'scans both disks only when explicitly requested' {
         @(Test-GroundskeeperDrive -All -SurfaceScan -Confirm:$false).Path | Should -Be @('/dev/fixture1','/dev/fixture2')
-        Should -Invoke Test-KeeperDriveSurface -ModuleName Groundskeeper -Times 1 -Exactly -ParameterFilter { $Path.Count -eq 2 }
+        Should -Invoke Test-KeeperDriveSurface -ModuleName DivergentCortex.Groundskeeper -Times 1 -Exactly -ParameterFilter { $Path.Count -eq 2 }
     }
     It 'previews a batch without opening a disk' {
         Test-GroundskeeperDrive -All -SurfaceScan -WhatIf
-        Should -Invoke Test-KeeperDriveSurface -ModuleName Groundskeeper -Times 0 -Exactly
+        Should -Invoke Test-KeeperDriveSurface -ModuleName DivergentCortex.Groundskeeper -Times 0 -Exactly
     }
     It 'selects just the second disk for health and supports cancellation' {
-        InModuleScope Groundskeeper {
+        InModuleScope DivergentCortex.Groundskeeper {
             $items = (Get-KeeperDriveHealth -InventoryOnly).Drive
             Mock Read-Host { '2' } -ParameterFilter { $Prompt -like 'Choose*' }
             Mock Read-Host { 'h' } -ParameterFilter { $Prompt -like '*report*' }
@@ -90,7 +90,7 @@ Describe 'Read-only drive picker' {
         }
     }
     It 'explains both choices and retries a typo without starting a scan' {
-        InModuleScope Groundskeeper {
+        InModuleScope DivergentCortex.Groundskeeper {
             $items = (Get-KeeperDriveHealth -InventoryOnly).Drive
             $answers = [System.Collections.Generic.Queue[string]]::new()
             $answers.Enqueue('all')
@@ -118,7 +118,7 @@ Describe 'Full surface read' {
         $file = Join-Path $TestDrive 'image.bin'
         [IO.File]::WriteAllBytes($file, [byte[]]::new(1MB + 512))
         $before = (Get-FileHash -LiteralPath $file).Hash
-        Mock Get-KeeperSurfaceTarget -ModuleName Groundskeeper {
+        Mock Get-KeeperSurfaceTarget -ModuleName DivergentCortex.Groundskeeper {
             [pscustomobject]@{ Success = $true; Path = $Path; SizeBytes = 1MB + 512 }
         }
         $result = Test-GroundskeeperDrive -Path $file -SurfaceScan -Confirm:$false
@@ -131,7 +131,7 @@ Describe 'Full surface read' {
     It 'reports an incomplete range at the first unread offset' {
         $file = Join-Path $TestDrive 'short.bin'
         [IO.File]::WriteAllBytes($file, [byte[]]::new(512))
-        Mock Get-KeeperSurfaceTarget -ModuleName Groundskeeper {
+        Mock Get-KeeperSurfaceTarget -ModuleName DivergentCortex.Groundskeeper {
             [pscustomobject]@{ Success = $true; Path = $Path; SizeBytes = 4096 }
         }
         $result = Test-GroundskeeperDrive -Path $file -SurfaceScan -Confirm:$false
@@ -149,7 +149,7 @@ Describe 'Full surface read' {
 
 Describe 'USB target selection' {
     It 'does not count inventory failure as ejection' {
-        InModuleScope Groundskeeper {
+        InModuleScope DivergentCortex.Groundskeeper {
             Mock Start-Sleep {}
             Mock Get-KeeperCapacityTarget { @{Success = $false; Reason = 'InventoryFailed'} }
             (Wait-KeeperCapacityReconnect -Target @{Path = 'fixture'; Identity = 'original'}).Reason | Should -Be MountQueryFailed
@@ -158,7 +158,7 @@ Describe 'USB target selection' {
     }
 
     It 'rejects a different volume at the same path' {
-        InModuleScope Groundskeeper {
+        InModuleScope DivergentCortex.Groundskeeper {
             Mock Start-Sleep {}
             Mock Get-KeeperCapacityTarget { [pscustomobject]@{Success = $true; Identity = 'other'} }
             (Wait-KeeperCapacityReconnect -Target @{Path = 'fixture'; Identity = 'original'}).Reason | Should -Be VolumeChanged
@@ -166,7 +166,7 @@ Describe 'USB target selection' {
     }
 
     It 'accepts only a single USB volume at the exact mount on Linux' -Skip:(-not $IsLinux) {
-        InModuleScope Groundskeeper -Parameters @{Root = $TestDrive} {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{Root = $TestDrive} {
             param($Root)
             $size = [IO.DriveInfo]::new($Root).TotalSize
             $part = @{type='part'; size=$size; mountpoints=@($Root); uuid='fixture'; fstype='exfat'; ro=$false}
@@ -188,11 +188,11 @@ Describe 'USB target selection' {
 Describe 'Counterfeit flash checks' {
     BeforeEach {
         $folder = [IO.Directory]::CreateDirectory((Join-Path $TestDrive ([guid]::NewGuid().ToString('N')))).FullName
-        Mock Get-KeeperCapacityTarget -ModuleName Groundskeeper {
+        Mock Get-KeeperCapacityTarget -ModuleName DivergentCortex.Groundskeeper {
             [pscustomobject]@{ Success = $true; Device = 'fixture'; Identity = 'original'; Path = $Path
                 DiskBytes = 160MB; VolumeBytes = 160MB; FreeBytes = 160MB }
         }
-        Mock Wait-KeeperCapacityReconnect -ModuleName Groundskeeper { @{Success = $true} }
+        Mock Wait-KeeperCapacityReconnect -ModuleName DivergentCortex.Groundskeeper { @{Success = $true} }
     }
 
     It 'never writes to a populated volume, including hidden files' {
@@ -218,11 +218,11 @@ Describe 'Counterfeit flash checks' {
         $result.Success | Should -BeTrue
         $result.TemporaryFileRemoved | Should -BeTrue
         [IO.Directory]::GetFileSystemEntries($folder).Length | Should -Be 0
-        Should -Invoke Wait-KeeperCapacityReconnect -ModuleName Groundskeeper -Times 1
+        Should -Invoke Wait-KeeperCapacityReconnect -ModuleName DivergentCortex.Groundskeeper -Times 1
     }
 
     It 'stops before readback when the original volume cannot be verified' {
-        Mock Wait-KeeperCapacityReconnect -ModuleName Groundskeeper { @{Success = $false; Reason = 'VolumeChanged'} }
+        Mock Wait-KeeperCapacityReconnect -ModuleName DivergentCortex.Groundskeeper { @{Success = $false; Reason = 'VolumeChanged'} }
         $result = Test-GroundskeeperDrive -Path $folder -CapacityTest -EmptyDeviceConfirmed -Confirm:$false
         $result.Reason | Should -Be ReconnectNotVerified
         $result.BytesRead | Should -Be 0
@@ -233,12 +233,12 @@ Describe 'Counterfeit flash checks' {
 
     It 'says that test files remain when the drive never comes back' {
         $state = @{ Gone = $false }
-        Mock Get-KeeperCapacityTarget -ModuleName Groundskeeper {
+        Mock Get-KeeperCapacityTarget -ModuleName DivergentCortex.Groundskeeper {
             if ($state.Gone) { return [pscustomobject]@{ Success = $false; Reason = 'MountAbsent'; Identity = $null } }
             [pscustomobject]@{ Success = $true; Device = 'fixture'; Identity = 'original'; Path = $Path
                 DiskBytes = 160MB; VolumeBytes = 160MB; FreeBytes = 160MB }
         }
-        Mock Wait-KeeperCapacityReconnect -ModuleName Groundskeeper {
+        Mock Wait-KeeperCapacityReconnect -ModuleName DivergentCortex.Groundskeeper {
             $state.Gone = $true
             @{Success = $false; Reason = 'ReconnectTimeout'}
         }
@@ -251,7 +251,7 @@ Describe 'Counterfeit flash checks' {
     It 'explains <Reason> without showing the code' -ForEach @(
         @{ Reason = 'MountAbsent' }, @{ Reason = 'InventoryFailed' }, @{ Reason = 'DriveSpaceUnknown' }
     ) {
-        Mock Get-KeeperCapacityTarget -ModuleName Groundskeeper { [pscustomobject]@{ Success = $false; Reason = $Reason; Identity = $null } }
+        Mock Get-KeeperCapacityTarget -ModuleName DivergentCortex.Groundskeeper { [pscustomobject]@{ Success = $false; Reason = $Reason; Identity = $null } }
         $result = Test-GroundskeeperDrive -Path $folder -CapacityTest -EmptyDeviceConfirmed -Confirm:$false
         $result.Reason | Should -Be UnsafeCapacityTarget
         $result.Message | Should -Match 'Nothing was written'
@@ -259,7 +259,7 @@ Describe 'Counterfeit flash checks' {
     }
 
     It 'preserves a same-length replacement at the original test path' {
-        Mock Wait-KeeperCapacityReconnect -ModuleName Groundskeeper {
+        Mock Wait-KeeperCapacityReconnect -ModuleName DivergentCortex.Groundskeeper {
             $file = [IO.Directory]::GetFiles($Target.Path)[0]
             [IO.File]::WriteAllText($file, 'keep')
             $stream = [IO.File]::OpenWrite($file)
@@ -275,7 +275,7 @@ Describe 'Counterfeit flash checks' {
     }
 
     It 'detects an earlier block overwritten by a later block without authenticating the device' {
-        Mock Wait-KeeperCapacityReconnect -ModuleName Groundskeeper {
+        Mock Wait-KeeperCapacityReconnect -ModuleName DivergentCortex.Groundskeeper {
             $file = [IO.Directory]::GetFiles($Target.Path)[0]
             $stream = [IO.File]::Open($file, 'Open', 'ReadWrite')
             try {

@@ -15,21 +15,21 @@
 
 BeforeAll {
     $script:ModuleRoot = Split-Path -Parent $PSScriptRoot
-    Remove-Module Groundskeeper -Force -ErrorAction SilentlyContinue
-    Import-Module (Join-Path $script:ModuleRoot 'Groundskeeper.psd1') -Force -ErrorAction Stop
+    Remove-Module DivergentCortex.Groundskeeper -Force -ErrorAction SilentlyContinue
+    Import-Module (Join-Path $script:ModuleRoot 'DivergentCortex.Groundskeeper.psd1') -Force -ErrorAction Stop
     $script:Shell = (Get-Process -Id $PID).Path
 }
 
 Describe 'Expand-KeeperCatalogPath' {
     It 'expands the home marker and drops the trailing separator' {
-        InModuleScope Groundskeeper {
+        InModuleScope DivergentCortex.Groundskeeper {
             $home1 = Expand-KeeperCatalogPath -Text '~/.cache/pip/'
             $home1.Success | Should -BeTrue
             $home1.Path | Should -Be ([System.IO.Path]::GetFullPath((Join-Path $HOME '.cache/pip')).TrimEnd('/', '\'))
         }
     }
     It 'reports an unset environment variable and an empty path instead of guessing' {
-        InModuleScope Groundskeeper {
+        InModuleScope DivergentCortex.Groundskeeper {
             $unset = Expand-KeeperCatalogPath -Text '%KEEPER_TEST_NOT_SET_VARIABLE%/x'
             $unset.Success | Should -BeFalse
             $unset.Reason | Should -Be 'UnsetVariable'
@@ -41,7 +41,7 @@ Describe 'Expand-KeeperCatalogPath' {
 Describe 'Resolve-KeeperToolFolder' {
     It 'takes the folder the tool prints and adds the suffix' {
         $folder = Join-Path $TestDrive 'tool-root'
-        InModuleScope Groundskeeper -Parameters @{ Shell = $script:Shell; Folder = $folder } {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Shell = $script:Shell; Folder = $folder } {
             param($Shell, $Folder)
             $rule = @{ Id = 'FakeTool'; Command = $Shell; Arguments = @('-NoProfile', '-Command', "Write-Output '$Folder'"); Environment = @(); Suffix = '_cache'; Default = '~/.keeper-none' }
             $found = Resolve-KeeperToolFolder -Rule $rule
@@ -53,7 +53,7 @@ Describe 'Resolve-KeeperToolFolder' {
     It 'reads the line named by Parse when the tool prints several folders' {
         $first = Join-Path $TestDrive 'first'
         $second = Join-Path $TestDrive 'second'
-        InModuleScope Groundskeeper -Parameters @{ Shell = $script:Shell; First = $first; Second = $second } {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Shell = $script:Shell; First = $first; Second = $second } {
             param($Shell, $First, $Second)
             $script = "Write-Output 'http-cache: $First'; Write-Output 'global-packages: $Second'"
             $rule = @{ Id = 'FakeNuGet'; Command = $Shell; Arguments = @('-NoProfile', '-Command', $script); Parse = 'global-packages'; Environment = @(); Suffix = ''; Default = '~/.keeper-none' }
@@ -65,7 +65,7 @@ Describe 'Resolve-KeeperToolFolder' {
         $folder = Join-Path $TestDrive 'from-environment'
         $env:KEEPER_TEST_TOOL_HOME = $folder
         try {
-            InModuleScope Groundskeeper -Parameters @{ Folder = $folder } {
+            InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Folder = $folder } {
                 param($Folder)
                 $rule = @{ Id = 'NoProgram'; Command = 'keeper-no-such-program'; Arguments = @(); Environment = @('KEEPER_TEST_TOOL_HOME'); Suffix = 'registry/cache'; Default = '~/.keeper-none' }
                 $viaEnvironment = Resolve-KeeperToolFolder -Rule $rule
@@ -74,7 +74,7 @@ Describe 'Resolve-KeeperToolFolder' {
             }
         }
         finally { Remove-Item Env:\KEEPER_TEST_TOOL_HOME -ErrorAction SilentlyContinue }
-        InModuleScope Groundskeeper {
+        InModuleScope DivergentCortex.Groundskeeper {
             $rule = @{ Id = 'NoProgram'; Command = 'keeper-no-such-program'; Arguments = @(); Environment = @('KEEPER_TEST_TOOL_HOME'); Suffix = ''; Default = '~/.keeper-none' }
             $viaDefault = Resolve-KeeperToolFolder -Rule $rule
             $viaDefault.Source | Should -Be 'Default'
@@ -82,7 +82,7 @@ Describe 'Resolve-KeeperToolFolder' {
         }
     }
     It 'ignores an answer that is not a full path' {
-        InModuleScope Groundskeeper -Parameters @{ Shell = $script:Shell } {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Shell = $script:Shell } {
             param($Shell)
             $rule = @{ Id = 'BadAnswer'; Command = $Shell; Arguments = @('-NoProfile', '-Command', "Write-Output 'off'"); Environment = @(); Suffix = ''; Default = '~/.keeper-none' }
             $found = Resolve-KeeperToolFolder -Rule $rule

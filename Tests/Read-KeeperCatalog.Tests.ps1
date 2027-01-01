@@ -16,13 +16,13 @@
 
 BeforeAll {
     $script:ModuleRoot = Split-Path -Parent $PSScriptRoot
-    Remove-Module Groundskeeper -Force -ErrorAction SilentlyContinue
-    Import-Module (Join-Path $script:ModuleRoot 'Groundskeeper.psd1') -Force -ErrorAction Stop
+    Remove-Module DivergentCortex.Groundskeeper -Force -ErrorAction SilentlyContinue
+    Import-Module (Join-Path $script:ModuleRoot 'DivergentCortex.Groundskeeper.psd1') -Force -ErrorAction Stop
 }
 
 Describe 'Read-KeeperCatalog' {
     It 'loads every section of the shipped catalog with nothing rejected' {
-        InModuleScope Groundskeeper {
+        InModuleScope DivergentCortex.Groundskeeper {
             $catalog = Read-KeeperCatalog
             $catalog.Success | Should -BeTrue
             $catalog.Rejected.Count | Should -Be 0
@@ -38,7 +38,7 @@ Describe 'Read-KeeperCatalog' {
     It 'reports a missing catalog and an unreadable one by reason' {
         $bad = Join-Path $TestDrive 'bad.psd1'
         Set-Content -LiteralPath $bad -Value '@{ Items = @( '
-        InModuleScope Groundskeeper -Parameters @{ Missing = (Join-Path $TestDrive 'none.psd1'); Bad = $bad } {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Missing = (Join-Path $TestDrive 'none.psd1'); Bad = $bad } {
             param($Missing, $Bad)
             (Read-KeeperCatalog -CatalogPath $Missing).Reason | Should -Be 'CatalogMissing'
             (Read-KeeperCatalog -CatalogPath $Bad).Reason | Should -Be 'CatalogUnreadable'
@@ -66,7 +66,7 @@ Describe 'Read-KeeperCatalog' {
   Review = @{ ContainerShare = 0.25; StaleDays = 'many' }
 }
 "@
-        InModuleScope Groundskeeper -Parameters @{ Path = $path } {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Path = $path } {
             param($Path)
             $catalog = Read-KeeperCatalog -CatalogPath $Path
             $catalog.Success | Should -BeFalse

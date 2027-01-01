@@ -14,14 +14,14 @@
 
 BeforeAll {
     $script:ModuleRoot = Split-Path -Parent $PSScriptRoot
-    $script:Module = Import-Module (Join-Path $script:ModuleRoot 'Groundskeeper.psd1') -Force -PassThru -ErrorAction Stop
+    $script:Module = Import-Module (Join-Path $script:ModuleRoot 'DivergentCortex.Groundskeeper.psd1') -Force -PassThru -ErrorAction Stop
 }
 
 Describe 'Groundskeeper module initialization' {
     It 'loads Write-Log from the bundled Witness manifest without exporting it' {
         $witnessRoot = Join-Path $script:ModuleRoot 'Modules/DivergentCortex.Witness'
         $expected = Import-PowerShellDataFile -LiteralPath (Join-Path $witnessRoot 'DivergentCortex.Witness.psd1')
-        $logger = InModuleScope Groundskeeper { Get-Command Write-Log }
+        $logger = InModuleScope DivergentCortex.Groundskeeper { Get-Command Write-Log }
         $logger.ModuleName | Should -Be 'DivergentCortex.Witness'
         $logger.Module.Version | Should -Be ([version]$expected.ModuleVersion)
         (Get-FileHash -LiteralPath $logger.ScriptBlock.File).Hash |
@@ -58,13 +58,13 @@ Describe 'Groundskeeper module initialization' {
         @($filesAtRoot.Count) | Should -Be 0
         Test-Path -LiteralPath (Join-Path $script:ModuleRoot 'Private/Errors/Get-WindowsErrorCode.ps1') |
             Should -BeTrue
-        (InModuleScope Groundskeeper { Get-Command Get-KeeperStorageFinding -CommandType Function }) |
+        (InModuleScope DivergentCortex.Groundskeeper { Get-Command Get-KeeperStorageFinding -CommandType Function }) |
             Should -Not -BeNullOrEmpty
-        (InModuleScope Groundskeeper { Get-Command Get-KeeperDirectoryScan -CommandType Function }) |
+        (InModuleScope DivergentCortex.Groundskeeper { Get-Command Get-KeeperDirectoryScan -CommandType Function }) |
             Should -Not -BeNullOrEmpty
-        (InModuleScope Groundskeeper { Get-Command Get-KeeperDriveHealth -CommandType Function }) |
+        (InModuleScope DivergentCortex.Groundskeeper { Get-Command Get-KeeperDriveHealth -CommandType Function }) |
             Should -Not -BeNullOrEmpty
-        (InModuleScope Groundskeeper { Get-Command Test-KeeperDriveRead -CommandType Function }) |
+        (InModuleScope DivergentCortex.Groundskeeper { Get-Command Test-KeeperDriveRead -CommandType Function }) |
             Should -Not -BeNullOrEmpty
     }
 
@@ -93,8 +93,8 @@ Describe 'Storage-only command surface' {
 
 Describe 'Console log echo' {
     It 'keeps log lines off the screen in the module and in the pool module by default' {
-        $module = InModuleScope Groundskeeper { $PSDefaultParameterValues['Write-Log:WriteBackToHost'] }
-        $pool = InModuleScope Groundskeeper { & (Get-Module -Name 'DivergentCortex.Invoke-Runspaces') { $PSDefaultParameterValues['Write-Log:WriteBackToHost'] } }
+        $module = InModuleScope DivergentCortex.Groundskeeper { $PSDefaultParameterValues['Write-Log:WriteBackToHost'] }
+        $pool = InModuleScope DivergentCortex.Groundskeeper { & (Get-Module -Name 'DivergentCortex.Invoke-Runspaces') { $PSDefaultParameterValues['Write-Log:WriteBackToHost'] } }
         $module | Should -BeFalse
         $pool | Should -BeFalse
     }
@@ -102,8 +102,8 @@ Describe 'Console log echo' {
     It 'reads the console setting from the settings file and defaults it to Off' {
         $file = Join-Path $TestDrive 'Settings.psd1'
         [System.IO.File]::WriteAllText($file, "@{ ConsoleLog = 'On' }")
-        $on = InModuleScope Groundskeeper -Parameters @{ File = $file } { (Get-KeeperSetting -SettingsPath $File).Setting.ConsoleLog }
-        $off = InModuleScope Groundskeeper -Parameters @{ File = (Join-Path $TestDrive 'none.psd1') } { (Get-KeeperSetting -SettingsPath $File).Setting.ConsoleLog }
+        $on = InModuleScope DivergentCortex.Groundskeeper -Parameters @{ File = $file } { (Get-KeeperSetting -SettingsPath $File).Setting.ConsoleLog }
+        $off = InModuleScope DivergentCortex.Groundskeeper -Parameters @{ File = (Join-Path $TestDrive 'none.psd1') } { (Get-KeeperSetting -SettingsPath $File).Setting.ConsoleLog }
         $on | Should -Be 'On'
         $off | Should -Be 'Off'
     }
@@ -111,7 +111,7 @@ Describe 'Console log echo' {
 
 Describe 'Pool function registration' {
     It 'registers the process readers and the directory worker on the shared pool' {
-        $record = InModuleScope Groundskeeper {
+        $record = InModuleScope DivergentCortex.Groundskeeper {
             foreach ($name in 'Get-WindowsErrorCode', 'Get-KeeperProcessReference', 'Read-KeeperDirectoryWorker') {
                 [pscustomobject]@{ Name = $name; Registered = [bool](Register-RunspaceFunction -Name $name -ScriptBlock (Get-Command $name -CommandType Function).ScriptBlock) }
             }

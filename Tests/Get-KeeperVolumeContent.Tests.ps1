@@ -9,18 +9,18 @@
 #>
 
 BeforeAll {
-    Import-Module (Join-Path (Split-Path $PSScriptRoot) 'Groundskeeper.psd1') -Force -ErrorAction Stop
+    Import-Module (Join-Path (Split-Path $PSScriptRoot) 'DivergentCortex.Groundskeeper.psd1') -Force -ErrorAction Stop
 }
 
 Describe 'Empty drive check' -Skip:(-not $IsLinux) {
     BeforeEach {
         $script:Volume = [IO.Directory]::CreateDirectory((Join-Path $TestDrive ([guid]::NewGuid().ToString('N')))).FullName
         $script:Recovery = Join-Path $script:Volume 'lost+found'
-        Mock Get-KeeperCapacityTarget -ModuleName Groundskeeper {
+        Mock Get-KeeperCapacityTarget -ModuleName DivergentCortex.Groundskeeper {
             [pscustomobject]@{ Success = $true; Device = 'fixture'; Identity = 'original'; Path = $Path
                 DiskBytes = 160MB; VolumeBytes = 160MB; FreeBytes = 160MB }
         }
-        Mock Wait-KeeperCapacityReconnect -ModuleName Groundskeeper { @{ Success = $true } }
+        Mock Wait-KeeperCapacityReconnect -ModuleName DivergentCortex.Groundskeeper { @{ Success = $true } }
     }
 
     It 'runs the whole capacity test beside an empty lost+found and leaves the folder' {
@@ -55,7 +55,7 @@ Describe 'Empty drive check' -Skip:(-not $IsLinux) {
 
 Describe 'Write test read back and cleanup' {
     It 'says a pass may come from memory when the filesystem refuses a direct read' {
-        InModuleScope Groundskeeper {
+        InModuleScope DivergentCortex.Groundskeeper {
             Mock Read-KeeperDriveTestFile { [pscustomobject]@{ Success = $false; Reason = 'DirectReadUnsupported'; BytesRead = 0L; Hash = $null } } -ParameterFilter { $Direct }
             Mock Read-KeeperDriveTestFile {
                 [pscustomobject]@{ Success = $true; Reason = $null; BytesRead = $SizeBytes; Hash = (Get-FileHash -LiteralPath $Path).Hash }
@@ -68,18 +68,18 @@ Describe 'Write test read back and cleanup' {
     }
 
     It 'never retries a real read error from memory' {
-        Mock Read-KeeperDriveTestFile -ModuleName Groundskeeper { [pscustomobject]@{ Success = $false; Reason = 'ReadbackFailed'; BytesRead = 0L; Hash = $null } }
+        Mock Read-KeeperDriveTestFile -ModuleName DivergentCortex.Groundskeeper { [pscustomobject]@{ Success = $false; Reason = 'ReadbackFailed'; BytesRead = 0L; Hash = $null } }
         $result = Test-GroundskeeperDrive -Path $TestDrive -WriteVerify -SizeMB 1 -Confirm:$false
         $result.Reason | Should -Be ReadbackFailed
         $result.TemporaryFileRemoved | Should -BeTrue
-        Should -Invoke Read-KeeperDriveTestFile -ModuleName Groundskeeper -Times 1 -Exactly
+        Should -Invoke Read-KeeperDriveTestFile -ModuleName DivergentCortex.Groundskeeper -Times 1 -Exactly
     }
 
     It 'removes a partial file only when the write stopped early and the prefix matches' {
         $path = Join-Path $TestDrive 'partial.bin'
         $bytes = [byte[]](1..64)
         [IO.File]::WriteAllBytes($path, $bytes)
-        InModuleScope Groundskeeper -Parameters @{ Path = $path; Prefix = [Convert]::ToBase64String($bytes, 0, 32) } {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Path = $path; Prefix = [Convert]::ToBase64String($bytes, 0, 32) } {
             param($Path, $Prefix)
             (Remove-KeeperDriveTestFile -Path $Path -Length 1MB -Prefix $Prefix).Success | Should -BeFalse
             (Remove-KeeperDriveTestFile -Path $Path -Length 1MB -Prefix ('A' * 44) -Incomplete).Success | Should -BeFalse

@@ -16,8 +16,8 @@
 BeforeAll {
     $script:ModuleRoot = Split-Path -Parent $PSScriptRoot
     $script:IsWindowsHost = $PSVersionTable.PSVersion.Major -lt 6 -or $IsWindows
-    Remove-Module Groundskeeper -Force -ErrorAction SilentlyContinue
-    Import-Module (Join-Path $script:ModuleRoot 'Groundskeeper.psd1') -Force -ErrorAction Stop
+    Remove-Module DivergentCortex.Groundskeeper -Force -ErrorAction SilentlyContinue
+    Import-Module (Join-Path $script:ModuleRoot 'DivergentCortex.Groundskeeper.psd1') -Force -ErrorAction Stop
 
     function New-OutsideFolder {
         $outside = Join-Path ([System.IO.Path]::GetTempPath()) ('keeper-outside-' + [guid]::NewGuid().ToString('N'))
@@ -31,7 +31,7 @@ Describe 'Test-KeeperTestBoundary' {
     It 'sees the Pester run, allows TestDrive and refuses everything else' {
         $inside = Join-Path $TestDrive 'a/b'
         $outside = Join-Path ([System.IO.Path]::GetTempPath()) 'keeper-not-in-testdrive'
-        InModuleScope Groundskeeper -Parameters @{ Inside = $inside; Outside = $outside; HomePath = $HOME } {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Inside = $inside; Outside = $outside; HomePath = $HOME } {
             param($Inside, $Outside, $HomePath)
             $good = Test-KeeperTestBoundary -Path $Inside
             $good.UnderTest | Should -BeTrue
@@ -43,7 +43,7 @@ Describe 'Test-KeeperTestBoundary' {
 
     It 'does not treat a folder that only shares the TestDrive name as inside it' {
         $sibling = $TestDrive.TrimEnd('/', '\') + '-sibling'
-        InModuleScope Groundskeeper -Parameters @{ Sibling = $sibling } {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Sibling = $sibling } {
             param($Sibling)
             (Test-KeeperTestBoundary -Path $Sibling).Allowed | Should -BeFalse
         }
@@ -55,7 +55,7 @@ Describe 'Test-KeeperTestBoundary' {
         $null = New-Item -ItemType Directory -Path $outside
         try {
             $null = New-Item -ItemType SymbolicLink -Path $link -Target $outside
-            InModuleScope Groundskeeper -Parameters @{ Link = (Join-Path $link 'new-file.bin') } {
+            InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Link = (Join-Path $link 'new-file.bin') } {
                 param($Link)
                 (Test-KeeperTestBoundary -Path $Link).Allowed | Should -BeFalse
             }
@@ -68,22 +68,22 @@ Describe 'Test-KeeperTestBoundary' {
 
 Describe 'Storage cleanup under a test run' {
     It 'refuses -Apply -Force on the shipped catalog before it scans or deletes anything' {
-        Mock Get-KeeperStorageFinding -ModuleName Groundskeeper { }
-        Mock Remove-KeeperStorageItem -ModuleName Groundskeeper { }
+        Mock Get-KeeperStorageFinding -ModuleName DivergentCortex.Groundskeeper { }
+        Mock Remove-KeeperStorageItem -ModuleName DivergentCortex.Groundskeeper { }
         $result = @(Invoke-Groundskeeper -Apply -Force)
         $result.Count | Should -Be 0
-        Should -Invoke Get-KeeperStorageFinding -ModuleName Groundskeeper -Times 0 -Exactly
-        Should -Invoke Remove-KeeperStorageItem -ModuleName Groundskeeper -Times 0 -Exactly
+        Should -Invoke Get-KeeperStorageFinding -ModuleName DivergentCortex.Groundskeeper -Times 0 -Exactly
+        Should -Invoke Remove-KeeperStorageItem -ModuleName DivergentCortex.Groundskeeper -Times 0 -Exactly
     }
 
     It 'refuses to empty a place outside TestDrive even when the catalog sits inside it' {
-        Mock Get-KeeperActiveProcessPath -ModuleName Groundskeeper { [pscustomobject]@{ Success = $true; Paths = @(); Seats = @(); Holders = @(); ProcessCount = 1; Unreadable = 0; Reduced = $false } }
+        Mock Get-KeeperActiveProcessPath -ModuleName DivergentCortex.Groundskeeper { [pscustomobject]@{ Success = $true; Paths = @(); ProcessCount = 1; Unreadable = 0; Reduced = $false } }
         $outside = New-OutsideFolder
         try {
             $cache = Join-Path $outside 'm/p/v'
             $catalog = Join-Path $TestDrive 'outside-catalog.psd1'
             Set-Content -LiteralPath $catalog -Value "@{ Items = @(`n@{ Id='Out'; Name='Outside cache'; Group='Safe'; Platform='Any'; Mode='Contents'; Path=@('$cache'); What='Test files.'; IfGone='They come back.' }`n) }"
-            InModuleScope Groundskeeper -Parameters @{ Catalog = $catalog } {
+            InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Catalog = $catalog } {
                 param($Catalog)
                 $found = Get-KeeperStorageFinding -CatalogPath $Catalog
                 $row = @($found.Finding)[0]

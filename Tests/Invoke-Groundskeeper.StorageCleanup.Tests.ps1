@@ -21,8 +21,8 @@ BeforeDiscovery {
 
 BeforeAll {
     $script:ModuleRoot = Split-Path -Parent $PSScriptRoot
-    Remove-Module Groundskeeper -Force -ErrorAction SilentlyContinue
-    Import-Module (Join-Path $script:ModuleRoot 'Groundskeeper.psd1') -Force -ErrorAction Stop
+    Remove-Module DivergentCortex.Groundskeeper -Force -ErrorAction SilentlyContinue
+    Import-Module (Join-Path $script:ModuleRoot 'DivergentCortex.Groundskeeper.psd1') -Force -ErrorAction Stop
 
     function New-CleanupFixture {
         param([string]$Name)
@@ -52,8 +52,8 @@ BeforeAll {
 
     function Set-HeldPath {
         param([string]$Path)
-        $body = [scriptblock]::Create("[pscustomobject]@{ Success = `$true; Paths = @('$Path'); Seats = @(); Holders = @(); ProcessCount = 1; Unreadable = 0; Reduced = `$false }")
-        Mock Get-KeeperActiveProcessPath -ModuleName Groundskeeper $body
+        $body = [scriptblock]::Create("[pscustomobject]@{ Success = `$true; Paths = @('$Path'); ProcessCount = 1; Unreadable = 0; Reduced = `$false }")
+        Mock Get-KeeperActiveProcessPath -ModuleName DivergentCortex.Groundskeeper $body
     }
 }
 
@@ -130,9 +130,9 @@ Describe 'Invoke-Groundskeeper storage cleanup' {
     It 'skips a place that becomes busy between the list and the delete' {
         $fixture = New-CleanupFixture -Name 'raced'
         $held = Join-Path $fixture.Cache 'a.bin'
-        InModuleScope Groundskeeper { $script:holdCalls = 0 }
-        $body = [scriptblock]::Create("`$script:holdCalls++; `$paths = if (`$script:holdCalls -ge 2) { @('$held') } else { @() }; [pscustomobject]@{ Success = `$true; Paths = `$paths; Seats = @(); Holders = @(); ProcessCount = 1; Unreadable = 0; Reduced = `$false }")
-        Mock Get-KeeperActiveProcessPath -ModuleName Groundskeeper $body
+        InModuleScope DivergentCortex.Groundskeeper { $script:holdCalls = 0 }
+        $body = [scriptblock]::Create("`$script:holdCalls++; `$paths = if (`$script:holdCalls -ge 2) { @('$held') } else { @() }; [pscustomobject]@{ Success = `$true; Paths = `$paths; ProcessCount = 1; Unreadable = 0; Reduced = `$false }")
+        Mock Get-KeeperActiveProcessPath -ModuleName DivergentCortex.Groundskeeper $body
         $rows = @(Invoke-Groundskeeper -Apply -Force -CatalogPath $fixture.Catalog -ItemId 'Cache')
         ($rows | Where-Object { $_.Id -eq 'Cache' }).Status | Should -Be 'In use'
         ($rows | Where-Object { $_.RecordType -eq 'CleanupTotal' }).PlaceCount | Should -Be 0
@@ -150,22 +150,22 @@ Describe 'Invoke-Groundskeeper storage cleanup' {
     It 'logs the start, the removal and the completion' {
         $fixture = New-CleanupFixture -Name 'logging'
         Set-HeldPath -Path (Join-Path $fixture.Busy 'held.bin')
-        Mock Write-Log -ModuleName Groundskeeper {}
+        Mock Write-Log -ModuleName DivergentCortex.Groundskeeper {}
         $null = Invoke-Groundskeeper -Apply -Force -CatalogPath $fixture.Catalog
-        Should -Invoke Write-Log -ModuleName Groundskeeper -ParameterFilter { $Message -like 'Starting Invoke-Groundskeeper*' -and $Severity -eq 'Info' }
-        Should -Invoke Write-Log -ModuleName Groundskeeper -ParameterFilter { $Message -like 'StorageRemove succeeded on*' -and $Severity -eq 'Success' }
-        Should -Invoke Write-Log -ModuleName Groundskeeper -ParameterFilter { $Message -like 'Storage cleanup completed*' -and $Severity -eq 'Success' }
+        Should -Invoke Write-Log -ModuleName DivergentCortex.Groundskeeper -ParameterFilter { $Message -like 'Starting Invoke-Groundskeeper*' -and $Severity -eq 'Info' }
+        Should -Invoke Write-Log -ModuleName DivergentCortex.Groundskeeper -ParameterFilter { $Message -like 'StorageRemove succeeded on*' -and $Severity -eq 'Success' }
+        Should -Invoke Write-Log -ModuleName DivergentCortex.Groundskeeper -ParameterFilter { $Message -like 'Storage cleanup completed*' -and $Severity -eq 'Success' }
     }
 }
 
 Describe 'Remove-KeeperStorageItem' {
     BeforeEach {
-        Mock Get-KeeperActiveProcessPath -ModuleName Groundskeeper { [pscustomobject]@{ Success = $true; Paths = @(); Seats = @(); Holders = @(); ProcessCount = 1; Unreadable = 0; Reduced = $false } }
+        Mock Get-KeeperActiveProcessPath -ModuleName DivergentCortex.Groundskeeper { [pscustomobject]@{ Success = $true; Paths = @(); ProcessCount = 1; Unreadable = 0; Reduced = $false } }
     }
 
     It 'refuses an Investigate place even when asked by name' {
         $fixture = New-CleanupFixture -Name 'refuse'
-        InModuleScope Groundskeeper -Parameters @{ Catalog = $fixture.Catalog; Models = $fixture.Models } {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Catalog = $fixture.Catalog; Models = $fixture.Models } {
             param($Catalog, $Models)
             $result = Remove-KeeperStorageItem -Finding ([pscustomobject]@{ Id = 'Models'; Name = 'Test models' }) -CatalogPath $Catalog
             $result.Skipped | Should -BeTrue
@@ -177,7 +177,7 @@ Describe 'Remove-KeeperStorageItem' {
 
     It 'reports an unknown id as already empty and removes nothing' {
         $fixture = New-CleanupFixture -Name 'unknown'
-        InModuleScope Groundskeeper -Parameters @{ Catalog = $fixture.Catalog; Cache = $fixture.Cache } {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Catalog = $fixture.Catalog; Cache = $fixture.Cache } {
             param($Catalog, $Cache)
             $result = Remove-KeeperStorageItem -Finding ([pscustomobject]@{ Id = 'NoSuchId'; Name = 'None' }) -CatalogPath $Catalog
             $result.Success | Should -BeTrue
@@ -188,7 +188,7 @@ Describe 'Remove-KeeperStorageItem' {
 
     It 'refuses a place with another drive mounted inside it' -Skip:(-not $OnLinux) {
         $fixture = New-CleanupFixture -Name 'mounted'
-        InModuleScope Groundskeeper -Parameters @{ Catalog = $fixture.Catalog; Cache = $fixture.Cache } {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Catalog = $fixture.Catalog; Cache = $fixture.Cache } {
             param($Catalog, $Cache)
             $finding = [pscustomobject]@{ Id = 'Cache'; Name = 'Test cache' }
             Mock Get-KeeperMountPoint { '/proc', "$Cache/nested/deeper" }
@@ -201,7 +201,7 @@ Describe 'Remove-KeeperStorageItem' {
 
     It 'claims no freed space when the place cannot be measured again' {
         $fixture = New-CleanupFixture -Name 'unmeasured'
-        InModuleScope Groundskeeper -Parameters @{ Catalog = $fixture.Catalog; Cache = $fixture.Cache } {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Catalog = $fixture.Catalog; Cache = $fixture.Cache } {
             param($Catalog, $Cache)
             $script:scanCalls = 0
             Mock Get-KeeperStorageFinding {

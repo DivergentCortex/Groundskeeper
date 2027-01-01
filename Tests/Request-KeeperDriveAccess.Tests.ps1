@@ -9,27 +9,27 @@
 #>
 
 BeforeAll {
-    Import-Module (Join-Path (Split-Path $PSScriptRoot) 'Groundskeeper.psd1') -Force -ErrorAction Stop
+    Import-Module (Join-Path (Split-Path $PSScriptRoot) 'DivergentCortex.Groundskeeper.psd1') -Force -ErrorAction Stop
 }
 
 Describe 'Administrator approval' {
     BeforeEach {
-        Mock Get-KeeperPrivilege -ModuleName Groundskeeper { [pscustomobject]@{ Elevated = $false; Method = 'sudo' } }
-        Mock Test-KeeperInteractiveSession -ModuleName Groundskeeper { $true }
-        Mock Confirm-KeeperSudoAccess -ModuleName Groundskeeper { $true }
-        Mock Read-Host -ModuleName Groundskeeper { 'y' }
+        Mock Get-KeeperPrivilege -ModuleName DivergentCortex.Groundskeeper { [pscustomobject]@{ Elevated = $false; Method = 'sudo' } }
+        Mock Test-KeeperInteractiveSession -ModuleName DivergentCortex.Groundskeeper { $true }
+        Mock Confirm-KeeperSudoAccess -ModuleName DivergentCortex.Groundskeeper { $true }
+        Mock Read-Host -ModuleName DivergentCortex.Groundskeeper { 'y' }
     }
 
     It 'approves only an explicit yes' {
-        InModuleScope Groundskeeper {
+        InModuleScope DivergentCortex.Groundskeeper {
             (Request-KeeperDriveAccess -Operation Surface -Device '/dev/sdz').Success | Should -BeTrue
             Should -Invoke Confirm-KeeperSudoAccess -Times 1 -Exactly
         }
     }
 
     It 'treats <Answer> as a no and never starts sudo' -ForEach @(@{ Answer = '' }, @{ Answer = 'n' }, @{ Answer = 'sure' }) {
-        Mock Read-Host -ModuleName Groundskeeper { $Answer }.GetNewClosure()
-        InModuleScope Groundskeeper {
+        Mock Read-Host -ModuleName DivergentCortex.Groundskeeper { $Answer }.GetNewClosure()
+        InModuleScope DivergentCortex.Groundskeeper {
             $result = Request-KeeperDriveAccess -Operation Surface -Device '/dev/sdz'
             $result.Success | Should -BeFalse
             $result.Reason | Should -Be ElevationDeclined
@@ -39,8 +39,8 @@ Describe 'Administrator approval' {
     }
 
     It 'reports a wrong password as a sign-in problem' {
-        Mock Confirm-KeeperSudoAccess -ModuleName Groundskeeper { $false }
-        InModuleScope Groundskeeper {
+        Mock Confirm-KeeperSudoAccess -ModuleName DivergentCortex.Groundskeeper { $false }
+        InModuleScope DivergentCortex.Groundskeeper {
             $result = Request-KeeperDriveAccess -Operation SMART -Device '/dev/sdz'
             $result.Reason | Should -Be ElevationFailed
             $result.Message | Should -Match 'Check your password'
@@ -48,7 +48,7 @@ Describe 'Administrator approval' {
     }
 
     It 'never asks without a terminal, under WhatIf or when already an administrator' {
-        InModuleScope Groundskeeper {
+        InModuleScope DivergentCortex.Groundskeeper {
             Mock Test-KeeperInteractiveSession { $false }
             (Request-KeeperDriveAccess -Operation Surface -Device '/dev/sdz').Reason | Should -Be ElevationUnavailable
             Mock Test-KeeperInteractiveSession { $true }
@@ -60,8 +60,8 @@ Describe 'Administrator approval' {
     }
 
     It 'names every drive in one question' {
-        Mock Write-Log -ModuleName Groundskeeper {}
-        InModuleScope Groundskeeper {
+        Mock Write-Log -ModuleName DivergentCortex.Groundskeeper {}
+        InModuleScope DivergentCortex.Groundskeeper {
             $null = Request-KeeperDriveAccess -Operation SMART -Device '/dev/sdy', '/dev/sdz'
             Should -Invoke Read-Host -Times 1 -Exactly
             Should -Invoke Write-Log -Times 1 -Exactly -ParameterFilter { $WriteBackToHost -and $Message -like '*/dev/sdy, /dev/sdz*only reads*' }
@@ -71,16 +71,16 @@ Describe 'Administrator approval' {
 
 Describe 'Linux administrator reads' -Skip:(-not $IsLinux) {
     BeforeEach {
-        Mock Get-KeeperSurfaceTarget -ModuleName Groundskeeper { [pscustomobject]@{ Success = $true; Path = $Path; SizeBytes = 4096 } }
-        Mock Request-KeeperDriveAccess -ModuleName Groundskeeper { [pscustomobject]@{ Success = $true; Reason = $null; Message = $null } }
-        Mock Read-KeeperDiskStream -ModuleName Groundskeeper { [pscustomobject]@{ Success = $true; Reason = $null; Message = $null; BytesRead = 4096L } }
-        Mock Invoke-KeeperNativeCommand -ModuleName Groundskeeper {}
+        Mock Get-KeeperSurfaceTarget -ModuleName DivergentCortex.Groundskeeper { [pscustomobject]@{ Success = $true; Path = $Path; SizeBytes = 4096 } }
+        Mock Request-KeeperDriveAccess -ModuleName DivergentCortex.Groundskeeper { [pscustomobject]@{ Success = $true; Reason = $null; Message = $null } }
+        Mock Read-KeeperDiskStream -ModuleName DivergentCortex.Groundskeeper { [pscustomobject]@{ Success = $true; Reason = $null; Message = $null; BytesRead = 4096L } }
+        Mock Invoke-KeeperNativeCommand -ModuleName DivergentCortex.Groundskeeper {}
     }
 
     It 'refuses <Device> before asking for access' -ForEach @(
         @{ Device = '/dev/sda1' }, @{ Device = '/dev/sda;id' }, @{ Device = "/dev/sda`n" }, @{ Device = '/dev/../etc/shadow' }, @{ Device = '-v' }
     ) {
-        InModuleScope Groundskeeper -Parameters @{ Device = $Device } {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Device = $Device } {
             param($Device)
             (Invoke-KeeperLinuxDiskRead -Device $Device -Operation Surface -SizeBytes 4096).Reason | Should -Be InvalidSurfaceTarget
             Should -Invoke Request-KeeperDriveAccess -Times 0 -Exactly
@@ -89,22 +89,22 @@ Describe 'Linux administrator reads' -Skip:(-not $IsLinux) {
     }
 
     It 'refuses a disk whose size changed' {
-        InModuleScope Groundskeeper {
+        InModuleScope DivergentCortex.Groundskeeper {
             (Invoke-KeeperLinuxDiskRead -Device '/dev/sdz' -Operation Surface -SizeBytes 8192).Success | Should -BeFalse
             Should -Invoke Read-KeeperDiskStream -Times 0 -Exactly
         }
     }
 
     It 'starts only the disk reader through sudo' {
-        InModuleScope Groundskeeper {
+        InModuleScope DivergentCortex.Groundskeeper {
             (Invoke-KeeperLinuxDiskRead -Device '/dev/sdz' -Operation Surface -SizeBytes 4096).BytesRead | Should -Be 4096
             Should -Invoke Read-KeeperDiskStream -Times 1 -Exactly -ParameterFilter { ($Launcher -join ' ') -eq '/usr/bin/sudo --' -and $Path -eq '/dev/sdz' }
         }
     }
 
     It 'asks once for several disks and leaves out a path that is not a disk' {
-        Mock Read-KeeperDiskStream -ModuleName Groundskeeper { foreach ($item in $Path) { [pscustomobject]@{ Success = $true; Reason = $null; Message = $null; BytesRead = 4096L; DurationMilliseconds = 1L } } }
-        InModuleScope Groundskeeper {
+        Mock Read-KeeperDiskStream -ModuleName DivergentCortex.Groundskeeper { foreach ($item in $Path) { [pscustomobject]@{ Success = $true; Reason = $null; Message = $null; BytesRead = 4096L; DurationMilliseconds = 1L } } }
+        InModuleScope DivergentCortex.Groundskeeper {
             $result = @(Invoke-KeeperLinuxDiskRead -Device '/dev/sdy', '/dev/sda1', '/dev/sdz' -Operation Surface -SizeBytes 4096, 4096, 4096)
             $result.Success | Should -Be @($true, $false, $true)
             Should -Invoke Request-KeeperDriveAccess -Times 1 -Exactly -ParameterFilter { ($Device -join ' ') -eq '/dev/sdy /dev/sdz' }
@@ -113,7 +113,7 @@ Describe 'Linux administrator reads' -Skip:(-not $IsLinux) {
     }
 
     It 'does not start a reader after a no' {
-        InModuleScope Groundskeeper {
+        InModuleScope DivergentCortex.Groundskeeper {
             Mock Request-KeeperDriveAccess { [pscustomobject]@{ Success = $false; Reason = 'ElevationDeclined'; Message = 'No thanks' } }
             $result = Invoke-KeeperLinuxDiskRead -Device '/dev/sdz' -Operation Surface -SizeBytes 4096
             $result.Reason | Should -Be ElevationDeclined
@@ -130,7 +130,7 @@ Describe 'Disk reader progress and failures' -Skip:(-not $IsLinux) {
     }
 
     It 'counts every byte with the installed dd' {
-        InModuleScope Groundskeeper -Parameters @{ File = $script:Sample } {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ File = $script:Sample } {
             param($File)
             $result = Read-KeeperDiskStream -Path $File -SizeBytes (3MB + 512)
             $result.Reason | Should -BeNullOrEmpty
@@ -140,7 +140,7 @@ Describe 'Disk reader progress and failures' -Skip:(-not $IsLinux) {
     }
 
     It 'fails when the source ends early' {
-        InModuleScope Groundskeeper -Parameters @{ File = $script:Sample } {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ File = $script:Sample } {
             param($File)
             $result = Read-KeeperDiskStream -Path $File -SizeBytes 8MB
             $result.Success | Should -BeFalse
@@ -150,7 +150,7 @@ Describe 'Disk reader progress and failures' -Skip:(-not $IsLinux) {
     }
 
     It 'reads two disks at the same time and keeps their results apart' {
-        InModuleScope Groundskeeper {
+        InModuleScope DivergentCortex.Groundskeeper {
             Mock Write-Log {}
             $script = 'case "$2" in if=one) sleep 1; printf "8 bytes copied\n" >&2;; *) sleep 1; printf "dd: error reading two: Input/output error\n4 bytes copied\n" >&2; exit 1;; esac'
             $clock = [System.Diagnostics.Stopwatch]::StartNew()
@@ -164,7 +164,7 @@ Describe 'Disk reader progress and failures' -Skip:(-not $IsLinux) {
     }
 
     It 'reports a missing source as an open failure' {
-        InModuleScope Groundskeeper -Parameters @{ File = "$($script:Sample).missing" } {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ File = "$($script:Sample).missing" } {
             param($File)
             $result = Read-KeeperDiskStream -Path $File -SizeBytes 8MB
             $result.Reason | Should -Be SurfaceOpenFailed
@@ -180,8 +180,8 @@ Describe 'Disk reader progress and failures' -Skip:(-not $IsLinux) {
         @{ Name = 'a sudo refusal'; Reason = 'ElevationFailed'; Bytes = 0
             Script = 'printf "sudo: 3 incorrect password attempts\n" >&2; exit 1' }
     ) {
-        Mock Write-Progress -ModuleName Groundskeeper {}
-        InModuleScope Groundskeeper -Parameters @{ Script = $Script; Reason = $Reason; Bytes = $Bytes } {
+        Mock Write-Progress -ModuleName DivergentCortex.Groundskeeper {}
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Script = $Script; Reason = $Reason; Bytes = $Bytes } {
             param($Script, $Reason, $Bytes)
             $result = Read-KeeperDiskStream -Path 'fixture' -SizeBytes 4MB -Launcher '/bin/sh', '-c', $Script
             $result.Reason | Should -Be $Reason
@@ -198,13 +198,13 @@ Describe 'Surface scan after access is denied' -Skip:(-not $IsLinux) {
     BeforeEach {
         # a folder opened as a file raises the same access error as a protected disk
         $script:Denied = $TestDrive.FullName ?? "$TestDrive"
-        Mock Get-KeeperSurfaceTarget -ModuleName Groundskeeper { [pscustomobject]@{ Success = $true; Path = $Path; SizeBytes = 4096 } }
+        Mock Get-KeeperSurfaceTarget -ModuleName DivergentCortex.Groundskeeper { [pscustomobject]@{ Success = $true; Path = $Path; SizeBytes = 4096 } }
     }
 
     It 'keeps <Reason> out of the drive results' -ForEach @(
         @{ Reason = 'ElevationDeclined' }, @{ Reason = 'ElevationFailed' }, @{ Reason = 'ElevationUnavailable' }, @{ Reason = 'ReaderStopped' }
     ) {
-        InModuleScope Groundskeeper -Parameters @{ Path = $script:Denied; Expected = $Reason } {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Path = $script:Denied; Expected = $Reason } {
             param($Path, $Expected)
             Mock Invoke-KeeperLinuxDiskRead { [pscustomobject]@{ Success = $false; Reason = $Expected; Message = 'plain text'; BytesRead = 0L } }
             $result = Test-KeeperDriveSurface -Path $Path
@@ -217,7 +217,7 @@ Describe 'Surface scan after access is denied' -Skip:(-not $IsLinux) {
     }
 
     It 'passes a complete administrator read' {
-        InModuleScope Groundskeeper -Parameters @{ Path = $script:Denied } {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Path = $script:Denied } {
             param($Path)
             Mock Invoke-KeeperLinuxDiskRead { [pscustomobject]@{ Success = $true; Reason = $null; Message = $null; BytesRead = 4096L } }
             $result = Test-KeeperDriveSurface -Path $Path
@@ -228,7 +228,7 @@ Describe 'Surface scan after access is denied' -Skip:(-not $IsLinux) {
     }
 
     It 'fails a scan at byte zero when the disk itself reports an error' {
-        InModuleScope Groundskeeper -Parameters @{ Path = $script:Denied } {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Path = $script:Denied } {
             param($Path)
             Mock Invoke-KeeperLinuxDiskRead { [pscustomobject]@{ Success = $false; Reason = 'SurfaceReadFailed'; Message = 'read error'; BytesRead = 0L } }
             $result = Test-KeeperDriveSurface -Path $Path
@@ -246,7 +246,7 @@ Describe 'Health report after access is denied' {
     }
 
     It 'separates denied access from another open failure' {
-        InModuleScope Groundskeeper -Parameters @{ Denied = $script:DeniedJson } {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Denied = $script:DeniedJson } {
             param($Denied)
             (Get-KeeperSmartAssessment -Data (ConvertFrom-Json $Denied) -ExitCode 2).Reason | Should -Be SmartAccessDenied
             $other = [pscustomobject]@{ smartctl = @{ messages = @(@{ string = 'No such device' }) } }
@@ -255,7 +255,7 @@ Describe 'Health report after access is denied' {
     }
 
     It 'asks once, then fills the same record from the administrator read' -Skip:(-not $IsLinux) {
-        InModuleScope Groundskeeper -Parameters @{ Denied = $script:DeniedJson; Healthy = $script:HealthyJson } {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Denied = $script:DeniedJson; Healthy = $script:HealthyJson } {
             param($Denied, $Healthy)
             Mock Get-Command { [pscustomobject]@{ Source = '/usr/sbin/smartctl' } } -ParameterFilter { $Name -eq 'smartctl' }
             Mock Invoke-KeeperNativeCommand { [pscustomobject]@{ ExitCode = 2; StandardOutput = $Denied; TimedOut = $false; Reason = 'NativeCommandFailed' } }
@@ -281,7 +281,7 @@ Describe 'Health report after access is denied' {
     }
 
     It 'never asks while listing drives' {
-        InModuleScope Groundskeeper {
+        InModuleScope DivergentCortex.Groundskeeper {
             Mock Request-KeeperDriveAccess {}
             $null = Get-KeeperDriveHealth -InventoryOnly
             Should -Invoke Request-KeeperDriveAccess -Times 0 -Exactly
@@ -289,7 +289,7 @@ Describe 'Health report after access is denied' {
     }
 
     It 'adds denied Windows counters without replacing the Windows health status' {
-        $record = InModuleScope Groundskeeper {
+        $record = InModuleScope DivergentCortex.Groundskeeper {
             $wasWindows = $IsWindows
             $wasLinux = $IsLinux
             try {

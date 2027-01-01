@@ -18,8 +18,8 @@
 
 BeforeAll {
     $script:ModuleRoot = Split-Path -Parent $PSScriptRoot
-    Remove-Module Groundskeeper -Force -ErrorAction SilentlyContinue
-    Import-Module (Join-Path $script:ModuleRoot 'Groundskeeper.psd1') -Force -ErrorAction Stop
+    Remove-Module DivergentCortex.Groundskeeper -Force -ErrorAction SilentlyContinue
+    Import-Module (Join-Path $script:ModuleRoot 'DivergentCortex.Groundskeeper.psd1') -Force -ErrorAction Stop
     Add-Type -AssemblyName System.Net.Http
 
     $script:Base = Join-Path $TestDrive 'live-fixture'
@@ -33,9 +33,9 @@ BeforeAll {
 ) }
 "@
     Set-Content -LiteralPath $script:Catalog -Value $text
-    Mock Get-KeeperActiveProcessPath -ModuleName Groundskeeper { [pscustomobject]@{ Success = $true; Paths = @(); Seats = @(); Holders = @(); ProcessCount = 1; Unreadable = 0; Reduced = $false } }
+    Mock Get-KeeperActiveProcessPath -ModuleName DivergentCortex.Groundskeeper { [pscustomobject]@{ Success = $true; Paths = @(); ProcessCount = 1; Unreadable = 0; Reduced = $false } }
 
-    $script:InModule = { param($block, $arguments) & (Get-Module Groundskeeper) $block @arguments }
+    $script:InModule = { param($block, $arguments) & (Get-Module DivergentCortex.Groundskeeper) $block @arguments }
 
     $script:Send = {
         param($session, $method, $path, $json, $origin, $contentType)

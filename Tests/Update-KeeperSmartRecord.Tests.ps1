@@ -7,12 +7,12 @@
 #>
 
 BeforeAll {
-    Remove-Module Groundskeeper -Force -ErrorAction SilentlyContinue
-    Import-Module (Join-Path (Split-Path -Parent $PSScriptRoot) 'Groundskeeper.psd1') -Force -ErrorAction Stop
+    Remove-Module DivergentCortex.Groundskeeper -Force -ErrorAction SilentlyContinue
+    Import-Module (Join-Path (Split-Path -Parent $PSScriptRoot) 'DivergentCortex.Groundskeeper.psd1') -Force -ErrorAction Stop
 
     function Read-Smart {
         param([string]$Json)
-        InModuleScope Groundskeeper -Parameters @{ Json = $Json } {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Json = $Json } {
             param($Json)
             $record = New-KeeperDriveHealthRecord -Device '/dev/sdz' -Source smartctl -CheckedAt (Get-Date)
             Update-KeeperSmartRecord -Record $record -Response ([pscustomobject]@{ ExitCode = 0; TimedOut = $false; StandardOutput = $Json; Reason = $null })
