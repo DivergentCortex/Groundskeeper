@@ -1,141 +1,107 @@
-# Groundskeeper
+<p align="center">
+  <img src="docs/images/groundskeeper-banner.png" alt="Divergent Cortex Groundskeeper: one man's preservation is another man's infestation" width="100%">
+</p>
 
-Groundskeeper finds where this machine's storage went. It lists the places that hold space in two groups, **Investigate** (look before you act) and **Safe to clean** (rebuilds itself), and cleans only the places that are known to rebuild themselves, only when you confirm. It also checks drive health, read errors and storage capacity on Linux and Windows.
+# DivergentCortex.Groundskeeper
 
-Use PowerShell 7 on Linux or Windows, or Windows PowerShell 5.1. Start it from a normal session, not with sudo or as administrator. Folder scans, cleanup and the write tests run with your account's rights. Whole-disk scans and most health reports need administrator rights, and the module asks for them itself when a drive refuses your account.
+_one man's preservation is another man's infestation_
 
-## Install
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE) ![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20Windows-lightgrey) ![PowerShell](https://img.shields.io/badge/PowerShell-5.1%20%7C%207-blue)
 
-Clone the repository and import the manifest. The Witness logger (`DivergentCortex.Witness`) and runspace pool (`DivergentCortex.Invoke-Runspaces`) ship in the `Modules` folder and the module imports them from there. Linux health checks use `smartctl` from smartmontools when available. USB capacity checks on Linux use `/usr/bin/lsblk` with JSON and MOUNTPOINTS support.
+Groundskeeper is a PowerShell module that finds where your disk space went. It sorts what it finds into two groups: **Safe to clean**, caches the owning program rebuilds by itself, and **Investigate**, everything only you can judge. It removes nothing until you confirm, and it never removes anything from Investigate.
+
+It also checks drives: reported health, whether every byte can be read, and whether a USB stick holds as much as it claims.
+
+## Review and clean in your browser
 
 ```powershell
-git clone https://github.com/DivergentCortex/Groundskeeper.git
-Import-Module ./Groundskeeper/Groundskeeper.psd1
+Show-Groundskeeper
 ```
 
-The folder scans run on the bundled runspace pool. After import the live pool state, including every scan input, step, result and failure, is readable in the exported `$SyncHash` variable. Set `KEEPER_LOG_PATH` to a writable file if the module directory is read-only.
+<img src="docs/images/live-page.png" alt="The Groundskeeper page: ten places with their size, age and what happens if they go, three caches ticked, and a confirmation listing them" width="100%">
 
-### Find the right command
+Tick the places you want emptied, check the list it sends back, and confirm once. The page is served from your own machine to your own machine only, and it stops when you close the tab.
 
-| I want to | Start with |
-| --- | --- |
-| Find out what is using space | `Get-Groundskeeper` |
-| Preview cleanup | `Invoke-Groundskeeper` |
-| Review and confirm cleanup in a local browser | `Show-Groundskeeper` |
-| See reported health for all drives | `Get-GroundskeeperDriveHealth` |
-| Choose a drive and check it | `Test-GroundskeeperDrive` |
-
-Use `Get-Help Test-GroundskeeperDrive -Full` for parameters, examples, results and risks. Substitute any command above or use `-Examples` for a shorter list.
-
-## See what can be cleaned
+## See it in the terminal
 
 ```powershell
 Get-Groundskeeper
 ```
 
-With nothing after it, `Get-Groundskeeper` measures the places the storage catalog (`Config/StorageCatalog.psd1`) knows about and lists them largest first in two groups with a total each, then the free space of every drive:
+<img src="docs/images/storage-table.png" alt="Get-Groundskeeper output: places grouped as Investigate and Safe to clean, largest first, with totals and free space" width="100%">
 
-- **Investigate**: places only a person can judge, such as downloads, trash, container images, models and unknown large folders. Groundskeeper never cleans these.
-- **Safe to clean**: caches the owning program rebuilds or downloads again by itself.
+Every place says what it is and what happens if it goes. Folders and files nobody has named show up too when they are big, old or growing fast.
 
-Each place shows what it is, what happens if it goes, its size, how old its newest file is and its status. Nothing is changed.
-
-On top of the catalog, the default report scans the whole drive and adds places the catalog does not name:
-
-- **Large folders and files**: any folder over 5 percent of the used space (at least 2 GiB) and any file over 5 GiB, so a stray backup or a huge log folder shows up as Investigate.
-- **Many small files**: a folder holding at least 100000 files that average under 64 KiB.
-- **Large old files by kind**: big files nobody has touched for 180 days, grouped by extension into one row per kind, such as `Old .gguf files`.
-- **Fastest growers**: each scan is saved to `scans.json` (the last 5 scans, in the user state folder or `%LOCALAPPDATA%\Groundskeeper`, or the file named by `-HistoryPath`). From the second scan the places that grew most show their change, percent and days.
-- **Accounted for**: a line says what share of the used space the list explains, how much is unaccounted for and how many places could not be read.
-
-AI models, git working trees, browser profiles and system-managed stores are never listed as Safe to clean. Progress shows a bar per scan wave and a whole-drive bar with an estimated time left.
+## Save a report
 
 ```powershell
-Get-Groundskeeper -Investigate ~/Downloads
-Get-Groundskeeper -Investigate Downloads
-```
-
-`-Investigate` takes a catalog name or a path and lists what makes that place big: its largest folders and files and the reason each one is flagged.
-
-## Check drive health and read stability
-
-Run `Test-GroundskeeperDrive` in a terminal. Match the model and size, choose a number or **A** for all drives, then choose a check. **Q** or an empty answer cancels. Both menu choices are read-only.
-
-- **H · Is my drive reporting problems?** Start here if unsure. The health report checks available warnings, wear and temperature. `Unknown` means there was too little information to judge.
-- **S · Can my computer read the entire drive?** Use a surface scan to investigate copy errors. It stops at the first failed range. This can take hours and stress failing hardware. Recover important data first. The scan also checks the system log. If the drive's connection dropped or logged I/O errors during the scan, the scan fails even when every byte was read. On Linux, several drives are read at the same time. The Windows surface scan has not been proven yet and may fail to open the drive.
-
-**Administrator rights.** When a drive refuses your account, the command asks once, then uses `sudo` on Linux or a UAC prompt on Windows. Only the disk reader runs as administrator, never the whole module. If you decline, the result says the drive was not checked. Running the whole module under `sudo` leaves log files owned by root, and later normal runs cannot write to them.
-
-The screen shows a short table with a plain sentence for each result. Every field is still on the record: add `| Format-List *` to see them all.
-
-For scripts, use an explicit command. With redirected input, the bare command returns inventory.
-
-```powershell
-Test-GroundskeeperDrive -List
-Test-GroundskeeperDrive -All
-Test-GroundskeeperDrive -All -SurfaceScan -WhatIf
-Test-GroundskeeperDrive -Path ~/Downloads/archive.bin -Passes 3
-```
-
-`-All` defaults to health. The surface preview shows the selected disks without opening them for a scan. A file path checks whether repeated reads of that file return the same bytes. Neither a surface scan nor repeat reads establish the true capacity of a flash drive.
-
-**Write tests require an explicit path.** `-WriteVerify` writes a temporary file and reads it back from the drive, or says so when the data may have come from memory instead. `-CapacityTest` fills most of an empty, disposable USB disk and requires safe ejection and reconnection. The only thing the disk may hold is the empty `lost+found` folder of a new ext4 drive. A faulty or counterfeit controller can corrupt existing data during either test. The picker and `-All` cannot start a write test.
-
-See the [drive testing runbook](docs/RUNBOOK.md#drive-testing) for Linux and Windows paths, previews, safety checks, result fields and troubleshooting.
-
-## Map a folder
-
-```powershell
-Get-Groundskeeper -Tree -MaxDepth 2
 Get-Groundskeeper -Html
-Get-Groundskeeper -Html -OutFile ~/keeper.html
 ```
 
-`-Tree` prints the folder largest first at every level with the cleanup places marked `[safe to clean]` or `[investigate]`. `-Html` writes one self-contained page: header totals, the cleanup list with a checkbox on every place that can be cleaned, a box that builds the `Invoke-Groundskeeper` command from the ticked places with a Copy button, a treemap, the collapsible folder tree, the drives and a note for everything the scan skipped. The page loads nothing from outside and runs nothing by itself.
+<img src="docs/images/report-treemap.png" alt="Treemap from the HTML report, one tile per folder, sized by disk use" width="100%">
 
-Without `-OutFile` the report is a time-stamped file in the `reports` folder inside the Groundskeeper folder, created when missing, and the command prints the full path of the file and a link to it. The folder is the `ReportFolder` setting in `Config/Settings.psd1`: a relative name is taken from the Groundskeeper folder, and `~` or a full path also work. `-SettingsPath` reads a different settings file. `reports/` is ignored by git because a report lists real folders of the machine.
+One self-contained HTML file with the cleanup list, a treemap and the folder tree. It loads nothing from the internet and changes nothing.
 
-The same file holds `ConsoleLog`. The default `Off` keeps routine log entries in the file. Drive safety warnings and reconnect instructions still appear on screen. Set it to `On` to echo routine entries too.
+The home folder and drive in these pictures are made up. The output is the module's own.
 
-The scan reads each folder once on the shared pool. It does not follow links, stays on one filesystem by default and reports every link, other-filesystem folder and unreadable place it left out. `-Path` chooses the folder (the home folder by default), `-MaxDepth` the tree depth and `-Top` how many folders and large files each level lists before the rest fold into one line. `-CatalogPath` reads a different catalog file.
-
-## Clean
+## Install
 
 ```powershell
-Invoke-Groundskeeper
-Invoke-Groundskeeper -Apply
-Invoke-Groundskeeper -Apply -Force
-Invoke-Groundskeeper -Apply -ItemId 'NpmCache'
+git clone https://github.com/DivergentCortex/Groundskeeper.git
+Import-Module ./Groundskeeper/DivergentCortex.Groundskeeper.psd1
 ```
 
-`Invoke-Groundskeeper` shows the same list and removes nothing. `-Apply` empties every Safe to clean place that is ready, asking about each one first; `-Apply -Force` does not ask. A place a running program has open is skipped and named, a place is checked again right before its delete (it still exists, is not a link, is not in use), only the contents of the known folders are removed and the folders stay, and every removal is logged. `-Force` without `-Apply` changes nothing.
+The logger and the runspace pool it uses ship in `Modules/`, so there is nothing else to install. On Linux, install `smartmontools` if you want drive health.
 
-## Clean from a live page
+Run it from a normal session. When a drive check needs administrator rights, the module asks for them itself.
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `Show-Groundskeeper` | Opens the page where you review and confirm cleanup |
+| `Get-Groundskeeper` | Lists what is using space. `-Investigate` looks inside one place, `-Tree` maps a folder, `-Html` saves a report |
+| `Invoke-Groundskeeper` | Previews cleanup. `-Apply` empties the safe places, asking about each one |
+| `Get-GroundskeeperDriveHealth` | Shows the health each drive reports |
+| `Test-GroundskeeperDrive` | Lets you pick a drive and check it |
+
+`Get-Help <command> -Full` has the parameters, examples and risks.
+
+## Before it deletes anything
+
+- `Invoke-Groundskeeper` is a preview until you add `-Apply`.
+- Each place is checked again right before it is emptied. It must still exist, must not be a link, and must not be open in a running program.
+- Only the contents go. The folder stays, and every removal is logged.
+- AI models, git repositories, browser profiles and system stores are never listed as Safe to clean.
+
+## Check a drive
 
 ```powershell
-Show-Groundskeeper
-Show-Groundskeeper -Path ~ -MaxDepth 2 -NoBrowser
+Test-GroundskeeperDrive
 ```
 
-`Show-Groundskeeper` scans once and serves the HTML report from a small web server on your own machine, then opens it in your browser. Tick places, press Clean ticked places, check the list and total the server sends back, and confirm once. The server:
+Pick a drive, then pick a check. Both choices only read:
 
-- listens on 127.0.0.1 only, on a random free port (`-Port` picks one), under a random key in the address that every request must carry;
-- refuses a request with another Host or Origin, a wrong key, an unknown method or path, a body over 64 KB, or anything that is not JSON;
-- receives place ids and never paths, accepts only Safe to clean places, and checks each again before it is emptied;
-- never touches Investigate places and logs every removal (the key is never logged);
-- stops when you press Finish, close the tab, press Ctrl+C, or leave it idle for 30 minutes (`-IdleMinutes`).
+- **Health** asks the drive for its warnings, wear and temperature.
+- **Surface scan** reads every byte. It can take hours and it works the drive hard, so copy anything important off a failing drive first.
 
-Anyone who has the address while it runs can use the page, so do not share it.
+Two more tests write to the drive, so you have to name the path yourself. `-WriteVerify` writes one temporary file and reads it back. `-CapacityTest` fills an empty USB drive to catch fake capacity. **A faulty or counterfeit drive can lose existing data during either one.** Read the [drive testing runbook](docs/RUNBOOK.md#drive-testing) first.
 
-## Tests
+## Platforms
 
-Cleanup tests use Pester's `TestDrive`. The drive tests use disposable files and simulated device inventory, disconnection and corruption. Passing fixtures do not certify a physical drive.
+| System | PowerShell | Status |
+| --- | --- | --- |
+| Linux | 7 | Developed and tested here |
+| Windows | 5.1 and 7 | Written for it, not yet run on a real Windows machine. The surface scan is expected to fail when it opens the disk |
 
-```powershell
-./Tests/Invoke-GroundskeeperTests.ps1 -PublicCommands
-./Tests/Invoke-GroundskeeperTests.ps1
-```
+## Documentation
 
-The test runner uses Pester 5. The full suite includes Linux process fixtures; process-reference coverage is reduced on Windows and macOS.
+- [Runbook](docs/RUNBOOK.md): reading the results, drive tests, and what to do when a drive is full but no folder looks big
+- [Architecture](docs/ARCHITECTURE.md): how the scan, cleanup, live page and drive tests work
+- [Index](docs/INDEX.md): every file and what it does
+- [Changelog](docs/CHANGELOG.md)
+- [Reporting a security problem](SECURITY.md)
 
-See the [documentation index](docs/INDEX.md) for the architecture, the drive testing and storage runbook and the changelog. Groundskeeper is distributed under the [MIT license](LICENSE).
+## License
+
+[MIT](LICENSE). Part of the [Divergent Cortex](https://github.com/DivergentCortex) modules, next to [Witness](https://github.com/DivergentCortex/Witness) and [Dowser](https://github.com/DivergentCortex/Dowser).

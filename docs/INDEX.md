@@ -1,17 +1,19 @@
 # Groundskeeper documentation
 
-- [README](../README.md) covers installation, storage reports, cleanup, the live page and choosing a drive test.
+- [README](../README.md) shows the live page, the storage list and the HTML report, and covers installation.
+- [Storage reports](RUNBOOK.md#storage-reports) explains what gets listed, the settings and the cleanup options.
 - [Architecture](ARCHITECTURE.md) describes the five public commands, disk access, test file ownership, storage scans, cleanup, the live page and diagnostics.
 - [Drive testing runbook](RUNBOOK.md#drive-testing) explains health, surface scans, file tests, USB verification and failure results.
 - [Storage runbook](RUNBOOK.md#drive-full-no-folder-looks-big) covers missing disk space, comparisons with `du` and Windows verification.
 - [Storage catalog](../Config/StorageCatalog.psd1): the known places with their `Safe to clean` or `Investigate` group and the paths for Linux and Windows.
 - [Settings](../Config/Settings.psd1): the default report folder and whether log lines also print on screen (`ConsoleLog`).
 - [Report assets](../Assets/report.css): `report.css` and `report.js`, inlined into the HTML report; `report.js` also holds the live page client.
-- [Changelog](CHANGELOG.md): verified changes.
+- `docs/images/`: the README banner and screenshots. The folders shown in them are made up.
+- [Changelog](CHANGELOG.md): what changed in each version.
 
 ## Public commands
 
-After import, use `Get-Command -Module Groundskeeper` to list commands and `Get-Help <command> -Full` to see choices, examples, output and limitations. For example, run `Get-Help Test-GroundskeeperDrive -Full`.
+After import, use `Get-Command -Module DivergentCortex.Groundskeeper` to list commands and `Get-Help <command> -Full` to see choices, examples, output and limitations. For example, run `Get-Help Test-GroundskeeperDrive -Full`.
 
 - `Public/Get-Groundskeeper.ps1`: the storage report, investigation, folder tree and HTML page.
 - `Public/Invoke-Groundskeeper.ps1`: previews and runs cleanup of safe places.

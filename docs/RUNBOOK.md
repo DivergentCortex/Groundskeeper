@@ -1,5 +1,62 @@
 # Runbook
 
+## Storage reports
+
+### What gets listed
+
+`Get-Groundskeeper` starts from the storage catalog, `Config/StorageCatalog.psd1`, which names the known places. It then scans the drives and adds what the catalog does not name:
+
+| Listed as | When |
+| --- | --- |
+| Large folder | Over 5 percent of the used space, and at least 2 GiB |
+| Large file | Over 5 GiB |
+| Many small files | At least 100,000 files averaging under 64 KiB |
+| Large old files | Not touched for 180 days, one row per file type, such as `Old .gguf files` |
+| Fastest growers | From the second scan on, the places that grew most since the last one |
+
+The limits are the `Review` settings in the catalog file. The "Accounted for" line says how much of the used space the list explains. If a lot is missing, see [Drive full, no folder looks big](#drive-full-no-folder-looks-big).
+
+### Look inside one place
+
+```powershell
+Get-Groundskeeper -Investigate ~/Downloads
+Get-Groundskeeper -Investigate Downloads
+```
+
+Takes a path or a name from the list and shows the largest folders and files in it.
+
+### Map a folder
+
+```powershell
+Get-Groundskeeper -Tree -MaxDepth 2
+Get-Groundskeeper -Html -OutFile ~/keeper.html
+```
+
+`-Path` picks the folder and defaults to your home folder. `-MaxDepth` sets how deep the tree goes, and `-Top` how many entries each level lists before the rest fold into one line. The scan stays on one filesystem and does not follow links. It reports everything it left out.
+
+### Settings
+
+| Setting | Where | Effect |
+| --- | --- | --- |
+| `ReportFolder` | `Config/Settings.psd1` | Where `-Html` saves without `-OutFile`. The default is `reports` in the module folder |
+| `ConsoleLog` | `Config/Settings.psd1` | `On` prints routine log lines on screen as well as in the log file |
+| `KEEPER_LOG_PATH` | Environment variable | Log file to use, for example when the module folder is read-only |
+
+`-SettingsPath`, `-CatalogPath` and `-HistoryPath` use a different file for one run.
+
+### Clean without questions
+
+```powershell
+Invoke-Groundskeeper -Apply -ItemId 'NpmCache', 'PipCache'
+Invoke-Groundskeeper -Apply -Force
+```
+
+`-ItemId` limits cleanup to the places you name. `-Force` skips the questions and does nothing without `-Apply`.
+
+### Live page options
+
+`Show-Groundskeeper -Port` picks the port, `-NoBrowser` prints the address instead of opening it, and `-IdleMinutes` changes the 30-minute limit. Anyone who has the address while the page runs can use it, so do not share it.
+
 ## Drive testing
 
 If you need to recover irreplaceable files from a failing disk, prioritize recovery before putting it under load. A read-only scan can still stress the hardware. Never write to suspect media that contains anything valuable.
@@ -72,7 +129,7 @@ For capacity verification, run PowerShell from a different disk and keep it open
 | `ElevationDeclined`, `ElevationFailed` or `ElevationUnavailable` | The drive was not checked. Run the command again in a terminal and approve the prompt. |
 | `ReconnectNotVerified` or `VolumeChanged` | Verification stopped. Confirm which device is mounted and inspect the log before retrying. |
 | `TemporaryFileRemoved` is false | Check `TemporaryFilePath` or `TestFilePrefix`. Changed or incomplete files may be retained. Never bulk-delete matching names. |
-| Missing commands after import | Check `Get-Command -Module Groundskeeper` against the five exports below. Look for `FunctionLoad` errors in the module log. |
+| Missing commands after import | Check `Get-Command -Module DivergentCortex.Groundskeeper` against the five commands in the README. Look for `FunctionLoad` errors in the module log. |
 
 Witness normally writes to `logs/keeper.module_YYYYMMDD.log` in the module. Set `KEEPER_LOG_PATH` to a writable log path before importing if necessary. Safety warnings and reconnect instructions appear even with routine console logging off.
 
@@ -159,9 +216,18 @@ Run on Linux, read-only. The tool reports space used on disk, so compare it with
 
 On Windows, compare a folder's reported size with Explorer's "Size on disk" in Properties, and compare a file of 1 MiB or more with `fsutil file layout <file>`. Files under 1 MiB are counted as their length rounded up to 4096 bytes, which matches an NTFS 4 KiB cluster and differs on another cluster size.
 
-## Windows proof plan
+## Running the tests
 
-Every step below is read-only. Never run `Invoke-Groundskeeper -Apply` or a live page clean on the real machine.
+```powershell
+./Tests/Invoke-GroundskeeperTests.ps1
+./Tests/Invoke-GroundskeeperTests.ps1 -PublicCommands
+```
+
+Needs Pester 5. Cleanup tests stay inside Pester's `TestDrive`, and the drive tests use temporary files and simulated drives, so a passing run says nothing about a real drive. The in-use check has reduced coverage on Windows and macOS.
+
+## Checking a Windows machine
+
+Groundskeeper has not been run on a real Windows machine yet. These steps check it, and all of them only read. Do not clean anything until they pass.
 
 1. Parse every module file with Windows PowerShell 5.1. From the project root in `powershell.exe`:
 
@@ -178,17 +244,17 @@ if ($parseErrors.Count) { $parseErrors; exit 1 }
 "parse OK under $($PSVersionTable.PSVersion)"
 ```
 
-2. Import under Windows PowerShell 5.1. Import registers the pool worker functions in `Groundskeeper.psm1`, and a refused or failed registration is logged at Error:
+2. Import under Windows PowerShell 5.1:
 
 ```powershell
-Import-Module .\Groundskeeper.psd1 -Force -ErrorAction Stop
+Import-Module .\DivergentCortex.Groundskeeper.psd1 -Force -ErrorAction Stop
 $PSVersionTable.PSVersion
 ```
 
-Check for all five exports and no import errors. Run the following in the imported session.
+Check for all five commands and no import errors. Run the following in the imported session.
 
 ```powershell
-Get-Command -Module Groundskeeper
+Get-Command -Module DivergentCortex.Groundskeeper
 Get-Help Get-Groundskeeper -Full
 Get-Help Invoke-Groundskeeper -Full
 Get-Help Show-Groundskeeper -Full
@@ -206,10 +272,8 @@ Verify that help explains each parameter and includes examples. Compare the inve
 Get-Groundskeeper
 ```
 
-Confirm the report prints without errors and that folder sizes match the checks in "Checking reported sizes against du". The same run exercises the `$IsWindows` and `$IsLinux` fallbacks that `Groundskeeper.psm1` defines for PowerShell 5.1, where those variables do not exist.
+Confirm the report prints without errors and that folder sizes match the checks in "Checking reported sizes against du".
 
-4. Confirm the on-disk reader on Windows: the log shows DiskNative compile succeeded with mode Windows, or it warns and falls back to file lengths. A fallback is a failed Windows size proof, not a pass.
+4. Check the log for "DiskNative compile succeeded" with mode Windows. If it warns and falls back to file lengths instead, the sizes are file lengths rather than space on disk, and this step has failed.
 
 5. Run the same read-only report under PowerShell 7 on the same folder and drive. Folder and drive sizes should match, apart from files that change during the scan.
-
-Static checks already run on the scan path (PowerShell 7 parser and source review): no `??`, ternary `? :`, `EnumerationOptions`, `-Parallel`, `GetRelativePath`, `AsHashtable` or `System.Text.Json`; `$IsWindows`, `$IsLinux` and `$IsMacOS` are supplied by the manifest module fallback; `[System.IO.FileInfo]::LinkTarget` is used only on the Linux `/proc` path, while Windows 5.1 uses the `Get-Process` and `Get-CimInstance` path; the C# helper uses C# 5 syntax that the 5.1 `Add-Type` compiler accepts. Steps 1 and 2 must still pass on the Windows machine itself.

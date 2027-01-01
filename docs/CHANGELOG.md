@@ -1,5 +1,44 @@
 # Changelog
 
+## [2026.12.31.127] - README pictures, shorter architecture guide, steadier scan test
+README pictures, shorter architecture guide, steadier scan test
+
+- README: first picture is the live cleanup page with the confirmation showing, then the storage table and the treemap. The folders in them are made up.
+- docs/ARCHITECTURE.md: rewritten in short sections with the current function names.
+- .gitignore: skips local editor settings and browser captures. `.vscode/settings.json` is no longer tracked.
+- Tests/Get-KeeperDirectoryScan.Tests.ps1: the large file check compares with `du` instead of a fixed size, because a filesystem can use an extra block for the same file.
+- Full test run: 253 passed, 0 failed, 1 skipped.
+
+## [2026.12.31.126] - New README with screenshots
+New README with screenshots
+The README now opens with the live page, then the storage list and the HTML report, with a banner and screenshots in `docs/images/` made from an invented home folder. The longer explanations moved to the runbook, which gained a Storage reports section and a shorter Windows check.
+
+## [2026.12.31.125] - Module rename finished and tested
+Module rename finished and tested
+Every test file uses the new module name and the process scan mocks no longer carry the unused Seats and Holders fields. Full suite: 253 passed, 0 failed, 1 skipped.
+
+## [2026.12.31.124] - Module rename in the tests, part 4
+Module rename in the tests, part 4
+The storage, cleanup, catalog, tool folder and page tests use the new module name.
+
+## [2026.12.31.123] - Finish the module rename in the tests, part 3. The report, map, coverage, layout, volume and history tests use the new module name.
+Finish the module rename in the tests, part 3. The report, map, coverage, layout, volume and history tests use the new module name.
+
+## [2026.12.31.122] - Finish the module rename in the tests, part 2. The report, map and investigation tests use the new module name, and their process scan mocks no longer carry the unused Seats and Holders fields.
+Finish the module rename in the tests, part 2. The report, map and investigation tests use the new module name, and their process scan mocks no longer carry the unused Seats and Holders fields.
+
+## [2026.12.31.121] - Finish the module rename in the manifest and the tests, part 1
+### Finish the module rename in the manifest and the tests, part 1
+The manifest now points at `DivergentCortex.Groundskeeper.psm1` and `DivergentCortex.Groundskeeper.Format.ps1xml`, so the module loads again. The first group of test files uses the new module name.
+
+## [2026.12.31.120] - Module is now named DivergentCortex.Groundskeeper
+Module is now named DivergentCortex.Groundskeeper
+
+- The manifest, loader and format file carry the DivergentCortex prefix, the same way DivergentCortex.Witness and DivergentCortex.Invoke-Runspaces do. The five commands and the repository keep their names. Import DivergentCortex.Groundskeeper.psd1 instead of Groundskeeper.psd1.
+- The process scan no longer looks for named programs or reads their start times. Nothing in the module used either. It still reports every path a running program holds, and an incomplete scan still counts every folder as in use.
+- Get-KeeperProcessStartTime is removed because nothing calls it.
+- The tests are being moved to the new name, so the suite does not pass at this entry.
+
 ## [2026.12.30.119] - Capacity test messages say what happened and what is left on the drive
 Capacity test messages say what happened and what is left on the drive
 

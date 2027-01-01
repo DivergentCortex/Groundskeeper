@@ -1,57 +1,154 @@
 # Architecture
 
-Groundskeeper exports five commands. `Get-Groundskeeper` scans the drives, lists the places it finds in two groups (`Investigate` and `Safe to clean`), looks inside one place with `-Investigate`, and maps a folder. `Invoke-Groundskeeper` previews the cleanup of the safe places and, with `-Apply`, empties them. `Show-Groundskeeper` serves a local page that cleans the safe places after one confirmation. `Get-GroundskeeperDriveHealth` reports available health indicators. `Test-GroundskeeperDrive` offers a read-only disk picker, repeated file reads, bounded write verification, read-only whole-disk scans and opt-in USB capacity verification.
+Groundskeeper exports five commands. Each public function reads its parameters, calls private helpers and returns records. The work is in feature folders under `Private/`, listed in the [index](INDEX.md#private-helpers).
 
-## Module layout
+| Command | Entry point in `Private/` |
+| --- | --- |
+| `Get-Groundskeeper` | `Get-KeeperStorageFinding`, `Get-KeeperInvestigation`, `Get-KeeperMap`, `Get-KeeperHtmlReport` |
+| `Invoke-Groundskeeper` | `Invoke-KeeperStorageCleanup` |
+| `Show-Groundskeeper` | `New-KeeperLiveSession`, `Invoke-KeeperLiveRequest` |
+| `Get-GroundskeeperDriveHealth` | `Get-KeeperDriveHealth` |
+| `Test-GroundskeeperDrive` | `Invoke-KeeperDriveSelection`, `Test-KeeperDriveRead`, `Test-KeeperDriveWrite`, `Test-KeeperDriveSurface`, `Test-KeeperDriveCapacity` |
 
-`Groundskeeper.psm1` resolves its own folder from `$PSScriptRoot` once, imports the bundled Witness logger and `DivergentCortex.Invoke-Runspaces` pool from `Modules/`, dot-sources `Private/Errors/Get-WindowsErrorCode.ps1` first, then recursively loads sorted private helpers and public functions. It creates the module's one `$SyncHash`, registers the pool worker functions and exports five commands and `SyncHash`. `Groundskeeper.psd1` lists the exports explicitly. Public functions parse parameters, call their helpers and emit records; the work lives in feature folders under `Private/`.
+## Loading
 
-## Drive health and stability tests
+`DivergentCortex.Groundskeeper.psm1` does this once at import:
 
-`Invoke-KeeperDriveSelection` requests inventory first, without issuing SMART or reliability queries. `Select-KeeperDriveTest` offers one disk or all disks and restricts selection to read-only actions. `-List` returns inventory directly. Without a path, redirected input returns inventory unless `-All` is selected. In the terminal, users choose a number or all disks, then health or a surface scan. The picker explains both choices and supports cancellation. `-All` defaults to health. A batch surface scan confirms the selection once. On Linux it reads all the disks at the same time, and elsewhere one after another. Both write modes require a path and are excluded from the batch parameter set. `Remove-KeeperDriveTestFile` checks file type, length and random prefix before cleanup.
+1. Imports the Witness logger and the `DivergentCortex.Invoke-Runspaces` pool from `Modules/`.
+2. Loads `Private/Errors/Get-WindowsErrorCode.ps1`, then the other private and public functions.
+3. Creates the module's one `$SyncHash` and registers the functions the pool may run.
+4. Exports the five commands and `$SyncHash`.
 
-`Get-KeeperSurfaceTarget` resolves whole disks through Linux sysfs or Windows Storage. `Test-KeeperDriveSurface` reads each disk from start to end with read-only access through `Read-KeeperDisk` and reports the first failed range. On Linux every disk gets its own `dd` with 16 MiB direct reads. One disk stopping on an error or early EOF does not stop the others. Afterwards `Get-KeeperDiskEvent` searches the kernel journal on Linux or the System log on Windows for resets and I/O errors on that disk since the scan started. Any match turns a complete read into `ConnectionUnstable`. An unreadable log is stated in the result. `Get-KeeperDiskLink` finds the USB or ATA port names the kernel uses for the disk.
+`DivergentCortex.Groundskeeper.psd1` lists the exports explicitly.
 
-A read runs with the user's rights first. When access is denied, `Request-KeeperDriveAccess` asks once. On Linux `Invoke-KeeperLinuxDiskRead` then runs only `smartctl` or `dd` through `sudo`, and `Read-KeeperDiskStream` counts the bytes `dd` returns. On Windows `Invoke-KeeperWindowsDiskRead` starts a separate reader through UAC. The module never restarts itself with administrator rights, and the write tests never ask for them. A refusal leaves the drive unchecked rather than failed. The Windows path has not been run on a real Windows machine. Its elevated reader opens the disk with a .NET Framework `FileStream`, which Microsoft documents as refusing device paths, so expect the Windows surface scan to fail when it opens the disk.
+## Storage
 
-`New-KeeperDriveTestRecord` and `New-KeeperDriveHealthRecord` give every result the same fields. `Complete-KeeperDriveRecord` adds `Message`, using `Get-KeeperReasonText` when the check wrote no sentence of its own, and the type name that `Groundskeeper.Format.ps1xml` uses for the short table. `Reason` keeps the code for scripts.
+### Catalog
 
-See the [drive testing runbook](RUNBOOK.md#drive-testing) for user-facing choices and failure handling.
+`Config/StorageCatalog.psd1` holds what the module knows about places, not a list of what to scan. Each entry has a group:
 
-`Get-KeeperCapacityTarget` checks USB topology, identity, filesystem size and free space. A partition must cover at least 95% of the disk and the filesystem must span 90% to 100% of its reported size. The test subtracts 1% of volume size from available space, clamped to 16 to 256 MiB, then rounds down to whole 4 MiB blocks. At least 90% of the disk must remain testable. `Test-KeeperDriveCapacity` requires an empty root, disposable-media acknowledgement and ShouldProcess approval. `Get-KeeperVolumeContent` checks the root before approval and again before the first write. It leaves out `lost+found` only when it is a real, empty folder, and reports it as unreadable when the account cannot look inside. `Write-KeeperCapacityData` creates unique files up to 1 GiB, retaining SHA-256 digests of random 4 MiB blocks in memory. `Read-KeeperCapacityData` compares them after the reconnect and `Remove-KeeperCapacityData` cleans up. `Wait-KeeperCapacityReconnect` requires mount disappearance and matching identity on return before verification. A mount query failure cannot satisfy removal. Identity combines the volume ID, disk size and filesystem size so the OS can assign a different disk number. Cleanup checks identity, file length, link status and the original random prefix before each deletion. Missing or changed files can prevent cleanup. Corruption suggests false capacity or a media fault. Only verified bytes count toward coverage.
+- `Safe to clean` places are caches the owning program rebuilds.
+- `Investigate` places are never touched by any command.
 
-`Get-KeeperDriveHealth` reads Windows Storage health and reliability counters, falls back to `Win32_DiskDrive` inventory, and reads Linux block-device SMART data through `smartctl` when installed. On Linux, `Get-KeeperSmartAssessment` interprets the smartctl exit bitmask and reported media counters. Query failures, historical warnings and current failures have distinct outcomes. It does not start a long SMART self-test. A device without readable health data remains `Unknown`; inventory failure is returned as a failure rather than a healthy result.
+`Read-KeeperCatalog` reads and checks the file. A missing or invalid file is reported with a reason. `Expand-KeeperCatalogPath` expands `~` and environment variables. For tools such as pip and npm, `Resolve-KeeperToolFolder` asks the tool where its cache is, with a limited wait.
 
-`Test-KeeperDriveRead` repeatedly reads one caller-selected file and compares SHA-256 digests. It is a filesystem-level consistency check, not a raw-sector scan, and cannot bypass OS or device caches. `Test-KeeperDriveWrite` is reached only through `Test-GroundskeeperDrive -WriteVerify`. It creates a unique file in the selected directory, writes random data, flushes, reads it back, compares digests, and removes the file. `Read-KeeperDriveTestFile -Direct` asks the system to skip its memory cache. Where the filesystem refuses, a normal read is used, `CacheBypassed` is false and the message says a match does not prove the drive returned the data. `Get-KeeperDriveTestSpace` checks the selected directory directly without fixed-drive filtering, size thresholds or inventory deduplication. Linked directories are refused. The size is capped at 1024 MiB and the volume must have the requested bytes plus a 256 MiB reserve free. It never opens a raw device or overwrites an existing file. During Pester, the existing test boundary also rejects paths that traverse symlinks or junctions.
+### Finding places
 
-## Storage catalog and cleanup
+`Get-KeeperStorageFinding` scans the drives once and builds its list from three sources:
 
-`Config/StorageCatalog.psd1` is knowledge, not a scan list. It names each known place (for example `PipCache`, `NpmCache`, `YarnCache` and their Windows paths) with a group: `Safe to clean` places are regenerable caches, `Investigate` places are never touched by any command. A place the catalog does not know is listed as `Investigate`; only a cache rule or a valid `CACHEDIR.TAG` can list one as `Safe to clean`, and that place has the status `Found` and is never removed. `Get-KeeperStorageFinding` measures each place once on the shared pool and returns one record per place with an `Id`, size, status (`Ready`, `In use`, `Not checked` when the process scan could not run, or `Investigate`) and group, largest first, with a total. `Remove-KeeperStorageItem` looks the item up again by `Id` from the catalog and re-checks that the path exists, is not a link and is not in use before it deletes the contents (the folder stays); it only accepts a `Safe to clean` item that is `Ready`, and it logs every removal. It refuses a place with another drive mounted inside it, and refuses when the mount list cannot be read. When the place cannot be measured after the delete, it reports `FreedSizeUnknown` instead of a guessed size. `Invoke-KeeperStorageCleanup` drives it for `Invoke-Groundskeeper`: a preview without `-Apply`, a prompt per item with `-Apply`, no prompt with `-Apply -Force`. `Test-KeeperTestBoundary` makes every deleting function refuse a path outside the run's Pester TestDrive while a Pester run is active (and every path when the run has no TestDrive); outside Pester every path is allowed.
+| Source | Function | Can it be cleaned? |
+| --- | --- | --- |
+| Catalog entries | `Get-KeeperCatalogPlace` | Yes, when `Safe to clean`, `Ready` and not in use |
+| Known folder names and `CACHEDIR.TAG` files met during the scan | `Get-KeeperHitPlace` | No, listed as `Found` |
+| Large, old, backup-like or crowded folders and files | `Get-KeeperFoundPlace` | No, always `Investigate` |
 
-## Finding places across the drives
+When a folder matches both groups, `Investigate` wins. A safe match is refused when it lies inside an Investigate place or contains one. Each byte is counted in one place only: a folder that holds listed places shows what is left over.
 
-The default `Get-Groundskeeper` run asks `Get-KeeperStorageFinding` for the whole drive. It reads the catalog through `Read-KeeperCatalog` (a missing or invalid file is reported with a reason, never guessed), scans the drives once with `Get-KeeperDirectoryScan` and builds places from three sources. `Get-KeeperCatalogPlace` turns catalog items into places (paths expanded by `Expand-KeeperCatalogPath`, folders of tools such as pip or npm asked from the tool itself by `Resolve-KeeperToolFolder`, which runs the tool's command through `Invoke-KeeperNativeCommand` with a bounded wait and keeps only a redacted tail of its output). `Get-KeeperHitPlace` turns the scan's name hits and marker hits (a valid `CACHEDIR.TAG`) into places; an `Investigate` hit always wins over a `Safe to clean` one, and a safe hit is refused when it lies inside an investigate place or holds one. `Get-KeeperFoundPlace` lists what no rule named but the numbers or the names mark: a folder holding a share of the used space, an old large folder, a backup-like, log or copy folder, a folder with many small files, the largest huge files, and large old files grouped by kind. Every place is `Investigate` and is never cleaned by any command; each byte is counted in one place only, because a folder that holds already listed places shows only what is left over. Only places from the catalog can be cleaned, and only when `Safe to clean`, `Ready` and not in use; a safe place found by a rule or a marker is shown as `Found` and is not removed by `Invoke-Groundskeeper`. The process-in-use check runs only for the catalog places that can be removed.
+`Get-KeeperScanCoverage` compares the scan with the used space the drives report. Below 99 percent it names what can hold the rest, such as folders it could not open or deleted files still held open. `Get-KeeperInvestigation` scans one place and returns its largest folders, files and file types.
 
-`Get-KeeperScanCoverage` compares the scan with the space the drives report as used and returns one record with the percent accounted for; below 99 percent it names what can hold the rest (folders the scan could not open, file system overhead, deleted files still held open). `Get-Groundskeeper -Investigate` runs `Get-KeeperInvestigation`: it matches a folder path or words from a place's name, id or path, runs a read-only scan of that place and returns an overview, the largest sub-folders, the largest files and the biggest kinds of file. The drive scan shows one `Write-Progress` bar from the main thread, with the percent of the used space found and the time left, closed when the scan ends.
+### Growth
 
-`Resolve-KeeperHistoryPath` names the history file (`scans.json` under `XDG_STATE_HOME` or `.local/state`, or `LOCALAPPDATA` on Windows; during a Pester run only a path inside the TestDrive is accepted). `Get-KeeperScanHistory` reads it and `Save-KeeperScanHistory` adds each default scan (time, used and scanned bytes, the largest 300 places) and keeps the last five, writing through a temporary file. `Get-KeeperGrowth` compares this scan with the newest snapshot and returns the places that gained at least 1 MiB, fastest per day first, with the change in bytes and percent and the days between the scans. The default run emits them after the coverage record. Windows is not yet proven for any of this.
+Each default scan is saved to `scans.json`: the time, the used and scanned bytes and the 300 largest places. The last five are kept. The file is under `XDG_STATE_HOME` or `~/.local/state` on Linux and `%LOCALAPPDATA%` on Windows. `Get-KeeperGrowth` compares the newest saved scan with the current one and returns places that gained at least 1 MiB, fastest per day first.
 
-## Directory scan, sizes, map and HTML report
+### Scanning
 
-`Get-KeeperDirectoryScan` walks a folder once on the shared pool through `Read-KeeperDirectoryWorker`, without following links and on one filesystem unless told otherwise, and keeps everything it could not read as a counted gap rather than leaving it out. Sizes are the space a file really uses on disk: `Initialize-KeeperDiskNative` compiles a small helper that asks the filesystem for allocated blocks (`statx` on Linux, `GetCompressedFileSizeW` on Windows), a sparse file counts only its allocated blocks and a hard link counts once. When the helper cannot load, the scan falls back to file lengths and reports `DiskSizeSource` as `FileLength`. Folders and files whose name or marker (a valid `CACHEDIR.TAG`) the catalog knows are reported as `NameHit` and `MarkerHit`.
+`Get-KeeperDirectoryScan` walks folders on the shared pool. It does not follow links and stays on one filesystem unless told otherwise. Anything it cannot read is counted and reported.
 
-`Get-KeeperMapModel` turns the scan into a tree of nodes (size, file count, share of parent, safe or investigate marks from the storage findings); `Get-KeeperMap` prints it as a console tree. `Get-KeeperTreemapLayout` lays the nodes out as a squarified treemap. `ConvertTo-KeeperHtmlReport` builds one self-contained page from the model, layout and findings, with `Assets/report.css` and `Assets/report.js` inlined, escaping every name; `Get-KeeperHtmlPage` assembles the page and `Get-KeeperHtmlReport` writes it to a file for `Get-Groundskeeper -Html`: the `-OutFile` given, or a time-stamped file in the `ReportFolder` that `Get-KeeperSetting` reads from `Config/Settings.psd1` (default `reports` inside the module folder, created when missing; a missing or invalid settings file falls back to the default with a warning). The page has the collapsible tree, the treemap, the drive summary, safe and investigate marks, and a box that builds the matching `Invoke-Groundskeeper` command with a copy button. The static page loads nothing from outside.
+Sizes are the space used on disk. `Initialize-KeeperDiskNative` compiles a small helper that asks the filesystem for allocated blocks, with `statx` on Linux and `GetCompressedFileSizeW` on Windows. Sparse files count only their allocated blocks, and a hard link counts once. If the helper cannot load, the scan uses file lengths and sets `DiskSizeSource` to `FileLength`.
+
+### In-use check
+
+A place is in use when a running program holds it. On Linux `Get-KeeperActiveProcessPath` reads every `/proc/<pid>` folder: working directory, executable, open files, mapped files, command line and environment. Windows and macOS use a smaller `Get-Process` check and report it as reduced.
+
+If the scan is incomplete, it fails with `ProcessScanIncomplete` and nothing is offered for cleaning.
+
+### Cleanup
+
+`Invoke-KeeperStorageCleanup` previews by default. With `-Apply` it asks about each place, and with `-Apply -Force` it does not ask. `Remove-KeeperStorageItem` does the deleting:
+
+- It takes an id, not a path, and looks the place up again in the catalog.
+- It accepts only `Safe to clean` places that are `Ready`.
+- It checks again that the folder exists, is not a link and is not in use.
+- It refuses a place with another drive mounted inside it, or when the mount list cannot be read.
+- It deletes the contents, keeps the folder and logs every removal.
+- If the place cannot be measured afterwards, it reports `FreedSizeUnknown` instead of guessing.
+
+During a Pester run, `Test-KeeperTestBoundary` makes every deleting function refuse any path outside `TestDrive`.
+
+## HTML report
+
+`Get-KeeperMapModel` turns a scan into a tree with sizes, file counts and cleanup marks. `Get-KeeperMap` prints it to the console. `Get-KeeperTreemapLayout` lays it out as a treemap, and `ConvertTo-KeeperHtmlReport` builds the page with `Assets/report.css` and `Assets/report.js` inlined and every name escaped.
+
+`Get-KeeperHtmlReport` writes the file. The saved page loads nothing from outside and runs no cleanup.
 
 ## Live page
 
-`Show-Groundskeeper` builds the same page with the live switch and serves it so the safe places can be cleaned from the browser. `New-KeeperLiveSession` opens a `System.Net.HttpListener` on `127.0.0.1` only (a random port in 20000 to 60000 unless `-Port` is given) and makes a 48 hex character key from 24 random bytes. `Resolve-KeeperLiveRequest` decides each request: the Host must equal `127.0.0.1:<port>`, an Origin if present must equal the session origin and is required on POST, `Sec-Fetch-Site` may only be same-origin or none, and the first path segment must equal the key (constant-time compare, otherwise 404). Only `GET /<key>/` and `POST /<key>/ping`, `plan`, `clean` and `close` exist; POST needs `application/json` and a body of at most 64 KB. The page sends item ids, never paths: an id must match `^[A-Za-z0-9._-]{1,80}$`, there may be 1 to 100 per call, each must be a `Safe to clean` finding of the session, and `plan` and `clean` check the item again right before acting. `clean` calls `Remove-KeeperStorageItem` per id, so the exists, not-a-link and not-in-use checks run again at delete time. `Invoke-KeeperLiveRequest` handles one request per call and sets the headers (`Cache-Control: no-store`, `nosniff`, `no-referrer`, `X-Frame-Options: DENY`, a CSP with `default-src 'none'` and `connect-src 'self'`, no CORS). The session ends on close from the page, on Ctrl+C, after 45 seconds without a ping, after 120 seconds with no page load, or after `-IdleMinutes` without a request (default 30). The key is never logged. It emits one `Groundskeeper.LiveSession` record with the reason, seconds, request, refused and cleaned counts and bytes freed.
+`Show-Groundskeeper` serves the same page with buttons that clean. `New-KeeperLiveSession` listens on `127.0.0.1` only, on a random port unless `-Port` is given, and makes a random 24-byte key that every address must carry. The key is never logged.
 
-## Process scan and the shared pool
+`Resolve-KeeperLiveRequest` checks each request:
 
-A place is in use when a running program holds it. On Linux `Get-KeeperActiveProcessPath` reads every `/proc/<pid>` folder (working directory, executable, descriptors, mapped files, command line and environment) on the shared `DivergentCortex.Invoke-Runspaces` pool through `Get-KeeperProcessReference`; Windows and macOS keep a reduced `Get-Process` check and report it as reduced. The pool functions (`Get-WindowsErrorCode`, `Get-KeeperProcessStartTime`, `Get-KeeperProcessReference`, `Read-KeeperProcessWorker`, `Read-KeeperDirectoryWorker`) are registered in `Groundskeeper.psm1` at module load, and a refused or failed registration is logged at Error. Workers never call `Write-Log`; they return one record per item and the main thread logs. The main thread reads `InvokeRunspacePool_Errors` and requires every chunk in `InvokeRunspacePool_WorkerStatus` to be `Complete`; an incomplete scan fails closed with the reason `ProcessScanIncomplete`, which marks every place in use. The pool shows `Write-Progress` with a percentage and an estimated time left.
+- The host and origin must be the session's own.
+- The key must match, or the answer is 404.
+- Only the page itself and `ping`, `plan`, `clean` and `close` exist.
+- A POST must be JSON and at most 64 KB.
+- The page sends place ids, never paths, and at most 100 at a time.
 
-`$SyncHash` is exported as a module variable, so `$SyncHash['InvokeRunspacePool_Results']`, `_Errors`, `_Input`, `_Steps`, `_Progress` and `_WorkerStatus` stay readable from the console after a scan, and the pool closes when the module is removed.
+`plan` and `clean` check every place again, and `clean` goes through `Remove-KeeperStorageItem`, so all the cleanup checks above apply. The page is sent with a content security policy that blocks everything except its own inline code and calls back to the same address.
+
+The session ends when the page closes it, on Ctrl+C, after 45 seconds without a ping, after 120 seconds if the page never loads, or after `-IdleMinutes` without a request.
+
+## Drive checks
+
+### Choosing a drive
+
+`Invoke-KeeperDriveSelection` lists the drives before it asks for anything else. `Select-KeeperDriveTest` offers one drive or all of them, and only read-only checks. Write tests need an explicit path and cannot be started from the picker or with `-All`.
+
+### Administrator rights
+
+Every read is tried with your own rights first. When access is denied, `Request-KeeperDriveAccess` asks once. On Linux only `smartctl` or `dd` then runs through `sudo`. On Windows a separate reader starts through UAC. The module never restarts itself with administrator rights, and the write tests never ask for them.
+
+Declining leaves the drive unchecked, not failed.
+
+### Health
+
+`Get-KeeperDriveHealth` uses Windows Storage counters, or `smartctl` on Linux. `Get-KeeperSmartAssessment` keeps failed queries, past warnings and current failures apart. A drive that gives no readable health data stays `Unknown`. No long self-test is started.
+
+### Surface scan
+
+`Test-KeeperDriveSurface` reads the whole disk and reports the first range that failed. On Linux each disk gets its own `dd` with 16 MiB direct reads, so several disks run at once and one failure does not stop the others.
+
+Afterwards `Get-KeeperDiskEvent` looks in the system log for resets and I/O errors on that disk since the scan began. Any match turns a complete read into `ConnectionUnstable`. If the log cannot be read, the result says so.
+
+The Windows reader opens the disk with a .NET Framework `FileStream`, which Microsoft documents as refusing device paths. Expect that scan to fail when it opens the disk.
+
+### File read and small write
+
+`Test-KeeperDriveRead` reads one file several times and compares SHA-256 digests. It works through the filesystem and cannot rule out cached data.
+
+`Test-KeeperDriveWrite` creates one new file of random data, reads it back, compares it and removes it. It asks the system to skip its memory cache. Where the filesystem refuses, `CacheBypassed` is false and the message says a match does not prove the drive returned the data. The size limit is 1024 MiB, and 256 MiB must stay free.
+
+### USB capacity
+
+1. `Get-KeeperCapacityTarget` checks that the target is one USB filesystem covering almost the whole disk, with at least 90 percent of it testable.
+2. `Get-KeeperVolumeContent` checks that the disk is empty, before approval and again before the first write. Only an empty `lost+found` is allowed.
+3. `Write-KeeperCapacityData` fills the free space with random files of up to 1 GiB and keeps a digest of each 4 MiB block in memory.
+4. `Wait-KeeperCapacityReconnect` waits for the disk to disappear and for the same disk to return. This stops the system answering from memory.
+5. `Read-KeeperCapacityData` compares every block, and `Remove-KeeperCapacityData` removes the files.
+
+Before each deletion the cleanup checks the disk, the file length, that it is not a link and that it still starts with the bytes that were written. Changed files are left alone. Only verified bytes count as covered.
+
+### Results
+
+Every check returns the same fields. `Reason` is a stable code for scripts, and `Message` is the sentence shown on screen, added by `Complete-KeeperDriveRecord`. `DivergentCortex.Groundskeeper.Format.ps1xml` defines the short tables.
+
+The [drive testing runbook](RUNBOOK.md#drive-testing) explains the choices and failures.
+
+## Shared pool
+
+Folder and process scans run on one pool. It can run four functions: `Get-WindowsErrorCode`, `Get-KeeperProcessReference`, `Read-KeeperProcessWorker` and `Read-KeeperDirectoryWorker`. They never write to the log. They return records, and the main thread logs.
+
+`$SyncHash` stays readable after a scan. `$SyncHash['InvokeRunspacePool_Errors']` holds the failures, and `_Results`, `_Input`, `_Steps`, `_Progress` and `_WorkerStatus` hold the rest. The pool closes when the module is removed.
 
 ## Logging
 
-The module imports Witness from its bundled `Modules` folder. Witness logs routine operation records to the configured log. The module keeps routine records in the log by default. Set `ConsoleLog = 'On'` in `Config/Settings.psd1` to echo them, or use `-Verbose` for diagnostic detail. The picker displays the choices directly. Drive risk warnings and eject and reconnect instructions explicitly request console output even when routine messages are hidden.
+Witness writes to `logs/` in the module folder, or to the file named by `KEEPER_LOG_PATH`. Routine lines stay in the file unless `ConsoleLog` is `On` in `Config/Settings.psd1`. Drive warnings and reconnect instructions always appear on screen. Use `-Verbose` for detail.
