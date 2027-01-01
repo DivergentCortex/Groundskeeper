@@ -55,7 +55,8 @@ function Remove-KeeperStorageItem {
         [ValidateNotNullOrEmpty()]
         [string]$CatalogPath = (Join-Path (Join-Path $script:KeeperRoot 'Config') 'StorageCatalog.psd1'),
 
-        [switch]$Force
+        [switch]$Force,
+        [switch]$ReviewConfirmed
     )
 
     $id = [string]$Finding.Id
@@ -108,6 +109,10 @@ function Remove-KeeperStorageItem {
         return (& $outcome $true $true 'AlreadyEmpty' 0 0 0 0 $null 0)
     }
     $row = $before.Row
+    if (($byPath -or $row.Group -eq 'Investigate') -and !$ReviewConfirmed) {
+        Write-Log "StorageRemove refused '$name' ($id) without explicit confirmation" -Severity Warning
+        return (& $outcome $false $true 'ConfirmationRequired' 0 0 0 $row.SizeBytes $null 1)
+    }
     if (-not $row.CanClean -and -not $Force) {
         Write-Log "StorageRemove skipped '$name' ($id): status '$($row.Status)'" -Severity Info
         return (& $outcome $true $true 'InUse' 0 0 0 $row.SizeBytes $null 0)

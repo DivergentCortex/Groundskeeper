@@ -58,7 +58,7 @@ function Read-KeeperCatalog {
         StaleMinimumBytes       = 5368709120
         BackupMinimumBytes      = 536870912
         BackupMinimumAgeDays    = 30
-        LogFolderBytes          = 1073741824
+        LogFolderBytes          = 134217728
         LogFileBytes            = 536870912
         CopyMinimumBytes        = 1073741824
         ContainerShare          = 0.5

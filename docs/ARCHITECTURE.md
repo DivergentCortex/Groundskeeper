@@ -66,9 +66,9 @@ If the scan is incomplete, it fails with `ProcessScanIncomplete` and nothing is 
 
 `Invoke-KeeperStorageCleanup` previews by default. With `-Apply` it asks about each place, and with `-Apply -Force` it does not ask. `Remove-KeeperStorageItem` does the deleting:
 
-- It takes an id, not a path, and looks the place up again in the catalog.
-- It accepts only `Safe to clean` places that are `Ready`.
-- It checks again that the folder exists, is not a link and is not in use.
+- With no selection it empties only ready Safe to clean places. A named catalog ID empties its folders. A literal path removes the named file or folder itself.
+- Named paths and explicitly selected Investigate IDs require a separate YES, even with `-Force` or `-Confirm:$false`. A path can refer to an Investigate location without a catalog ID.
+- It checks again that the location exists and is not a link. Only a named target with `-Force` may be busy.
 - It refuses a place with another drive mounted inside it, or when the mount list cannot be read.
 - It deletes the contents, keeps the folder and logs every removal.
 - If the place cannot be measured afterwards, it reports `FreedSizeUnknown` instead of guessing.

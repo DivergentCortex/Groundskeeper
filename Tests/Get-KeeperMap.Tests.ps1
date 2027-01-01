@@ -27,7 +27,10 @@ BeforeAll {
         param([string]$Path, [switch]$OwnOnly)
         if (-not $IsLinux) { return $null }
         $arguments = if ($OwnOnly) { @('-x', '-B1', '-S', $Path) } else { @('-x', '-B1', '-s', $Path) }
-        $text = @(& du @arguments 2>$null)
+        $text = @(& du @arguments 2>&1)
+        if ($LASTEXITCODE -ne 0 -or !$text.Count) {
+            Write-Error "du failed for '$Path' (exit $LASTEXITCODE). $($text -join ' ')" -ErrorAction Stop
+        }
         [long](([string]($text | Select-Object -Last 1)) -split '\s+')[0]
     }
 

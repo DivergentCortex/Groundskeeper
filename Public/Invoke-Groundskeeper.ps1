@@ -38,7 +38,8 @@ function Invoke-Groundskeeper {
         Delete after confirmation. Use -Apply -WhatIf to see proposed deletions. Deleted data
         cannot be restored by this command. A later application run may download caches again.
     .PARAMETER Force
-        With -Apply, skips the questions. Without -Apply it changes nothing. A place you named
+        With -Apply, skips Safe prompts. Permanent deletion of a literal path or Investigate ID
+        requires YES even with -Confirm:$false. Without -Apply it changes nothing. A place you named
         with -Path or -ItemId is removed even when a running program has it open. With nothing
         named, a place in use is still skipped. Backup, archive and Trash operations
         refuse to remove a busy source even with -Force.

@@ -1,3 +1,14 @@
+function Confirm-KeeperRemoval {
+    param([string]$Target, [string]$Action)
+    try {
+        $answer = Read-Host "$Action at $Target? Type YES to confirm permanent removal"
+        return $answer -ceq 'YES'
+    } catch {
+        Write-Log "Cannot confirm removal of $Target. $($_.Exception.Message)" -Severity Warning
+        return $false
+    }
+}
+
 function Invoke-KeeperStorageCleanup {
     <#
     .SYNOPSIS
@@ -22,17 +33,15 @@ function Invoke-KeeperStorageCleanup {
         #  \====================================================================/
     .DESCRIPTION
         Without Apply it returns the rows and removes nothing. With Apply each ready place is
-        offered one at a time through ShouldProcess, so each one is asked about unless the caller
-        passed -Confirm:$false. With nothing named, that is every Safe to clean place. A path or an
-        id the caller names is the caller's decision and goes whatever group it is in. A named
+        offered one at a time. Named paths and Investigate ids require explicit confirmation
+        even with -Confirm:$false. With nothing named, only Safe to clean places qualify. A named
         place in use needs Force. Each removal re-checks the place right before the delete. The rows
         come back with Status set to what happened (Removed, Declined, In use, Failed), then one
         CleanupTotal row, then the drives measured after the work.
     .PARAMETER Apply
         Removes the places. Without it nothing is removed.
     .PARAMETER Force
-        The caller skips the questions and also passes -Confirm:$false. A place named by Path or
-        ItemId goes even when a program has it open.
+        Permits a busy named place. Named paths and Investigate items still require YES.
     .PARAMETER CatalogPath
         The storage catalog.
     .PARAMETER ItemId
@@ -68,7 +77,7 @@ function Invoke-KeeperStorageCleanup {
         Write-Log 'Force given without Apply: showing the list only, nothing is removed' -Severity Info
     }
     elseif ($Force) {
-        Write-Log "Force given: removing $(if ($named) { 'what was named' } else { 'every safe place' }) without asking" -Severity Info
+        Write-Log 'Force given. Named paths and Investigate items still require confirmation.' -Severity Info
     }
     if ($Apply -and -not $byPath) {
         $boundary = Test-KeeperTestBoundary -Path $CatalogPath
@@ -106,7 +115,16 @@ function Invoke-KeeperStorageCleanup {
             }
             $size = Format-KeeperSize -DataValue $row.SizeBytes
             $action = if ($byPath) { 'Delete for good' } else { 'Delete the contents' }
-            if (-not $PSCmdlet.ShouldProcess("$($row.Name) ($size in $($row.FileCount) files at $($row.Path))", $action)) {
+            $target = "$($row.Name) ($size in $($row.FileCount) files at $($row.Path))"
+            # Literal paths bypass catalog classification, so require a decision for each one.
+            $needsReview = $byPath -or $row.Group -eq 'Investigate'
+            if ($needsReview -and !$named) { continue }
+            $approved = if ($needsReview -and !$WhatIfPreference) {
+                Confirm-KeeperRemoval -Target $target -Action $action
+            } else {
+                $PSCmdlet.ShouldProcess($target, $action)
+            }
+            if (!$approved) {
                 $row.Status = if ($WhatIfPreference) {
                     'Preview' 
                 }
@@ -120,7 +138,7 @@ function Invoke-KeeperStorageCleanup {
                 continue
             }
             Write-Log "Removing '$($row.Name)' at '$($row.Path)' ($size)" -Severity Info -WriteBackToHost $true
-            $result = Remove-KeeperStorageItem -Finding $row -CatalogPath $CatalogPath -Force:($named -and $Force)
+            $result = Remove-KeeperStorageItem -Finding $row -CatalogPath $CatalogPath -Force:($named -and $Force) -ReviewConfirmed:($needsReview -and $approved)
             Add-Member -InputObject $row -NotePropertyName FreedBytes -NotePropertyValue ([long]$result.FreedBytes) -Force
             if ($result.Skipped) {
                 $row.Status = if ($result.Reason -eq 'InUse') {

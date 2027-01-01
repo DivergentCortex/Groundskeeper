@@ -58,6 +58,21 @@ BeforeAll {
 }
 
 Describe 'Invoke-Groundskeeper storage cleanup' {
+    BeforeEach {
+        Mock Read-Host -ModuleName DivergentCortex.Groundskeeper { 'YES' }
+    }
+
+    It 'declines literal paths and Investigate IDs without an explicit YES even with Force or Confirm false' {
+        $fixture = New-CleanupFixture -Name 'decline'
+        Set-HeldPath -Path (Join-Path $fixture.Busy 'held.bin')
+        Mock Read-Host -ModuleName DivergentCortex.Groundskeeper { '' }
+        $rows = @(Invoke-Groundskeeper -Apply -Force -CatalogPath $fixture.Catalog -ItemId Models)
+        ($rows | Where-Object RecordType -eq StorageFinding).Status | Should -Be Declined
+        $rows = @(Invoke-Groundskeeper -Apply -Confirm:$false -Path $fixture.Models)
+        ($rows | Where-Object RecordType -eq StorageFinding).Status | Should -Be Declined
+        Test-Path (Join-Path $fixture.Models 'model.bin') | Should -BeTrue
+        Should -Invoke Read-Host -ModuleName DivergentCortex.Groundskeeper -Times 2 -Exactly
+    }
     It 'takes -Force' {
         (Get-Command Invoke-Groundskeeper).Parameters.ContainsKey('Force') | Should -BeTrue
     }
@@ -179,9 +194,12 @@ Describe 'Invoke-Groundskeeper storage cleanup' {
     }
 
     It 'limits the cleanup to the ids asked for' {
+        # Confirm the selected Investigate item only.
         $fixture = New-CleanupFixture -Name 'idfilter'
         Set-HeldPath -Path (Join-Path $fixture.Busy 'held.bin')
         $rows = @(Invoke-Groundskeeper -Apply -Force -CatalogPath $fixture.Catalog -ItemId 'Models')
+        Test-Path (Join-Path $fixture.Models 'model.bin') | Should -BeFalse
+        Should -Invoke Read-Host -ModuleName DivergentCortex.Groundskeeper -Times 1 -Exactly
         @($rows | Where-Object { $_.RecordType -eq 'StorageFinding' }).Count | Should -Be 1
         Test-Path -LiteralPath (Join-Path $fixture.Cache 'a.bin') | Should -BeTrue
     }
@@ -202,14 +220,14 @@ Describe 'Remove-KeeperStorageItem' {
         Mock Get-KeeperActiveProcessPath -ModuleName DivergentCortex.Groundskeeper { [pscustomobject]@{ Success = $true; Paths = @(); ProcessCount = 1; Unreadable = 0; Reduced = $false } }
     }
 
-    It 'empties an Investigate place when it is named' {
+    It 'refuses an Investigate place without confirmation even when named' {
         $fixture = New-CleanupFixture -Name 'refuse'
         InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Catalog = $fixture.Catalog; Models = $fixture.Models } {
             param($Catalog, $Models)
             $result = Remove-KeeperStorageItem -Finding ([pscustomobject]@{ Id = 'Models'; Name = 'Test models' }) -CatalogPath $Catalog
-            $result.Success | Should -BeTrue
-            $result.FreedBytes | Should -BeGreaterOrEqual 9000
-            Test-Path -LiteralPath (Join-Path $Models 'model.bin') | Should -BeFalse
+            $result.Success | Should -BeFalse
+            $result.Reason | Should -Be ConfirmationRequired
+            Test-Path -LiteralPath (Join-Path $Models 'model.bin') | Should -BeTrue
             Test-Path -LiteralPath $Models -PathType Container | Should -BeTrue
         }
     }

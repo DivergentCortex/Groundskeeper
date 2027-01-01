@@ -51,7 +51,7 @@ Invoke-Groundskeeper -Apply -ItemId 'NpmCache', 'PipCache'
 Invoke-Groundskeeper -Apply -Force
 ```
 
-`-ItemId` limits cleanup to the places you name. `-Force` skips the questions and does nothing without `-Apply`.
+`-ItemId` limits cleanup to the places you name. `-Force` skips ordinary Safe prompts and does nothing without `-Apply`. Investigate IDs require a separate YES, even with `-Confirm:$false`.
 
 ### Delete something from Investigate
 
@@ -60,7 +60,7 @@ Invoke-Groundskeeper -Path ~/vm/old-server.vmdk, ~/Videos/raw
 Invoke-Groundskeeper -Path ~/vm/old-server.vmdk, ~/Videos/raw -Apply
 ```
 
-The first line shows the sizes and whether a program has them open. The second asks about each one and deletes it for good. With `-Force` it does not ask, and it also deletes a path that is in use. Close the program first when you can.
+The first line shows the sizes and whether a program has them open. The second asks about each one and deletes it for good. Type YES for each path. `-Force` permits a named path that is in use and still requires YES. Close the program first when you can.
 
 ### Back up, archive or move a path to Trash
 

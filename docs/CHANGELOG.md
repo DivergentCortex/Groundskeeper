@@ -1,5 +1,23 @@
 # Changelog
 
+## [2027.01.01.135] - Require explicit confirmation for permanent removal
+Require explicit confirmation for permanent removal
+
+Named paths and selected Investigate IDs require YES even with Force or disabled confirmation prompts. Log folders qualify for investigation at 128 MiB. The disk usage fixture reports native measurement errors. Add a read-only storage finding check with isolated history.
+
+Files changed:
+- Config/StorageCatalog.psd1: line 461
+- Private/Catalog/Read-KeeperCatalog.ps1: line 61
+- Private/Cleanup/Invoke-KeeperStorageCleanup.ps1: lines 1-11, 36-37, 44, 80, 118-127, 141
+- Tests/Get-KeeperMap.Tests.ps1: lines 30-33
+- Private/Cleanup/Remove-KeeperStorageItem.ps1: lines 58-59, 112-115
+- Tests/Invoke-Groundskeeper.StorageCleanup.Tests.ps1: lines 61-75, 197, 201-202, 223, 228-230
+- scripts/Test-StorageReview.ps1: new file
+- docs/ARCHITECTURE.md: lines 69-71
+- docs/RUNBOOK.md: line 54
+- Public/Invoke-Groundskeeper.ps1: lines 41-42
+- DivergentCortex.Groundskeeper.psd1: line 32
+
 ## [2027.01.01.134] - Verified backups, project archives, Google Drive and Trash
 
 Invoke-Groundskeeper can verify a local copy before replacing the original with a link,
