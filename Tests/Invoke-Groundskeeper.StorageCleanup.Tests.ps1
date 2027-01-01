@@ -133,10 +133,49 @@ Describe 'Invoke-Groundskeeper storage cleanup' {
         InModuleScope DivergentCortex.Groundskeeper { $script:holdCalls = 0 }
         $body = [scriptblock]::Create("`$script:holdCalls++; `$paths = if (`$script:holdCalls -ge 2) { @('$held') } else { @() }; [pscustomobject]@{ Success = `$true; Paths = `$paths; ProcessCount = 1; Unreadable = 0; Reduced = `$false }")
         Mock Get-KeeperActiveProcessPath -ModuleName DivergentCortex.Groundskeeper $body
-        $rows = @(Invoke-Groundskeeper -Apply -Force -CatalogPath $fixture.Catalog -ItemId 'Cache')
+        $rows = @(Invoke-Groundskeeper -Apply -Confirm:$false -CatalogPath $fixture.Catalog -ItemId 'Cache')
         ($rows | Where-Object { $_.Id -eq 'Cache' }).Status | Should -Be 'In use'
         ($rows | Where-Object { $_.RecordType -eq 'CleanupTotal' }).PlaceCount | Should -Be 0
         Test-Path -LiteralPath $held | Should -BeTrue
+    }
+
+    It 'deletes a named file and a named folder completely and leaves their neighbours alone' {
+        $fixture = New-CleanupFixture -Name 'named'
+        Set-HeldPath -Path (Join-Path $fixture.Busy 'held.bin')
+        $file = Join-Path $fixture.Cache 'a.bin'
+        $preview = @(Invoke-Groundskeeper -Path $file, $fixture.Models)
+        @($preview | Where-Object { $_.Status -eq 'Ready' }).Count | Should -Be 2
+        Test-Path -LiteralPath $file | Should -BeTrue
+        $rows = @(Invoke-Groundskeeper -Path $file, $fixture.Models -Apply -Confirm:$false)
+        @($rows | Where-Object { $_.Status -eq 'Removed' }).Count | Should -Be 2
+        ($rows | Where-Object { $_.RecordType -eq 'CleanupTotal' }).SizeBytes | Should -BeGreaterOrEqual 13000
+        Test-Path -LiteralPath $file | Should -BeFalse
+        Test-Path -LiteralPath $fixture.Models | Should -BeFalse
+        Test-Path -LiteralPath (Join-Path $fixture.Cache 'nested/deeper/b.bin') | Should -BeTrue
+    }
+
+    It 'asks for -Force before deleting a named path that is in use, then deletes it' {
+        $fixture = New-CleanupFixture -Name 'namedbusy'
+        Set-HeldPath -Path (Join-Path $fixture.Busy 'held.bin')
+        $rows = @(Invoke-Groundskeeper -Path $fixture.Busy -Apply -Confirm:$false)
+        ($rows | Where-Object { $_.RecordType -eq 'StorageFinding' }).Status | Should -Be 'In use'
+        Test-Path -LiteralPath $fixture.Busy | Should -BeTrue
+        $null = Invoke-Groundskeeper -Path $fixture.Busy -Apply -Force
+        Test-Path -LiteralPath $fixture.Busy | Should -BeFalse
+    }
+
+    It 'never offers the home folder, a folder above it or a whole drive' {
+        foreach ($target in $HOME, (Split-Path -Parent $HOME), [System.IO.Path]::GetPathRoot($HOME)) {
+            @(Invoke-Groundskeeper -Path $target | Where-Object { $_.RecordType -eq 'StorageFinding' }).Count | Should -Be 0 -Because $target
+        }
+    }
+
+    It 'checks the real location of a path that goes through a link' -Skip:(-not $script:OnLinux) {
+        $fixture = New-CleanupFixture -Name 'throughlink'
+        Set-HeldPath -Path (Join-Path $fixture.Busy 'held.bin')
+        # the link must stay inside TestDrive, Pester follows links when it clears the folder
+        $row = Invoke-Groundskeeper -Path (Join-Path $fixture.Cache 'to-outside/keep.txt') | Where-Object { $_.RecordType -eq 'StorageFinding' }
+        $row.Path | Should -Be (Join-Path $fixture.Outside 'keep.txt')
     }
 
     It 'limits the cleanup to the ids asked for' {
@@ -163,15 +202,15 @@ Describe 'Remove-KeeperStorageItem' {
         Mock Get-KeeperActiveProcessPath -ModuleName DivergentCortex.Groundskeeper { [pscustomobject]@{ Success = $true; Paths = @(); ProcessCount = 1; Unreadable = 0; Reduced = $false } }
     }
 
-    It 'refuses an Investigate place even when asked by name' {
+    It 'empties an Investigate place when it is named' {
         $fixture = New-CleanupFixture -Name 'refuse'
         InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Catalog = $fixture.Catalog; Models = $fixture.Models } {
             param($Catalog, $Models)
             $result = Remove-KeeperStorageItem -Finding ([pscustomobject]@{ Id = 'Models'; Name = 'Test models' }) -CatalogPath $Catalog
-            $result.Skipped | Should -BeTrue
-            $result.Reason | Should -Be 'NotSafeToClean'
-            $result.FreedBytes | Should -Be 0
-            Test-Path -LiteralPath (Join-Path $Models 'model.bin') | Should -BeTrue
+            $result.Success | Should -BeTrue
+            $result.FreedBytes | Should -BeGreaterOrEqual 9000
+            Test-Path -LiteralPath (Join-Path $Models 'model.bin') | Should -BeFalse
+            Test-Path -LiteralPath $Models -PathType Container | Should -BeTrue
         }
     }
 
