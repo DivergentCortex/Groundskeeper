@@ -108,7 +108,8 @@ Describe 'Get-KeeperMapNode' {
             $result = Get-KeeperMapNode -Scan $scan -MaxDepth 1 -Top 12
             $file = @($result.Node | Where-Object { $_.Kind -eq 'File' -and $_.Name -eq 'data.bin' })
             $file.Count | Should -Be 4
-            $file[0].Bytes | Should -Be 4194304
+            # the filesystem can use one more block than the file length
+            $file[0].Bytes | Should -BeIn 4194304, 4198400
             $other = @($result.Node | Where-Object { $_.Kind -eq 'FileRollup' -and $_.Depth -eq 0 })
             $other.Count | Should -Be 1
             $other[0].Name | Should -Be '1 other file'
