@@ -158,9 +158,20 @@ function Invoke-Groundskeeper {
             return
         }
         if ($operation -eq 'Archive') { $KeepSource = !$RemoveSource }
+        if ($Force -and $Apply -and !$PSBoundParameters.ContainsKey('Confirm')) { $ConfirmPreference = 'None' }
+        $destination = if ($operation -notin 'Archive','Trash') { $PSBoundParameters[$operation] }
+        Write-Log "Starting Invoke-Groundskeeper $operation for $($Path.Count) paths" -Severity Info
+        $failed = 0
+        $completed = 0
         foreach ($sourceText in $Path) {
-            Invoke-KeeperPathAction -SourceText $sourceText -Operation $operation -Destination $PSBoundParameters[$operation] -KeepSource:$KeepSource -Apply:$Apply -Force:$Force
+            $rows = Invoke-KeeperPathAction -SourceText $sourceText -Operation $operation -Destination $destination -KeepSource:$KeepSource -Apply:$Apply -Force:$Force
+            $rows
+            if (@($rows)[-1].Status -in 'Verified','Archived','Uploaded','Trashed','Linked') { $completed++ }
+            if (!$rows -or $rows.Status -contains 'Failed' -or $rows.Status -contains 'Cancelled' -or $rows.Status -contains 'CleanupIncomplete') { $failed++ }
         }
+        if ($failed) { Write-Log "Invoke-Groundskeeper $operation failed for $failed paths" -Severity Error }
+        elseif ($completed -eq $Path.Count) { Write-Log "Invoke-Groundskeeper $operation completed for $completed paths" -Severity Success }
+        else { Write-Log "Invoke-Groundskeeper $operation completed $completed of $($Path.Count) paths" -Severity Info }
         return
     }
 

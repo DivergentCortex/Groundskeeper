@@ -1,5 +1,14 @@
 # Changelog
 
+## [2027.01.01.136] - Verify path operations at the point of execution
+Verify path operations at the point of execution
+
+Use shared workers for file discovery, copying and hashing. Refuse nested archive storage and unverified removal. Flush private ZIPs and preserve entry timestamps. Report incomplete cleanup separately. Check rclone diagnostics and native Trash outcomes, keep explicit confirmation prompts and prefer the shared Witness module with a standalone fallback.
+
+Files changed:
+- docs/RUNBOOK.md: changed
+- DivergentCortex.Groundskeeper.psd1: line 32
+
 ## [2027.01.01.135] - Require explicit confirmation for permanent removal
 Require explicit confirmation for permanent removal
 

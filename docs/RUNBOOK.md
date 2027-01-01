@@ -75,15 +75,15 @@ Invoke-Groundskeeper -Path ./reports -Archive -RemoveSource
 Invoke-Groundskeeper -Path ./reports -Trash
 ```
 
-**Local copies.** Mount the target and check the volume first. Supply one source and its exact destination under an existing parent. `-BackupTo` creates a new copy. `-VerifyBackup` checks an existing copy without writing to it. Both compare tree entries and SHA-256 file hashes. **Omitting `-KeepSource` replaces the original with a symbolic link to the verified destination** after a final source check. Keep that destination mounted. File content checks do not certify ownership, ACLs, hard-link relationships or extended attributes.
+**Local copies.** Local backups and project archives require PowerShell 7.3 or later. A reduced or incomplete process check prevents irreversible removal. Mount the target and check the volume first. Supply one source and its exact destination under an existing parent. `-BackupTo` creates a new copy. `-VerifyBackup` checks an existing copy without writing to it. Both compare tree entries and SHA-256 file hashes. **Omitting `-KeepSource` replaces the original with a symbolic link to the verified destination** after a final source check. Keep that destination mounted. File content checks do not certify ownership, ACLs, hard-link relationships or extended attributes.
 
 **Google Drive.** Configure a Google Drive remote with `rclone config` first. The example sends reports to `work:Backups/reports`. Groundskeeper runs rclone in the foreground with `--progress --stats=1s --checksum --immutable`. It refuses links and conflicting changes, checks remote sizes and MD5 hashes per file and always keeps the original. A failed transfer may leave files on Drive. Check each DriveUploadFile record and the final PathAction status.
 
-**Project ZIP.** Groundskeeper looks upwards for an existing `.archive` directory or a Git root where it can create one. Each run adds a timestamped ZIP with project-relative paths. It reads every entry back and compares SHA-256 hashes. Relative links within the tree become text markers. Add `-RemoveSource` only when you want the verified ZIP to replace the original content. No link is left for this operation.
+**Project ZIP.** The command refuses a source containing `.archive` or `.git` entries. Groundskeeper looks upwards for an existing `.archive` directory or a Git root where it can create one. Each run adds a timestamped ZIP with project-relative paths. It reads every entry back and compares SHA-256 hashes. Relative links within the tree become text markers. Add `-RemoveSource` only when you want the verified ZIP to replace the original content. No link is left for this operation.
 
 **Trash.** Groundskeeper uses Linux `gio trash` or the Windows Recycle Bin. If unavailable, the operation fails without falling back to permanent deletion. Restore through the desktop Trash or Recycle Bin.
 
-Watch the foreground progress and check Status, Reason and LogPath. SizeBytes measures source data. If interrupted, check the log for a `.partial-…` staging path or a `.verified-…` original awaiting cleanup. Inspect both locations before retrying. Stop applications writing to the source or destination before starting.
+Watch the foreground progress and check Status, Reason and LogPath. SizeBytes measures source data for transfers. Trash moves a whole path without scanning its contents. CleanupIncomplete means the verified destination exists and original cleanup needs inspection. If interrupted, check the log for a `.partial-<unique-id>` staging path or a `.verified-<unique-id>` original awaiting cleanup. Inspect both locations before retrying. Stop applications writing to the source or destination before starting.
 
 ### Live page options
 

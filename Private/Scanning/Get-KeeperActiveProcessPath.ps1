@@ -49,6 +49,7 @@ function Get-KeeperActiveProcessPath {
         param($success, $paths, $count, $unreadable, $reduced, $reason, $exception, $code)
         [pscustomobject]@{
             Success       = $success
+            Holder        = $holder
             Paths         = @($paths)
             ProcessCount  = $count
             Unreadable    = $unreadable
@@ -62,6 +63,7 @@ function Get-KeeperActiveProcessPath {
 
     $timer = [System.Diagnostics.Stopwatch]::StartNew()
     $held = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
+    $holder = ''
     $unreadable = 0
     $count = 0
     $reduced = $false
@@ -92,6 +94,7 @@ function Get-KeeperActiveProcessPath {
             $unreadable += $reference.Unreadable
             foreach ($text in $reference.Paths) {
                 [void]$held.Add($text)
+                $holder = "$($reference.ProgramName) PID $($reference.ProcessId)"
             }
             if ($reference.Paths.Count -gt 0 -or $reference.Unreadable -gt 0) {
                 Write-Log "ProcessScan pid $($reference.ProcessId) program '$($reference.ProgramName)' holds $($reference.Paths.Count) path(s), $($reference.Unreadable) unreadable read(s)" -Severity Verbose
@@ -107,6 +110,7 @@ function Get-KeeperActiveProcessPath {
                 foreach ($prefix in $RootPrefix) {
                     if ($process.Path -and $process.Path.IndexOf($prefix, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {
                         [void]$held.Add($process.Path)
+                        $holder = "$($process.ProcessName) PID $($process.Id)"
                     }
                 }
             }
@@ -115,6 +119,7 @@ function Get-KeeperActiveProcessPath {
                     foreach ($prefix in $RootPrefix) {
                         if ($cim.CommandLine -and $cim.CommandLine.IndexOf($prefix, [System.StringComparison]::OrdinalIgnoreCase) -ge 0) {
                             [void]$held.Add($cim.CommandLine)
+                            $holder = "$($cim.Name) PID $($cim.ProcessId)"
                         }
                     }
                 }

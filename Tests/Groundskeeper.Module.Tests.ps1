@@ -4,9 +4,9 @@
     Pester coverage for how the Groundskeeper module loads and what it exports.
 
 .DESCRIPTION
-    Proves that Write-Log comes from the bundled Witness manifest and is not exported, that the module
+    Proves that Write-Log comes from the available Witness manifest and is not exported, that the module
     exports exactly five commands and the SyncHash variable, that the plugin switches are gone from
-    Get-Groundskeeper and Invoke-Groundskeeper, and that the five pool functions are registered.
+    Get-Groundskeeper and Invoke-Groundskeeper, and that the pool functions are registered.
 
 .EXAMPLE
     Invoke-Pester -Path ./Tests/Groundskeeper.Module.Tests.ps1 -Output Detailed
@@ -18,8 +18,9 @@ BeforeAll {
 }
 
 Describe 'Groundskeeper module initialization' {
-    It 'loads Write-Log from the bundled Witness manifest without exporting it' {
-        $witnessRoot = Join-Path $script:ModuleRoot 'Modules/DivergentCortex.Witness'
+    It 'loads Write-Log from the available Witness manifest without exporting it' {
+        $witnessRoot = Join-Path $script:ModuleRoot '_modules/ps/DivergentCortex.Witness'
+        if (!(Test-Path -LiteralPath (Join-Path $witnessRoot 'DivergentCortex.Witness.psd1') -PathType Leaf)) { $witnessRoot = Join-Path $script:ModuleRoot 'Modules/DivergentCortex.Witness' }
         $expected = Import-PowerShellDataFile -LiteralPath (Join-Path $witnessRoot 'DivergentCortex.Witness.psd1')
         $logger = InModuleScope DivergentCortex.Groundskeeper { Get-Command Write-Log }
         $logger.ModuleName | Should -Be 'DivergentCortex.Witness'

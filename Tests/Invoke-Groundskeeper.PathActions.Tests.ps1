@@ -34,7 +34,7 @@ Describe 'Foreground path operations on disposable storage' {
         [IO.File]::ReadAllText($file) | Should -Be abc
     }
     It 'checks every hash when file names match dictionary properties' {
-        foreach ($name in 'Values','Count','psbase') {
+        foreach ($name in 'Values','Count','psbase','four','five','six','seven','eight') {
             [IO.File]::WriteAllText((Join-Path $source $name), 'abc')
         }
         (Invoke-Groundskeeper -Path $source -BackupTo $destination -KeepSource -Apply -Force).Status | Should -Be Verified
@@ -58,7 +58,7 @@ Describe 'Foreground path operations on disposable storage' {
     }
     It 'refuses to remove a changed original even after verification' {
         Mock Test-KeeperFileHashes -ModuleName $moduleName {
-            if ($State.Phase -like 'Rechecking*') { Write-Error 'Checksum mismatch' -ErrorAction Stop }
+            if ($State.Phase -like 'Rechecking*') { [pscustomobject]@{Success=$false; Reason='Checksum mismatch'} }
         }
         (Invoke-Groundskeeper -Path $file -BackupTo $destination -Apply -Force).Status | Should -Be Failed
         [IO.File]::ReadAllText($file) | Should -Be abc
@@ -84,6 +84,25 @@ Describe 'Foreground path operations on disposable storage' {
         (Invoke-Groundskeeper -Path $file -Archive -Apply -Force).Status | Should -Be Failed
         Test-Path $file | Should -BeTrue
     }
+    It 'refuses nested project metadata and archives without removing them' {
+        $null = New-Item -ItemType Directory -Path "$base/.archive"
+        foreach ($name in '.archive','.git') {
+            $null = New-Item -ItemType Directory -Path "$source/$name"
+            [IO.File]::WriteAllText("$source/$name/keep", 'history')
+            (Invoke-Groundskeeper -Path $source -Archive -RemoveSource -Apply -Force).Status | Should -Be Failed
+            [IO.File]::ReadAllText("$source/$name/keep") | Should -Be history
+        }
+        (Invoke-Groundskeeper -Path "$source/.archive/keep" -Archive -Apply -Force).Status | Should -Be Failed
+    }
+    It 'checks the real rclone discovery command with an isolated configuration' -Skip:(!(Get-Command rclone -ErrorAction Ignore)) {
+        $prior = $env:RCLONE_CONFIG
+        try {
+            $env:RCLONE_CONFIG = Join-Path $base 'rclone.conf'
+            [IO.File]::WriteAllText($env:RCLONE_CONFIG, "[fixture]`ntype = drive`n[other]`ntype = local`n")
+            (Invoke-Groundskeeper -Path $source -GoogleDrive 'fixture:folder').Status | Should -Be Preview
+            (Invoke-Groundskeeper -Path $source -GoogleDrive 'other:folder').Status | Should -Be Failed
+        } finally { $env:RCLONE_CONFIG = $prior }
+    }
     It 'moves a disposable file into the native Linux Trash' -Skip:(!$IsLinux -or !(Get-Command gio -ErrorAction Ignore)) {
         $previous = $env:XDG_DATA_HOME
         $previousHome = $env:HOME
@@ -107,9 +126,33 @@ Describe 'Foreground path operations on disposable storage' {
         (Invoke-Groundskeeper -Path $file -Archive -Apply -Force).Status | Should -Be Failed
         Test-Path $file | Should -BeTrue
     }
-    It 'leaves files in place when Trash fails' {
-        Mock Move-KeeperToTrash -ModuleName $moduleName { Write-Error 'Unavailable' -ErrorAction Stop }
+    It 'keeps the source on gio failure and records the diagnostic' -Skip:(!$IsLinux) {
+        $prior = $env:PATH
+        try {
+            $fake = Join-Path $base gio
+            [IO.File]::WriteAllText($fake, "#!/bin/sh`necho unavailable >&2`nexit 3`n")
+            [IO.File]::SetUnixFileMode($fake, [IO.UnixFileMode]448)
+            $env:PATH = "$base`:$prior"
+            $result = Invoke-Groundskeeper -Path $source -Trash -Apply -Force
+            $result.Status | Should -Be Failed
+            $result.Reason | Should -Match 'unavailable'
+        } finally { $env:PATH = $prior }
+        Test-Path $file | Should -BeTrue
+    }
+    It 'previews Trash with WhatIf and refuses a mounted child' {
+        (Invoke-Groundskeeper -Path $source -Trash -Apply -WhatIf).Status | Should -Be Preview
+        Mock Get-KeeperMountPoint -ModuleName $moduleName { @("$Source/nested") }
         (Invoke-Groundskeeper -Path $source -Trash -Apply -Force).Status | Should -Be Failed
+        Test-Path $file | Should -BeTrue
+    }
+    It 'names the process holding an original' {
+        Mock Get-KeeperActiveProcessPath -ModuleName $moduleName { [pscustomobject]@{Success=$true;Paths=@('held');Holder='editor PID 71'} }
+        (Invoke-Groundskeeper -Path $source -BackupTo $destination -Apply -Force).Reason | Should -Match 'editor PID 71'
+        Test-Path $file | Should -BeTrue
+    }
+    It 'refuses incomplete process evidence' {
+        Mock Get-KeeperActiveProcessPath -ModuleName $moduleName { [pscustomobject]@{Success=$true;Paths=@();Unreadable=1} }
+        (Invoke-Groundskeeper -Path $source -BackupTo $destination -Apply -Force).Status | Should -Be Failed
         Test-Path $file | Should -BeTrue
     }
     It 'does not allow a busy backup source even with Force' {
@@ -168,9 +211,22 @@ Describe 'Foreground path operations on disposable storage' {
         Test-Path $file | Should -BeTrue
     }
     It 'reports an unavailable remote before any transfer' {
-        Mock Get-KeeperDriveRemote -ModuleName $moduleName { Write-Error 'Use rclone config' -ErrorAction Stop }
+        Mock Get-KeeperDriveRemote -ModuleName $moduleName { [pscustomobject]@{Success=$false; Reason='Use rclone config'} }
         (Invoke-Groundskeeper -Path $file -GoogleDrive 'missing:backup' -Apply -Force).Reason | Should -Match 'rclone config'
         Test-Path $file | Should -BeTrue
+    }
+    It 'checks multiple Drive hashes through the shared worker pool' {
+        [IO.File]::WriteAllText("$source/another", 'abc')
+        Mock Get-KeeperDriveRemote -ModuleName $moduleName { 'fake' }
+        Mock Send-KeeperDriveContent -ModuleName $moduleName {}
+        Mock Get-KeeperDriveContent -ModuleName $moduleName {
+            foreach ($path in 'nested/test.txt','another') {
+                [pscustomobject]@{Path=$path;Size=3;Hashes=@{MD5='900150983cd24fb0d6963f7d28e17f72'}}
+            }
+        }
+        $rows = @(Invoke-Groundskeeper -Path $source -GoogleDrive 'work:docs' -Apply -Force)
+        $rows.Count | Should -Be 3
+        $rows[-1].Status | Should -Be Uploaded
     }
     It 'reports Drive matches per file and keeps originals' {
         Mock Get-KeeperDriveRemote -ModuleName $moduleName { 'fake' }

@@ -29,7 +29,7 @@
 
 @{
     RootModule        = 'DivergentCortex.Groundskeeper.psm1'
-    ModuleVersion     = '2027.01.01.135'
+    ModuleVersion     = '2027.01.01.136'
     GUID              = 'f2088fcb-8e06-4816-83fc-fbc0cc92d5ca'
     Author            = 'Curtis Leggett'
     CompanyName       = 'Divergent Cortex'

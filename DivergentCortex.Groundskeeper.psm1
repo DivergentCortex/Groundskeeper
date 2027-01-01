@@ -20,7 +20,12 @@ param()
 
 $script:KeeperRoot = $PSScriptRoot
 # global so the pool module's functions resolve the same Write-Log
-Import-Module (Join-Path $script:KeeperRoot 'Modules/DivergentCortex.Witness/DivergentCortex.Witness.psd1') -DisableNameChecking -Global -ErrorAction Stop
+$witness = Join-Path $script:KeeperRoot '_modules/ps/DivergentCortex.Witness/DivergentCortex.Witness.psd1'
+# standalone clones ship the same dependency
+if (!(Test-Path -LiteralPath $witness -PathType Leaf)) {
+    $witness = Join-Path $script:KeeperRoot 'Modules/DivergentCortex.Witness/DivergentCortex.Witness.psd1'
+}
+Import-Module $witness -DisableNameChecking -Global -ErrorAction Stop
 Import-Module (Join-Path $script:KeeperRoot 'Modules/DivergentCortex.Invoke-Runspaces/DivergentCortex.Invoke-Runspaces.psd1') -DisableNameChecking -ErrorAction Stop
 . (Join-Path $script:KeeperRoot 'Private/Errors/Get-WindowsErrorCode.ps1')
 
@@ -84,6 +89,7 @@ $readProcess = {
 }
 # the pool runspaces see only registered functions; none of these call Write-Log
 $poolFunction = [ordered]@{
+    'Read-KeeperTransferWorker'  = ${function:Read-KeeperTransferWorker}
     'Get-WindowsErrorCode'       = ${function:Get-WindowsErrorCode}
     'Get-KeeperProcessReference' = ${function:Get-KeeperProcessReference}
     'Read-KeeperProcessWorker'   = $readProcess
