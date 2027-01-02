@@ -1,5 +1,17 @@
 # Changelog
 
+## [2027.01.01.144] - Describe bounded native commands and progress reporting in the architecture
+Describe bounded native commands and progress reporting in the architecture
+ARCHITECTURE adds a Progress section (main-thread Write-Progress bars, the shared pool ETA and its failure handling, the whole-scan bar from ExpectedBytes, transfer verification and drive test bars) and a Native commands section (Invoke-KeeperNativeCommand closes standard input, holds one deadline of 60 seconds by default with the per-caller limits, returns Success, ExitCode, StandardOutput, StandardError, TimedOut, ElapsedMilliseconds and Reason, ends the program tree on timeout where the runtime allows it, and logs one Warning with elapsed time and the Get-KeeperRedactedTail output tail on a start failure, timeout or non-zero exit). INDEX names progress and bounded native commands in its Architecture summary. ModuleVersion moves to this entry.
+
+Files changed:
+- docs/ARCHITECTURE.md: lines 162-168
+- docs/INDEX.md: line 5
+
+Files changed:
+- docs/ARCHITECTURE.md: lines 162-169
+- docs/INDEX.md: line 5
+
 ## [2027.01.01.143] - Match the pool, recovery and ZIP documentation to the code
 Match the pool, recovery and ZIP documentation to the code
 

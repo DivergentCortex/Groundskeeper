@@ -2,7 +2,7 @@
 
 - [README](../README.md) shows the live page, the storage list and the HTML report, and covers installation.
 - [Storage reports](RUNBOOK.md#storage-reports) explains what gets listed, the settings and the cleanup options.
-- [Architecture](ARCHITECTURE.md) describes the five public commands, disk access, test file ownership, storage scans, cleanup and destination actions, the live page and diagnostics.
+- [Architecture](ARCHITECTURE.md) describes the five public commands, disk access, test file ownership, storage scans, cleanup and destination actions, the live page, progress, bounded native commands and diagnostics.
 - [Drive testing runbook](RUNBOOK.md#drive-testing) explains health, surface scans, file tests, USB verification and failure results.
 - [Storage runbook](RUNBOOK.md#drive-full-no-folder-looks-big) covers missing disk space, comparisons with `du` and Windows verification.
 - [Storage catalog](../Config/StorageCatalog.psd1): the known places with their `Safe to clean` or `Investigate` group and the paths for Linux and Windows.
