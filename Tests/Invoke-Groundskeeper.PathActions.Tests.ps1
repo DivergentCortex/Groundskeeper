@@ -15,6 +15,30 @@ Describe 'Foreground path operations on disposable storage' {
         Mock Get-KeeperActiveProcessPath -ModuleName $moduleName { [pscustomobject]@{Success=$true; Paths=@()} }
     }
 
+    It 'refuses an unreadable destination without touching the source' -Skip:(!$IsLinux -or [Environment]::IsPrivilegedProcess) {
+        $blocked = [IO.Directory]::CreateDirectory((Join-Path $base 'blocked')).FullName
+        $target = Join-Path $blocked 'new'
+        $mode = [IO.File]::GetUnixFileMode($blocked)
+        try {
+            [IO.File]::SetUnixFileMode($blocked, [IO.UnixFileMode]::None)
+            $row = Invoke-Groundskeeper -Path $source -BackupTo $target -Apply -Force
+            $row.Status | Should -Be Failed
+            $row.Reason | Should -Match 'Cannot inspect'
+        } finally {
+            [IO.File]::SetUnixFileMode($blocked, $mode)
+        }
+        Test-Path -LiteralPath $target | Should -BeFalse
+        [IO.File]::ReadAllText($file) | Should -Be abc
+    }
+    It 'rejects an ancestor link before probing its missing child' -Skip:(!$IsLinux) {
+        $aliasPath = Join-Path $base 'alias'
+        $null = [IO.Directory]::CreateSymbolicLink($aliasPath, $base)
+        $row = Invoke-Groundskeeper -Path $source -BackupTo (Join-Path $aliasPath 'new') -Apply -Force
+        $row.Status | Should -Be Failed
+        $row.Reason | Should -Match 'Refusing linked path'
+        Test-Path (Join-Path $base 'new') | Should -BeFalse
+        [IO.File]::ReadAllText($file) | Should -Be abc
+    }
     It 'previews without writing and respects WhatIf' {
         (Invoke-Groundskeeper -Path $source -BackupTo $destination).Status | Should -Be Preview
         (Invoke-Groundskeeper -Path $source -BackupTo $destination -Apply -WhatIf).Status | Should -Be Preview

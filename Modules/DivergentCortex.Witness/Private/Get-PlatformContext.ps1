@@ -1,3 +1,27 @@
+function Test-WitnessRootUid {
+    <#
+    .SYNOPSIS
+        Check the result of the Unix id fallback before reporting root.
+    .DESCRIPTION
+        Accept only a successful command with a single decimal UID.
+    .PARAMETER ExitCode
+        Native process exit status.
+    .PARAMETER Lines
+        Captured output including any diagnostics.
+    .OUTPUTS
+        Boolean. A failed or ambiguous lookup is unprivileged.
+    #>
+    [OutputType([bool])]
+    param($ExitCode, [object[]]$Lines)
+
+    if ($null -eq $ExitCode -or $ExitCode -ne 0 -or $null -eq $Lines -or $Lines.Count -ne 1 -or
+        $Lines[0] -isnot [string] -or $Lines[0] -notmatch '\A(?:0|[1-9][0-9]*)\z') {
+        Write-WitnessFailureLine -Message "Get-PlatformContext: id -u did not return one valid UID (exit $ExitCode). Assuming unprivileged."
+        return $false
+    }
+    return $Lines[0] -ceq '0'
+}
+
 function Get-PlatformContext {
     <#
     .SYNOPSIS
@@ -81,10 +105,13 @@ function Get-PlatformContext {
         }
         if (-not $privilegedProcessChecked) {
             try {
-                $idOutput = id -u 2>$null
-                $isAdmin = ([int]$idOutput) -eq 0
+                $idCommand = Get-Command -Name id -CommandType Application -ErrorAction Stop | Select-Object -First 1
+                $idOutput = @(& $idCommand.Source -u 2>&1)
+                $exitCode = $LASTEXITCODE
+                $isAdmin = Test-WitnessRootUid -ExitCode $exitCode -Lines $idOutput
             }
             catch {
+                Write-WitnessFailureLine -Message "Get-PlatformContext: id -u failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)"
                 $isAdmin = $false
             }
         }

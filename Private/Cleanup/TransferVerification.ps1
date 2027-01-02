@@ -6,8 +6,8 @@ function Resolve-KeeperLiteralPath {
         Checks each parent before accepting the resolved filesystem path.
     #>
     param([string]$Text)
-    Write-Log "Starting path resolution on $Text" -Severity Verbose
     try {
+        Write-Log "Starting path resolution on $Text" -Severity Verbose
         if ([string]::IsNullOrWhiteSpace($Text)) {
             $reason = 'An empty path is not a destination.'
             Write-Log $reason -Severity Error -WriteBackToHost $true
@@ -28,21 +28,42 @@ function Resolve-KeeperLiteralPath {
             return [pscustomobject]@{Success=$false; Reason=$reason}
         }
         $path = $path.TrimEnd([IO.Path]::DirectorySeparatorChar)
+        $parts = [Collections.Generic.Stack[string]]::new()
         for ($part = $path; $part; $part = [IO.Path]::GetDirectoryName($part)) {
-            $item = Get-Item -LiteralPath $part -Force -ErrorAction Ignore
-            if ($item -and ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
-                $reason = "Refusing linked path $part."
-                Write-Log $reason -Severity Error -WriteBackToHost $true
-                return [pscustomobject]@{Success=$false; Reason=$reason}
-            }
+            $parts.Push($part)
         }
-        Write-Log "Resolved $path" -Severity Verbose
-        return $path
+        Write-Log "Resolved provider path $path" -Severity Verbose
     } catch {
-        $reason = "path resolution on $Text failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)"
-        Write-Log $reason -Severity Error -WriteBackToHost $true
+        $reason = "Path resolution on $Text failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)"
+        Write-Log -Message $reason -Severity Error -WriteBackToHost $true
         return [pscustomobject]@{Success=$false; Reason=$reason}
     }
+    foreach ($part in $parts) {
+        try {
+            Write-Log "Checking path component $part" -Severity Verbose
+            $attributes = [IO.File]::GetAttributes($part)
+            Write-Log "Read path component $part ($attributes)" -Severity Verbose
+        } catch [IO.FileNotFoundException] {
+            if ($part -ceq $path) {
+                Write-Log "No existing item at $part" -Severity Verbose
+                continue
+            }
+            $reason = "Missing parent $part at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)"
+            Write-Log -Message $reason -Severity Error -WriteBackToHost $true
+            return [pscustomobject]@{Success=$false; Reason=$reason}
+        } catch {
+            $reason = "Cannot inspect $part at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)"
+            Write-Log -Message $reason -Severity Error -WriteBackToHost $true
+            return [pscustomobject]@{Success=$false; Reason=$reason}
+        }
+        if ($attributes -band [IO.FileAttributes]::ReparsePoint) {
+            $reason = "Refusing linked path $part."
+            Write-Log -Message $reason -Severity Error -WriteBackToHost $true
+            return [pscustomobject]@{Success=$false; Reason=$reason}
+        }
+    }
+    Write-Log "Resolved $path" -Severity Verbose
+    return $path
 }
 
 function Assert-KeeperSource {
@@ -400,8 +421,11 @@ function Get-KeeperStreamHash {
         Closes the source after computing the requested digest.
     #>
     param($State, $File, [IO.Stream]$Writer, [string]$Algorithm='SHA256')
-    Write-Log "Opening $($File.Path) for $Algorithm" -Severity Verbose
-    try { $reader = [IO.File]::OpenRead($File.Path) }
+    try {
+        Write-Log "Opening $($File.Path) for $Algorithm" -Severity Verbose
+        $reader = [IO.File]::OpenRead($File.Path)
+        Write-Log "Opened $($File.Path) for $Algorithm" -Severity Verbose
+    }
     catch {
         $reason = "Open $($File.Path) failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)"
         Write-Log $reason -Severity Error -WriteBackToHost $true

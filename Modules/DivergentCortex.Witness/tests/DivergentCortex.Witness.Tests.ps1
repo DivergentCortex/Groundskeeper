@@ -98,6 +98,24 @@ AfterAll {
     }
 }
 
+Describe 'Unix privilege fallback' {
+    It 'reports root only for a successful single zero UID' {
+        InModuleScope DivergentCortex.Witness {
+            Mock Write-WitnessFailureLine {}
+            Test-WitnessRootUid -ExitCode 0 -Lines @('0') | Should -BeTrue
+            Test-WitnessRootUid -ExitCode 0 -Lines @('1000') | Should -BeFalse
+            Should -Invoke Write-WitnessFailureLine -Times 0 -Exactly
+            Test-WitnessRootUid -ExitCode 1 -Lines @('0') | Should -BeFalse
+            Test-WitnessRootUid -ExitCode 0 -Lines @() | Should -BeFalse
+            Test-WitnessRootUid -ExitCode 0 -Lines @('') | Should -BeFalse
+            Test-WitnessRootUid -ExitCode 0 -Lines @('malformed') | Should -BeFalse
+            Test-WitnessRootUid -ExitCode 0 -Lines @('0','warning') | Should -BeFalse
+            Test-WitnessRootUid -ExitCode $null -Lines @('0') | Should -BeFalse
+            Should -Invoke Write-WitnessFailureLine -Times 6 -Exactly
+        }
+    }
+}
+
 Describe 'Module import and export contract' {
 
     It 'imports cleanly from the .psd1 manifest without error' {

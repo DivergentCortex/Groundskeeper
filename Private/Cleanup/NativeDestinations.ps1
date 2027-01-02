@@ -80,7 +80,6 @@ function Get-KeeperDriveContent {
         Uses stat for one file and a recursive listing for a directory.
     #>
     param($State, [bool]$Folder)
-    Write-Log "Starting rclone lsjson on $($State.Destination)" -Severity Verbose
     [string[]]$options = if ($Folder) { '--recursive' } else { '--stat' }
     Write-Log "Starting rclone lsjson on $($State.Destination)" -Severity Verbose
     try {
@@ -97,15 +96,15 @@ function Get-KeeperDriveContent {
         return [pscustomobject]@{Success=$false; Reason=$reason}
     }
     $json = @($response | Where-Object { $_ -is [string] })
-    Write-Log "Starting parse Drive metadata at $($State.Destination)" -Severity Verbose
     try {
+        Write-Log "Starting parse Drive metadata at $($State.Destination)" -Severity Verbose
         $items = ConvertFrom-Json -InputObject ($json -join [Environment]::NewLine) -ErrorAction Stop
+        Write-Log "Completed parse Drive metadata at $($State.Destination)" -Severity Verbose
     } catch {
         $reason = "parse Drive metadata at $($State.Destination) failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)"
         Write-Log $reason -Severity Error -WriteBackToHost $true
         return [pscustomobject]@{Success=$false; Reason=$reason}
     }
-    Write-Log "Completed parse Drive metadata at $($State.Destination)" -Severity Verbose
     Write-Log "Read Drive hashes at $($State.Destination)" -Severity Verbose
     return $items
 }
@@ -207,15 +206,15 @@ function Move-KeeperToTrash {
     Write-Log "Starting system Trash on $Source" -Severity Info
     if ($IsLinux) {
         Write-Log "Running gio trash for $Source" -Severity Info
-        Write-Log "Starting locate gio for $Source" -Severity Verbose
         try {
+            Write-Log "Starting locate gio for $Source" -Severity Verbose
             $gio = Get-Command gio -CommandType Application -ErrorAction Stop | Select-Object -First 1
+            Write-Log "Completed locate gio for $Source" -Severity Verbose
         } catch {
             $reason = "locate gio for $Source failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)"
             Write-Log $reason -Severity Error -WriteBackToHost $true
             return [pscustomobject]@{Success=$false; Reason=$reason}
         }
-        Write-Log "Completed locate gio for $Source" -Severity Verbose
         Write-Log "Starting gio trash at $Source" -Severity Info
         try {
             $output = @(& $gio.Source trash -- $Source 2>&1)
@@ -231,30 +230,30 @@ function Move-KeeperToTrash {
             return [pscustomobject]@{Success=$false; Reason=$reason}
         }
     } elseif ($IsWindows) {
-        Write-Log "Starting identify volume of $Source" -Severity Verbose
         try {
+            Write-Log "Starting identify volume of $Source" -Severity Verbose
             $drive = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($Source))
+            Write-Log "Completed identify volume of $Source" -Severity Verbose
         } catch {
             $reason = "identify volume of $Source failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)"
             Write-Log $reason -Severity Error -WriteBackToHost $true
             return [pscustomobject]@{Success=$false; Reason=$reason}
         }
-        Write-Log "Completed identify volume of $Source" -Severity Verbose
         if ($drive.DriveType -ne 'Fixed') {
             $reason = "No fixed local Recycle Bin for $Source"
             Write-Log $reason -Severity Error -WriteBackToHost $true
             return [pscustomobject]@{Success=$false; Reason=$reason}
         }
-        Write-Log "Starting inspect Recycle Bin for $Source" -Severity Verbose
         try {
+            Write-Log "Starting inspect Recycle Bin for $Source" -Severity Verbose
             $bin = (New-Object -ComObject Shell.Application -ErrorAction Stop).NameSpace(10)
             $prior = @($bin.Items() | ForEach-Object Path)
+            Write-Log "Completed inspect Recycle Bin for $Source" -Severity Verbose
         } catch {
             $reason = "inspect Recycle Bin for $Source failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)"
             Write-Log $reason -Severity Error -WriteBackToHost $true
             return [pscustomobject]@{Success=$false; Reason=$reason}
         }
-        Write-Log "Completed inspect Recycle Bin for $Source" -Severity Verbose
         Write-Log "Requesting Recycle Bin move for $Source" -Severity Info
         Write-Log "Starting request Recycle Bin move for $Source" -Severity Verbose
         try {
@@ -265,8 +264,8 @@ function Move-KeeperToTrash {
             return [pscustomobject]@{Success=$false; Reason=$reason}
         }
 
-        Write-Log "Starting verify Recycle Bin entry for $Source" -Severity Verbose
         try {
+            Write-Log "Starting verify Recycle Bin entry for $Source" -Severity Verbose
             $timer = [Diagnostics.Stopwatch]::StartNew()
             do {
                 $found = @($bin.Items() | Where-Object {
@@ -276,12 +275,12 @@ function Move-KeeperToTrash {
                 if ($found.Count -and !(Test-Path -LiteralPath $Source -ErrorAction Stop)) { break }
                 Start-Sleep -Milliseconds 200
             } while ($timer.Elapsed.TotalSeconds -lt 30)
+            Write-Log "Completed verify Recycle Bin entry for $Source" -Severity Verbose
         } catch {
             $reason = "verify Recycle Bin entry for $Source failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)"
             Write-Log $reason -Severity Error -WriteBackToHost $true
             return [pscustomobject]@{Success=$false; Reason=$reason}
         }
-        Write-Log "Completed verify Recycle Bin entry for $Source" -Severity Verbose
         if (!$found.Count) {
             $reason = "Recycle Bin move not confirmed for $Source"
             Write-Log $reason -Severity Error -WriteBackToHost $true
@@ -292,19 +291,19 @@ function Move-KeeperToTrash {
         Write-Log $reason -Severity Error -WriteBackToHost $true
         return [pscustomobject]@{Success=$false; Reason=$reason}
     }
-    Write-Log "Starting verify absence of $Source" -Severity Verbose
     try {
+        Write-Log "Starting verify absence of $Source" -Severity Verbose
         if (Test-Path -LiteralPath $Source -ErrorAction Stop) {
             $reason = "Trash move not confirmed for $Source"
             Write-Log $reason -Severity Error -WriteBackToHost $true
             return [pscustomobject]@{Success=$false; Reason=$reason}
         }
+        Write-Log "Completed verify absence of $Source" -Severity Verbose
     } catch {
         $reason = "verify absence of $Source failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)"
         Write-Log $reason -Severity Error -WriteBackToHost $true
         return [pscustomobject]@{Success=$false; Reason=$reason}
     }
-    Write-Log "Completed verify absence of $Source" -Severity Verbose
     Write-Log "System Trash accepted $Source" -Severity Success
 }
 
