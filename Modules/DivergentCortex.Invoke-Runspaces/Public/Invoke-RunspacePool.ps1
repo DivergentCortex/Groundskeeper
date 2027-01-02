@@ -82,7 +82,7 @@ function Invoke-RunspacePool {
         $total = $items.Count
         $ready = $true
 
-        if (-not (Get-Command -Name Write-Log -ErrorAction SilentlyContinue)) {
+        if ($null -eq $ExecutionContext.InvokeCommand.GetCommand('Write-Log', [System.Management.Automation.CommandTypes]::Function)) {
             $ready = $false
             Add-RunspacePoolError -Sync $sync -TaskId -1 -Operation 'Prerequisite' -Target 'Write-Log' -Message 'Write-Log is not available in this session' -Reported
         }

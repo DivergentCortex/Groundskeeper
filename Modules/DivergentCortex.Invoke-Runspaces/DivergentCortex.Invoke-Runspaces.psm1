@@ -26,10 +26,22 @@ $script:RegisteredFunctions = @{}
 $script:MaximumChunkCount = 256
 $script:InternalWorkerFunctions = @('Invoke-RunspacePoolChunk', 'Add-RunspacePoolStep', 'Add-RunspacePoolError')
 
-foreach ($folder in @('Private', 'Public')) {
-    foreach ($file in Get-ChildItem -Path (Join-Path $moduleBase $folder) -Filter '*.ps1' -File) {
-        . $file.FullName
-    }
+# load only the packaged commands, never stray scripts
+foreach ($source in @(
+    'Private/Add-RunspacePoolError.ps1'
+    'Private/Add-RunspacePoolStep.ps1'
+    'Private/Close-RunspacePoolSession.ps1'
+    'Private/Get-RunspacePoolSession.ps1'
+    'Private/Invoke-RunspacePoolChunk.ps1'
+    'Private/Receive-RunspacePoolJob.ps1'
+    'Private/Reset-RunspacePoolState.ps1'
+    'Private/Start-RunspacePoolJob.ps1'
+    'Private/Wait-RunspacePoolJob.ps1'
+    'Private/Write-RunspacePoolWorkerLog.ps1'
+    'Public/Invoke-RunspacePool.ps1'
+    'Public/Register-RunspaceFunction.ps1'
+)) {
+    . (Join-Path $moduleBase $source -Resolve -ErrorAction Stop)
 }
 
 $ExecutionContext.SessionState.Module.OnRemove = {

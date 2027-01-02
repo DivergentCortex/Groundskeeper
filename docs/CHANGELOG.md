@@ -1,5 +1,23 @@
 # Changelog
 
+## [2027.01.02.150] - Validate session results and load the packaged runspace commands explicitly
+Validate session results and load the packaged runspace commands explicitly
+The bundled Witness rejects failed session output, records retention listing failures and refuses a file in place of a log directory. The runspace loader names the packaged scripts and checks for the Witness function without swallowing command errors. The failure suite exercises these Witness boundaries.
+
+Files changed:
+- Modules/DivergentCortex.Invoke-Runspaces/DivergentCortex.Invoke-Runspaces.psm1: lines 29-44
+- Modules/DivergentCortex.Witness/DivergentCortex.Witness.psm1: lines 18-22
+- Modules/DivergentCortex.Invoke-Runspaces/Private/Close-RunspacePoolSession.ps1: line 17
+- Modules/DivergentCortex.Invoke-Runspaces/Public/Invoke-RunspacePool.ps1: line 85
+- Modules/DivergentCortex.Invoke-Runspaces/Public/Register-RunspaceFunction.ps1: lines 28, 31, 53
+- Modules/DivergentCortex.Witness/Private/Clear-LogFile.ps1: lines 52-60, 74-75, 77-81, 84-86, 88-93
+- Modules/DivergentCortex.Witness/Private/ConvertTo-WitnessRedactedText.ps1: lines 38, 69, 71-76
+- Modules/DivergentCortex.Witness/Private/Get-BannerConfig.ps1: lines 22, 31-33, 36-37
+- Modules/DivergentCortex.Witness/Private/Get-PlatformContext.ps1: lines 25-61, 95, 166-167, 170, 177, 179-186, 189, 192-196, 199, 221-226, 228
+- Modules/DivergentCortex.Witness/Private/Invoke-WitnessRotation.ps1: lines 52, 71, 74
+- Modules/DivergentCortex.Witness/Private/New-WitnessLogDirectory.ps1: lines 32-34, 38
+- Modules/DivergentCortex.Witness/tests/Witness.FailurePath.Tests.ps1: lines 19, 21-53
+
 ## [2027.01.01.149] - Complete the private cleanup script headers
 Complete the private cleanup script headers
 

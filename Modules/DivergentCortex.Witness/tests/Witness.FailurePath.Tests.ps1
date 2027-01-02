@@ -16,8 +16,41 @@ BeforeAll {
     $script:ManifestPath = Join-Path $script:ModuleRoot 'DivergentCortex.Witness.psd1'
     $script:WorkDir = Join-Path ([System.IO.Path]::GetTempPath()) "witness-failurepath-$PID"
     New-Item -Path $script:WorkDir -ItemType Directory -Force | Out-Null
-    Remove-Module DivergentCortex.Witness -Force -ErrorAction SilentlyContinue
+    Get-Module DivergentCortex.Witness | Remove-Module -Force -ErrorAction Stop
     Import-Module $script:ManifestPath -Force -ErrorAction Stop
+}
+
+Describe 'Witness action boundaries' {
+    InModuleScope DivergentCortex.Witness {
+        It 'rejects session output from an unsuccessful native probe' {
+            Mock Write-WitnessFailureLine {}
+            Mock Get-Command { [pscustomobject]@{ Source = { $global:LASTEXITCODE = 1; 'wayland' } } } -ParameterFilter { $Name -eq 'loginctl' }
+            $prior = $global:LASTEXITCODE
+            try {
+                $result = Invoke-WitnessSessionProbe -Application loginctl -Arguments @('list-sessions')
+                $result | Should -BeNullOrEmpty
+                Should -Invoke Write-WitnessFailureLine -Exactly -Times 1 -ParameterFilter { $Message -like '*loginctl*exit 1*' }
+            }
+            finally {
+                $global:LASTEXITCODE = $prior
+            }
+        }
+
+        It 'reports listing failures instead of treating them as empty folders' {
+            Mock Write-Log {}
+            Clear-LogFile -LogFolder (Join-Path $TestDrive 'missing')
+            Should -Invoke Write-Log -Exactly -Times 1 -ParameterFilter { $Severity -eq 'Warning' -and $Message -like '*missing*' }
+        }
+
+        It 'rejects a regular file as the log directory' {
+            $blocker = Join-Path $TestDrive 'not-a-directory'
+            [IO.File]::WriteAllText($blocker, 'fixture')
+            Mock Write-WitnessFailureLine {}
+            $result = New-WitnessLogDirectory -LogPath (Join-Path $blocker 'app.log') -ContextUser 'fixture'
+            $result.Ok | Should -BeFalse
+            Should -Invoke Write-WitnessFailureLine -Exactly -Times 1
+        }
+    }
 }
 
 Describe 'Initialize-Log failure path' {

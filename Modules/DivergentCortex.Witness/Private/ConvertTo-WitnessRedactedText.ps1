@@ -35,8 +35,7 @@ function ConvertTo-WitnessRedactedText {
     )
 
     try {
-        # built once then reused
-        if (-not (Get-Variable -Name WitnessSecretValueRegex -Scope Script -ErrorAction SilentlyContinue)) {
+        if ($null -eq $script:WitnessSecretValueRegex) {
             $script:WitnessRedacted = '[REDACTED]'
 
             $script:WitnessSecretValueRegex = [regex]::new(
@@ -67,11 +66,14 @@ function ConvertTo-WitnessRedactedText {
     }
 
     # the guard stops a redacted failure line looping
-    $reporting = Get-Variable -Name WitnessRedactionReporting -Scope Script -ValueOnly -ErrorAction SilentlyContinue
-    if (-not $reporting) {
+    if (-not $script:WitnessRedactionReporting) {
         $script:WitnessRedactionReporting = $true
-        Write-WitnessFailureLine -LogPath $script:WitnessLogFilePath -Message $failure
-        $script:WitnessRedactionReporting = $false
+        try {
+            Write-WitnessFailureLine -LogPath $script:WitnessLogFilePath -Message $failure
+        }
+        finally {
+            $script:WitnessRedactionReporting = $false
+        }
     }
     # the raw text never reaches a sink
     return '[REDACTION FAILED]'

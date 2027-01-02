@@ -15,8 +15,11 @@ Set-StrictMode -Version Latest
 # 5.1 has no IsWindows so absence means windows
 $script:WitnessIsWindows = if (Test-Path Variable:IsWindows) { $IsWindows } else { $true }
 
-$script:WitnessLogFilePath = $null   # set by Initialize-Log
-$script:WitnessCleanupRan = $false   # set by cleanup and reset by Initialize-Log
+$script:WitnessLogFilePath = $null
+$script:WitnessCleanupRan = $false
+$script:WitnessBannerDefault = Join-Path $PSScriptRoot 'config/banner.psd1'
+$script:WitnessRedactionReporting = $false
+$script:WitnessSecretValueRegex = $null
 
 # consumers override these with global variables
 $script:WitnessAutoCleanup = $true

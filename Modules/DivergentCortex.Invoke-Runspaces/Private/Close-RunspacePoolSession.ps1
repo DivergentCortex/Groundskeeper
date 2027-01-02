@@ -14,7 +14,7 @@ function Close-RunspacePoolSession {
 
     $success = $true
     $message = 'No shared pool was open'
-    $canLog = [bool](Get-Command -Name Write-Log -ErrorAction SilentlyContinue)
+    $canLog = $null -ne $ExecutionContext.InvokeCommand.GetCommand('Write-Log', [System.Management.Automation.CommandTypes]::Function)
 
     if ($null -ne $script:Pool) {
         $message = 'Closed and disposed the shared pool'

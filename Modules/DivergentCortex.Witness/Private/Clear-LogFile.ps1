@@ -49,9 +49,15 @@ function Clear-LogFile {
         [int]$MaxAgeDays = 7
     )
 
-    Write-Log "Starting log cleanup in: $LogFolder (keep last $MaxAgeDays days)" -Severity Debug
-
-    $logFiles = Get-ChildItem -Path $LogFolder -Filter '*.log' -File -ErrorAction SilentlyContinue
+    try {
+        Write-Log "Listing logs in '$LogFolder' for $MaxAgeDays day retention" -Severity Verbose
+        $logFiles = @(Get-ChildItem -LiteralPath $LogFolder -Filter '*.log' -File -ErrorAction Stop)
+        Write-Log "Found $($logFiles.Count) logs in '$LogFolder'" -Severity Verbose
+    }
+    catch {
+        Write-Log "Cannot list logs in '$LogFolder': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
+        return
+    }
     if (-not $logFiles) {
         Write-Log "No log files found in $LogFolder" -Severity Verbose
         return
@@ -65,16 +71,24 @@ function Clear-LogFile {
         return
     }
 
-    Write-Log "Deleting $(@($expired).Count) log(s) older than $MaxAgeDays days" -Severity Info
+    Write-Log "Removing $(@($expired).Count) expired logs from '$LogFolder'" -Severity Info
+    $deleted = 0
     foreach ($file in $expired) {
         try {
-            Remove-Item -Path $file.FullName -Force -ErrorAction Stop
-            Write-Log "Deleted: $($file.Name)" -Severity Verbose
+            Write-Log "Removing expired log '$($file.FullName)'" -Severity Verbose
+            Remove-Item -LiteralPath $file.FullName -Force -ErrorAction Stop
+            $deleted++
+            Write-Log "Deleted '$($file.FullName)'" -Severity Verbose
         }
         catch {
-            Write-Log "Failed to delete '$($file.Name)': $($_.Exception.Message)" -Severity Warning
+            Write-Log "Failed to delete '$($file.FullName)': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
         }
     }
 
-    Write-Log "Log cleanup completed for: $LogFolder" -Severity Debug
+    if ($deleted -eq @($expired).Count) {
+        Write-Log "Removed $deleted expired logs from '$LogFolder'" -Severity Success
+    }
+    else {
+        Write-Log "Removed $deleted of $(@($expired).Count) expired logs from '$LogFolder'" -Severity Warning
+    }
 }

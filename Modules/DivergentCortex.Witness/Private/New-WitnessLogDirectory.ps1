@@ -29,11 +29,13 @@ function New-WitnessLogDirectory {
 
     $logDir = Split-Path $LogPath
     if (-not $logDir) { return [pscustomobject]@{ Ok = $true; Reason = $null } }
-    if (Test-Path $logDir) { return [pscustomobject]@{ Ok = $true; Reason = $null } }
+    if (Test-Path -LiteralPath $logDir -PathType Container) {
+        return [pscustomobject]@{ Ok = $true; Reason = $null }
+    }
 
     try {
         New-Item -Path $logDir -ItemType Directory -Force -ErrorAction Stop | Out-Null
-        if (-not (Test-Path $logDir -PathType Container)) {
+        if (-not (Test-Path -LiteralPath $logDir -PathType Container)) {
             Write-WitnessFailureLine -ContextUser $ContextUser -Message "Write-Log: could not create log folder '$logDir': the folder does not exist after the create"
             return [pscustomobject]@{ Ok = $false; Reason = 'LogFolderMissingAfterCreate' }
         }

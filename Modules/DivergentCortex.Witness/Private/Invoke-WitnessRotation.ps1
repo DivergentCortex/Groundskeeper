@@ -49,7 +49,7 @@ function Invoke-WitnessRotation {
 
     $currentSize = 0
     try {
-        $currentSize = (Get-Item $LogPath -ErrorAction Stop).Length / 1MB
+        $currentSize = (Get-Item -LiteralPath $LogPath -ErrorAction Stop).Length / 1MB
     }
     catch {
         Write-WitnessFailureLine -LogPath $LogPath -ContextUser $ContextUser -Message "Write-Log: size check failed on '$LogPath': $($_.Exception.GetType().Name) at line $($MyInvocation.ScriptLineNumber): $($_.Exception.Message)"
@@ -68,10 +68,10 @@ function Invoke-WitnessRotation {
         $archiveName = '{0}_r{1:D2}{2}' -f $logBase, $rotNum, $logExt
         $archivePath = Join-Path $rotLogDir $archiveName
         $rotNum++
-    } while (Test-Path $archivePath)
+    } while (Test-Path -LiteralPath $archivePath)
 
     try {
-        Rename-Item -Path $LogPath -NewName $archiveName -Force -ErrorAction Stop
+        Rename-Item -LiteralPath $LogPath -NewName $archiveName -ErrorAction Stop
     }
     catch {
         Write-WitnessFailureLine -LogPath $LogPath -ContextUser $ContextUser -Message "Write-Log: could not rotate log to '$archiveName': $($_.Exception.GetType().Name) at line $($MyInvocation.ScriptLineNumber): $($_.Exception.Message)"

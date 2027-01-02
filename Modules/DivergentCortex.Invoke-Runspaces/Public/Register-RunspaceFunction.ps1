@@ -25,10 +25,10 @@ function Register-RunspaceFunction {
         [scriptblock]$ScriptBlock
     )
 
-    $canLog = [bool](Get-Command -Name Write-Log -ErrorAction SilentlyContinue)
+    $canLog = $null -ne $ExecutionContext.InvokeCommand.GetCommand('Write-Log', [System.Management.Automation.CommandTypes]::Function)
     $status = 'Registered'
     if ($canLog) {
-        Write-Log -Message "Attempting registration of runspace function ${Name}" -Severity Verbose 
+        Write-Log -Message "Registering runspace function $Name" -Severity Info
     }
 
     if ($script:InternalWorkerFunctions -contains $Name) {
@@ -50,7 +50,7 @@ function Register-RunspaceFunction {
             }
             $script:RegisteredFunctions[$Name] = $definition
             if ($canLog) {
-                Write-Log -Message "Runspace function ${Name}: $status" -Severity Verbose 
+                Write-Log -Message "Runspace function ${Name}: $status, $($script:RegisteredFunctions.Count) registered" -Severity Success
             }
         }
         catch {

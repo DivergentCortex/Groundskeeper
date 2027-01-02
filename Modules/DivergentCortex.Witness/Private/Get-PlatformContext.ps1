@@ -22,6 +22,43 @@ function Test-WitnessRootUid {
     return $Lines[0] -ceq '0'
 }
 
+function Invoke-WitnessSessionProbe {
+    <#
+    .SYNOPSIS
+        Return only successful session data, never native diagnostics.
+    #>
+    [CmdletBinding()]
+    [OutputType([string])]
+    param(
+        [Parameter(Mandatory)]
+        [ValidateSet('loginctl', 'who')]
+        [string]$Application,
+        [string[]]$Arguments = @()
+    )
+
+    try {
+        $command = Get-Command -Name $Application -CommandType Application -ErrorAction Stop | Select-Object -First 1
+    }
+    catch {
+        Write-WitnessFailureLine -LogPath $script:WitnessLogFilePath -Message "Get-PlatformContext: resolving $Application failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)"
+        return
+    }
+
+    try {
+        $lines = @(& $command.Source @Arguments 2>&1)
+        $status = $LASTEXITCODE
+    }
+    catch {
+        Write-WitnessFailureLine -LogPath $script:WitnessLogFilePath -Message "Get-PlatformContext: $Application $Arguments failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)"
+        return
+    }
+    if ($null -eq $status -or $status -ne 0 -or $lines.Where({ $_ -isnot [string] }).Count) {
+        Write-WitnessFailureLine -LogPath $script:WitnessLogFilePath -Message "Get-PlatformContext: $Application $Arguments returned diagnostics or failed (exit $status)"
+        return
+    }
+    return $lines
+}
+
 function Get-PlatformContext {
     <#
     .SYNOPSIS
@@ -55,8 +92,7 @@ function Get-PlatformContext {
         SessionType, HostName, ProcessId.
 
     .EXAMPLE
-        $ctx = Get-PlatformContext
-        Write-Host "Running on $($ctx.Platform) as $($ctx.IdentityName)"
+        Get-PlatformContext | Select-Object Platform, IdentityName
     #>
     [CmdletBinding()]
     [OutputType([pscustomobject])]
@@ -127,53 +163,38 @@ function Get-PlatformContext {
     $interactiveUser = $null
     if ($script:WitnessIsWindows) {
         try {
-            $explorer = Get-Process explorer -IncludeUserName -ErrorAction SilentlyContinue
-            if ($explorer) {
-                $interactiveUser = ($explorer | Select-Object -First 1).UserName
-            }
+            $explorer = Get-Process explorer -IncludeUserName -ErrorAction Stop
+            $interactiveUser = ($explorer | Select-Object -First 1).UserName
         }
         catch {
+            Write-WitnessFailureLine -LogPath $script:WitnessLogFilePath -Message "Get-PlatformContext: explorer user lookup failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)"
         }
         if (-not $interactiveUser) {
             $interactiveUser = [System.Environment]::UserName
         }
     }
     else {
-        # loginctl doesnt exist on macOS
+        # macos has no systemd sessions
         if ($platformStr -ne 'macOS') {
-            try {
-                $raw = loginctl list-sessions --no-legend 2>$null
-                if ($LASTEXITCODE -eq 0 -and $raw) {
-                    foreach ($line in ($raw -split "`n")) {
-                        $fields = $line.Trim() -split '\s+'
-                        if ($fields.Count -ge 3) {
-                            $sessionId = $fields[0]
-                            $sessionUser = $fields[2]
-                            $sessionType = (loginctl show-session $sessionId -p Type --value 2>$null)
-                            if ($null -ne $sessionType) { $sessionType = $sessionType.Trim() }
-                            if ($sessionType -in 'x11', 'wayland') {
-                                $interactiveUser = $sessionUser
-                                break
-                            }
-                        }
-                    }
+            $raw = Invoke-WitnessSessionProbe -Application loginctl -Arguments @('list-sessions', '--no-legend')
+            foreach ($line in $raw) {
+                $fields = $line.Trim() -split '\s+'
+                if ($fields.Count -lt 3) { continue }
+                $kind = Invoke-WitnessSessionProbe -Application loginctl -Arguments @('show-session', $fields[0], '-p', 'Type', '--value')
+                if ($kind -is [string] -and $kind.Trim() -in 'x11', 'wayland') {
+                    $interactiveUser = $fields[2]
+                    break
                 }
-            }
-            catch {
             }
         }
 
         if (-not $interactiveUser) {
-            try {
-                $whoOutput = who 2>$null
-                if ($LASTEXITCODE -eq 0 -and $whoOutput) {
-                    $interactiveUser = ($whoOutput -split "`n" |
-                            Where-Object { $_ -match '\S' } |
-                            Select-Object -First 1) -split '\s+' |
-                            Select-Object -First 1
+            $whoOutput = Invoke-WitnessSessionProbe -Application who
+            foreach ($line in $whoOutput) {
+                if ($line -match '^\s*(\S+)') {
+                    $interactiveUser = $Matches[1]
+                    break
                 }
-            }
-            catch {
             }
         }
 
@@ -197,17 +218,13 @@ function Get-PlatformContext {
         else {
             $xdgSessionId = [System.Environment]::GetEnvironmentVariable('XDG_SESSION_ID')
             if ($xdgSessionId -and $platformStr -ne 'macOS') {
-                try {
-                    $lType = (loginctl show-session $xdgSessionId -p Type --value 2>$null)
-                    $lClass = (loginctl show-session $xdgSessionId -p Class --value 2>$null)
-                    if ($LASTEXITCODE -eq 0 -and $lType) {
-                        $parts = @()
-                        if ($lType) { $parts += "type=$($lType.Trim())" }
-                        if ($lClass) { $parts += "class=$($lClass.Trim())" }
-                        $sessionType = $parts -join '; '
+                $lType = Invoke-WitnessSessionProbe -Application loginctl -Arguments @('show-session', $xdgSessionId, '-p', 'Type', '--value')
+                if ($lType -is [string] -and $lType.Trim()) {
+                    $sessionType = "type=$($lType.Trim())"
+                    $lClass = Invoke-WitnessSessionProbe -Application loginctl -Arguments @('show-session', $xdgSessionId, '-p', 'Class', '--value')
+                    if ($lClass -is [string] -and $lClass.Trim()) {
+                        $sessionType += "; class=$($lClass.Trim())"
                     }
-                }
-                catch {
                 }
             }
             if ($sessionType -eq 'N/A') {

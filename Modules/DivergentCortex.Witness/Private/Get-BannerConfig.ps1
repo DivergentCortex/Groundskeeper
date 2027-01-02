@@ -19,7 +19,7 @@ function Get-BannerConfig {
         Optional explicit path to a banner.psd1 config file.
 
     .OUTPUTS
-        [hashtable] -- the loaded banner configuration.
+        Hashtable containing the loaded banner configuration.
     #>
     [CmdletBinding()]
     [OutputType([hashtable])]
@@ -28,18 +28,13 @@ function Get-BannerConfig {
         [string]$ConfigPath
     )
 
-    # 5.1 Join-Path takes two parts only
-    $defaultPath = [System.IO.Path]::Combine($PSScriptRoot, '..', 'config', 'banner.psd1')
-    $defaultPath = [System.IO.Path]::GetFullPath($defaultPath)
-
-    $resolvedPath = $null
-
-    if (-not [string]::IsNullOrWhiteSpace($ConfigPath) -and (Test-Path $ConfigPath -PathType Leaf)) {
+    $defaultPath = $script:WitnessBannerDefault
+    $override = $ExecutionContext.SessionState.PSVariable.GetValue('global:WitnessBannerConfigPath')
+    if (-not [string]::IsNullOrWhiteSpace($ConfigPath) -and (Test-Path -LiteralPath $ConfigPath -PathType Leaf)) {
         $resolvedPath = $ConfigPath
     }
-    elseif (-not [string]::IsNullOrWhiteSpace($Global:WitnessBannerConfigPath) -and
-            (Test-Path $Global:WitnessBannerConfigPath -PathType Leaf)) {
-        $resolvedPath = $Global:WitnessBannerConfigPath
+    elseif (-not [string]::IsNullOrWhiteSpace($override) -and (Test-Path -LiteralPath $override -PathType Leaf)) {
+        $resolvedPath = $override
     }
     else {
         $resolvedPath = $defaultPath
