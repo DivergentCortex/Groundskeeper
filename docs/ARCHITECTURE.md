@@ -19,7 +19,7 @@ Groundskeeper exports five commands. Each public function reads its parameters, 
 3. Loads the other private and public functions, applies the `Write-Log` console default from `Config/Settings.psd1`, and registers the pool workers.
 4. Exports the five commands and `$SyncHash`.
 
-`DivergentCortex.Groundskeeper.psd1` lists the exports explicitly.
+`DivergentCortex.Groundskeeper.psd1` lists the exports explicitly. If the manifest cannot be read or a function file fails to load, the loader logs an Error naming the file and exports no commands.
 
 ## Storage
 
@@ -132,7 +132,7 @@ Declining leaves the drive unchecked, not failed.
 
 Afterwards `Get-KeeperDiskEvent` looks in the system log for resets and I/O errors on that disk since the scan began. Any match turns a complete read into `ConnectionUnstable`. If the log cannot be read, the result says so.
 
-The Windows reader opens the disk with a .NET Framework `FileStream`, which Microsoft documents as refusing device paths. Expect that scan to fail when it opens the disk.
+The Windows reader runs in a separate Windows PowerShell 5.1 process and opens `\\.\PhysicalDrive<N>` with `[System.IO.File]::Open`. The surface scan has not been run on Windows and is expected to fail when it opens the disk.
 
 ### File read and small write
 
@@ -173,3 +173,5 @@ Long operations show `Write-Progress` on the main thread and close each bar with
 ## Logging
 
 Witness writes to `logs/` in the module folder, or to the file named by `KEEPER_LOG_PATH`. Routine lines stay in the file unless `ConsoleLog` is `On` in `Config/Settings.psd1`. Lines a command marks for the host, such as step and completion lines and warnings, print on screen either way, as do drive warnings and reconnect instructions. Use `-Verbose` for detail.
+
+Each public command logs intent and a verified outcome. `Get-Groundskeeper`, `Invoke-Groundskeeper`, `Show-Groundskeeper` and `Get-GroundskeeperDriveHealth` log a start line at Info when they begin, and `Test-GroundskeeperDrive` logs one for each read, surface, write-verification or capacity mode it starts. Success is logged only for an outcome the command established: `Get-Groundskeeper` after a report, investigation, tree or HTML report completes; `Get-GroundskeeperDriveHealth` after inventorying drives; `Show-Groundskeeper` when the session stops; `Test-GroundskeeperDrive` for a successful test; and `Invoke-Groundskeeper` for a completed catalog or path cleanup, a preview of them, or every destination path completing. A run that cannot finish logs Warning or Error and returns without Success: a missing or unreadable catalog, incomplete scan, failed history save, missing or unreadable target, failed inventory, unusable path, disabled operation or incomplete cleanup. `Invoke-Groundskeeper` logs Error when any destination path fails, Warning when a path is declined without a failure, and Info when a destination operation completes for fewer paths than requested.

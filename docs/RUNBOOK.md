@@ -261,7 +261,7 @@ On Windows, compare a folder's reported size with Explorer's "Size on disk" in P
 ./Tests/Invoke-GroundskeeperTests.ps1 -PublicCommands
 ```
 
-Needs Pester 5. Cleanup tests stay inside Pester's `TestDrive`, and the drive tests use temporary files and simulated drives, so a passing run says nothing about a real drive. The in-use check has reduced coverage on Windows and macOS.
+Needs Pester 5. `-PublicCommands` runs only `Tests/Groundskeeper.Module.Tests.ps1`: module load, exports, rendered help and parameter descriptions, the storage-only command surface, the console log default, pool function registration, and public command preview and early-exit logging outcomes. Without the switch every file in `Tests/` runs. Cleanup tests stay inside Pester's `TestDrive`, and the drive tests use temporary files and simulated drives, so a passing run says nothing about a real drive. Platform cases marked `-Skip` do not run on another system; on Linux the no-mount-table fallback case is skipped because Linux supplies a mount table, and the physical-disk administrator read reports skipped when the machine exposes no physical disks. The in-use check has reduced coverage on Windows and macOS; Windows remains unproven as described under [Checking a Windows machine](#checking-a-windows-machine).
 
 ## Checking a Windows machine
 

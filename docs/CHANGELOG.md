@@ -1,5 +1,38 @@
 # Changelog
 
+## [2027.01.01.147] - Document public command logging outcomes and the root changelog link
+Document public command logging outcomes and the root changelog link
+
+ARCHITECTURE states the start, verified-success and early-exit logging contract of the five public commands and the loader's failure behavior, and names the elevated Windows PowerShell 5.1 reader and its disk-open call for the surface scan. RUNBOOK records what -PublicCommands runs and which platform cases skip on Linux. INDEX lists the root CHANGELOG.md symlink and the public module test coverage. .gitignore stops ignoring the root changelog symlink so the standalone artifact carries it.
+
+Files changed:
+- docs/ARCHITECTURE.md: lines 22, 135, 176-177
+- docs/INDEX.md: lines 23, 54
+- docs/RUNBOOK.md: line 264
+- .gitignore: line 9 removed
+- CHANGELOG.md: root symbolic link to docs/CHANGELOG.md
+
+Files changed:
+- links_probe.py: removed
+- docs/ARCHITECTURE.md: lines 22, 135, 176-177
+- docs/INDEX.md: lines 23, 54
+- docs/RUNBOOK.md: line 264
+- .gitignore: line 9
+
+## [2027.01.01.146] - Correct the 2027.01.01.138 changed-file list
+Corrects [2027.01.01.138].
+
+Correct the 2027.01.01.138 changed-file list
+
+The 2027.01.01.138 entry listed four files for commit 1908532c927eb48ba0ff9e15c37a3ec213eb5339 and omitted seven paths that commit changed:
+- Public/Get-Groundskeeper.ps1: lines 154-160, 197, 209, 217, 223-226
+- Public/Invoke-Groundskeeper.ps1: lines 152, 154, 158, 166, 171-172, 175, 183-218
+- README.md: line 54
+- Tests/Groundskeeper.Module.Tests.ps1: lines 116, 123-154
+- docs/ARCHITECTURE.md: line 17
+- docs/CHANGELOG.md: lines 3-13
+- docs/INDEX.md: line 44
+
 ## [2027.01.01.145] - Match the storage finder, cleanup and drive-test documentation to the code
 Match the storage finder, cleanup and drive-test documentation to the code
 

@@ -20,6 +20,7 @@
 - `Modules/DivergentCortex.Invoke-Runspaces/`: bundled runspace pool. `README.md`, `CONTRACT.md` and `OWNERSHIP.md` describe it; `Public/Invoke-RunspacePool.ps1` and `Public/Register-RunspaceFunction.ps1` are the entry points.
 - `LICENSE`: MIT license.
 - `SECURITY.md`: how to report a vulnerability privately.
+- `CHANGELOG.md`: symbolic link at the repository root to `docs/CHANGELOG.md`; it holds no separate content.
 
 ## Public commands
 
@@ -50,7 +51,7 @@ After import, use `Get-Command -Module DivergentCortex.Groundskeeper` to list co
 
 ## Tests
 
-- `Tests/Groundskeeper.Module.Tests.ps1`: module load, exports, rendered help, parameter descriptions, the storage-only command surface, preview pipeline, public logging outcomes and pool function registration.
+- `Tests/Groundskeeper.Module.Tests.ps1`: module load, exports, rendered help, parameter descriptions, the storage-only command surface, the console log default, pool function registration, and public command preview and early-exit logging outcomes.
 - `Tests/Test-GroundskeeperMedia.Tests.ps1`: helper syntax, Witness output, drive selection, disposable surface and USB fixtures, corruption detection and cleanup safeguards.
 - `Tests/Test-GroundskeeperDrive.Tests.ps1`: repeated reads, write opt-in, temporary-file cleanup, and unknown health values.
 - `Tests/Request-KeeperDriveAccess.Tests.ps1`: asking for administrator access, refusal, and which programs may run elevated.
