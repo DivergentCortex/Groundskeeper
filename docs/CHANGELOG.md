@@ -1,5 +1,29 @@
 # Changelog
 
+## [2027.01.01.149] - Complete the private cleanup script headers
+Complete the private cleanup script headers
+
+Add the existing Groundskeeper ownership and license banner to the drive transfer, verification and removal scripts. All 99 Private and five Public scripts now carry the banner in comment-based help.
+
+Files changed:
+- Private/Cleanup/NativeDestinations.ps1: lines 5-22
+- Private/Cleanup/TransferVerification.ps1: lines 5-22
+- Private/Cleanup/VerifiedRemoval.ps1: lines 5-22
+
+## [2027.01.01.148] - Check permissions and links before backup or removal
+Check permissions and links before backup or removal
+
+Groundskeeper inspects each path component before it accepts a missing destination. Failed inspections stop the operation. Backup, archive and Trash logs record the actions inside their error handlers. The included Witness copy validates the Unix identity command before reporting root. Tests cover an inaccessible directory, a linked parent and invalid UID output. Added the project banner to Invoke-KeeperPathAction.
+
+Files changed:
+- Tests/Invoke-Groundskeeper.PathActions.Tests.ps1: lines 18-41
+- Private/Cleanup/TransferVerification.ps1: lines 9-10, 31, 33, 35-38, 41-66, 424-428
+- Modules/DivergentCortex.Witness/Private/Get-PlatformContext.ps1: lines 1-24, 108-111, 114
+- Modules/DivergentCortex.Witness/tests/DivergentCortex.Witness.Tests.ps1: lines 101-118
+- Private/Cleanup/VerifiedRemoval.ps1: lines 30-31, 34, 40, 42-43, 45, 51, 55-56, 58, 64, 68-69, 71, 77, 79-80, 83, 89, 101-102, 104, 110, 121-122, 125, 131, 156-157, 159, 165, 204-205, 207, 213, 218-219, 223, 229-231, 233, 239, 250-251, 263, 269, 275-276, 283, 289, 294-295, 297, 303, 305-306, 308, 314, 316-317, 319, 325, 340-341, 343, 349, 393-394, 397, 403, 413-414, 418, 424-426, 432, 438, 443-445, 454, 469-470, 473-478, 481, 484
+- Private/Cleanup/NativeDestinations.ps1: lines 83, 99-100, 102, 108, 209-210, 212, 218, 233-234, 236, 242, 247-248, 251, 257, 267-268, 278, 284, 294-295, 301, 307
+- Private/Cleanup/Invoke-KeeperPathAction.ps1: lines 5-22
+
 ## [2027.01.01.147] - Document public command logging outcomes and the root changelog link
 Document public command logging outcomes and the root changelog link
 
