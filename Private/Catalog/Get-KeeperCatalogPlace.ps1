@@ -64,27 +64,65 @@ function Get-KeeperCatalogPlace {
     )
 
     $separator = [System.IO.Path]::DirectorySeparatorChar
-    $homeFull = [System.IO.Path]::GetFullPath($HOME).TrimEnd([char[]]@('/', '\'))
-    # follows links in the folders above a path, never the path itself, so the home and drive checks see where it really is
+    try {
+        Write-Log 'Resolving the home folder for catalog checks' -Severity Verbose
+        $homeFull = [System.IO.Path]::GetFullPath($HOME)
+        Write-Log "Resolved home folder '$homeFull'" -Severity Verbose
+    }
+    catch {
+        Write-Log "Home folder resolution failed: $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
+        return
+    }
+    # follow home itself but never dereference a chosen leaf
     $realPath = {
-        param($full)
-        $above = if (Test-Path -LiteralPath $full) { [System.IO.Path]::GetDirectoryName($full) }
+        param([string]$full, [switch]$IncludeLeaf)
+        $above = if ($IncludeLeaf) { $full } else { [System.IO.Path]::GetDirectoryName($full) }
+        $visited = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
         while ($above) {
-            $link = Get-Item -LiteralPath $above -Force -ErrorAction SilentlyContinue
-            if ($link -and $link.LinkType -and $link.Target) {
-                $target = [System.IO.Path]::Combine([System.IO.Path]::GetDirectoryName($above), [string]@($link.Target)[0])
-                $full = [System.IO.Path]::GetFullPath([System.IO.Path]::Combine($target, $full.Substring($above.Length).TrimStart($separator)))
-                $above = $full
+            if (-not $visited.Add($above)) {
+                Write-Log "Catalog link cycle at '$above'" -Severity Warning
+                return
+            }
+            try {
+                Write-Log "Inspecting catalog ancestor '$above'" -Severity Verbose
+                $link = Get-Item -LiteralPath $above -Force -ErrorAction Stop
+                if (-not $link) {
+                    Write-Log "No metadata returned for catalog ancestor '$above'" -Severity Warning
+                    return
+                }
+                Write-Log "Inspected catalog ancestor '$above'" -Severity Verbose
+            }
+            catch {
+                Write-Log "Cannot inspect '$above': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
+                return
+            }
+            if ($link.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+                if (-not $link.Target) {
+                    Write-Log "Catalog link '$above' has no readable target" -Severity Warning
+                    return
+                }
+                try {
+                    Write-Log "Resolving catalog link '$above'" -Severity Verbose
+                    $target = [System.IO.Path]::Combine([System.IO.Path]::GetDirectoryName($above), [string]@($link.Target)[0])
+                    $resolved = [System.IO.Path]::GetFullPath($target)
+                    Write-Log "Resolved catalog link '$above' to '$resolved'" -Severity Verbose
+                }
+                catch {
+                    Write-Log "Cannot resolve '$above': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
+                    return
+                }
+                $suffix = $full.Substring($above.Length).TrimStart($separator)
+                $full = if ($suffix) { [System.IO.Path]::Combine($resolved, $suffix) } else { $resolved }
+                $above = $resolved
+                continue
             }
             $above = [System.IO.Path]::GetDirectoryName($above)
         }
         $full
     }
-    $homeSpelling = @($homeFull, (& $realPath $homeFull))
-    $homeItem = Get-Item -LiteralPath $homeFull -Force -ErrorAction SilentlyContinue
-    if ($homeItem -and $homeItem.LinkType -and $homeItem.Target) {
-        $homeSpelling += & $realPath ([System.IO.Path]::GetFullPath([System.IO.Path]::Combine([System.IO.Path]::GetDirectoryName($homeFull), [string]@($homeItem.Target)[0])))
-    }
+    $resolvedHome = & $realPath $homeFull -IncludeLeaf
+    if (-not $resolvedHome) { return }
+    $homeSpelling = @($homeFull, $resolvedHome) | ForEach-Object { $_.TrimEnd([char[]]@('/', '\')) }
     $claimed = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
     $place = [System.Collections.Generic.List[object]]::new()
     $text = { param($entry, $name, $fallback) if ($entry.ContainsKey($name) -and -not [string]::IsNullOrWhiteSpace([string]$entry[$name])) {
@@ -97,31 +135,43 @@ function Get-KeeperCatalogPlace {
     $mountPoints = @(Get-KeeperMountPoint)
     $usable = {
         param($full, $group, $id)
-        try {
-            $chosen = $group -eq 'Chosen'
-            # a place named by id can be emptied whatever its group, so it gets the same check as a Safe one
-            if ($group -ne 'Investigate' -or @($ItemId).Count -gt 0) {
-                $isRoot = [System.IO.Path]::GetPathRoot($full).TrimEnd([char[]]@('/', '\')) -eq $full.TrimEnd([char[]]@('/', '\'))
-                $holdsHome = @($homeSpelling | Where-Object { ($_ + $separator).StartsWith($full.TrimEnd([char[]]@('/', '\')) + $separator, [System.StringComparison]::OrdinalIgnoreCase) }).Count -gt 0
-                $isMount = $mountPoints -contains $full
-                if ($isRoot -or $holdsHome -or $isMount) {
-                    Write-Log "CatalogPlace refused '$full' of '$id': a removable entry may not be a whole drive, a mount point, the home folder or a folder that holds it" -Severity Warning -WriteBackToHost $chosen
-                    return $false
-                }
+        $chosen = $group -eq 'Chosen'
+        # a group selected by id can be emptied regardless of classification
+        if ($group -ne 'Investigate' -or @($ItemId).Count -gt 0) {
+            try {
+                Write-Log "Resolving the drive root of '$full'" -Severity Verbose
+                $root = [System.IO.Path]::GetPathRoot($full)
+                Write-Log "Resolved drive root '$root' for '$full'" -Severity Verbose
             }
-            if (-not [System.IO.Directory]::Exists($full) -and -not ($chosen -and [System.IO.File]::Exists($full))) {
-                return $false 
-            }
-            if ([System.IO.File]::GetAttributes($full) -band [System.IO.FileAttributes]::ReparsePoint) {
-                Write-Log "CatalogPlace left out '$full' of '$id': it is a link, name the real file or folder" -Severity $(if ($chosen) { 'Warning' } else { 'Verbose' }) -WriteBackToHost $chosen
+            catch {
+                Write-Log "Root lookup for '$full' failed: $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
                 return $false
             }
-            return $true
+            $isRoot = -not $root -or $root.TrimEnd([char[]]@('/', '\')) -eq $full.TrimEnd([char[]]@('/', '\'))
+            $holdsHome = @($homeSpelling | Where-Object { ($_ + $separator).StartsWith($full.TrimEnd([char[]]@('/', '\')) + $separator, [System.StringComparison]::OrdinalIgnoreCase) }).Count -gt 0
+            if ($isRoot -or $holdsHome -or $mountPoints -contains $full) {
+                Write-Log "CatalogPlace refused '$full' of '$id': a removable entry may not be a whole drive, a mount point, the home folder or a folder that holds it" -Severity Warning -WriteBackToHost $chosen
+                return $false
+            }
+        }
+        try {
+            Write-Log "Reading catalog attributes for '$full'" -Severity Verbose
+            $attributes = [System.IO.File]::GetAttributes($full)
+            Write-Log "Read attributes for '$full': $attributes" -Severity Verbose
+        }
+        catch [System.IO.FileNotFoundException], [System.IO.DirectoryNotFoundException] {
+            Write-Log "Catalog place '$full' absent: $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Verbose
+            return $false
         }
         catch {
             Write-Log "CatalogPlace failed on '$full' of '$id': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
             return $false
         }
+        if ($attributes -band [System.IO.FileAttributes]::ReparsePoint) {
+            Write-Log "CatalogPlace left out '$full' of '$id': it is a link, name the real file or folder" -Severity $(if ($chosen) { 'Warning' } else { 'Verbose' }) -WriteBackToHost $chosen
+            return $false
+        }
+        return $chosen -or [bool]($attributes -band [System.IO.FileAttributes]::Directory)
     }
     $add = {
         param($id, $entry, $folder, $name)
@@ -150,8 +200,15 @@ function Get-KeeperCatalogPlace {
         }
         $folder = [System.Collections.Generic.List[string]]::new()
         foreach ($written in @($item['Path'])) {
-            # a named path is already full, and its file name may hold a % or a ~
-            $expanded = if ($item['Group'] -eq 'Chosen') { [pscustomobject]@{ Success = $true; Path = (& $realPath ([string]$written)) } } else { Expand-KeeperCatalogPath -Text ([string]$written) }
+            # a chosen path may contain literal variable or tilde characters
+            if ($item['Group'] -eq 'Chosen') {
+                $resolved = & $realPath ([string]$written)
+                if (-not $resolved) { continue }
+                $expanded = [pscustomobject]@{ Success = $true; Path = $resolved }
+            }
+            else {
+                $expanded = Expand-KeeperCatalogPath -Text ([string]$written)
+            }
             if (-not $expanded.Success) {
                 continue 
             }
@@ -182,8 +239,8 @@ function Get-KeeperCatalogPlace {
         foreach ($rule in @($Catalog.ChildRule)) {
             foreach ($written in @($rule['Roots'])) {
                 $expanded = Expand-KeeperCatalogPath -Text ([string]$written)
-                if (-not $expanded.Success -or -not [System.IO.Directory]::Exists($expanded.Path)) {
-                    continue 
+                if (-not $expanded.Success) {
+                    continue
                 }
                 $child = @()
                 try {
@@ -191,8 +248,13 @@ function Get-KeeperCatalogPlace {
                     $child = @([System.IO.Directory]::EnumerateDirectories($expanded.Path))
                     Write-Log "ChildFolderList found $($child.Count) folder(s) in '$($expanded.Path)'" -Severity Verbose
                 }
+                catch [System.IO.DirectoryNotFoundException] {
+                    Write-Log "Optional child root '$($expanded.Path)' absent: $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Verbose
+                    continue
+                }
                 catch {
                     Write-Log "ChildFolderList failed on '$($expanded.Path)': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
+                    continue
                 }
                 foreach ($folder in $child) {
                     $name = [System.IO.Path]::GetFileName($folder)

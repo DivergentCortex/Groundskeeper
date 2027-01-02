@@ -138,14 +138,22 @@ function Resolve-KeeperToolFolder {
     }
 
     if ($root) {
+        $candidate = $root
+        if ($suffix) {
+            try {
+                Write-Log "Joining tool folder '$root' with '$suffix'" -Severity Verbose
+                $candidate = Join-Path $root $suffix -ErrorAction Stop
+                Write-Log "Joined tool location '$candidate'" -Severity Verbose
+            }
+            catch {
+                $result.Reason = 'FolderInvalid'
+                Write-Log "ToolLookup of '$id' failed joining '$root' and '$suffix': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
+                return $result
+            }
+        }
         try {
-            $result.Folder = if ($suffix) {
-                [System.IO.Path]::GetFullPath((Join-Path $root $suffix)) 
-            }
-            else {
-                [System.IO.Path]::GetFullPath($root) 
-            }
-            $result.Folder = $result.Folder.TrimEnd([char[]]@('/', '\'))
+            Write-Log "Resolving tool location '$candidate'" -Severity Verbose
+            $result.Folder = [System.IO.Path]::GetFullPath($candidate).TrimEnd([char[]]@('/', '\'))
             $result.Source = $source
             $result.Success = $true
             $result.Reason = $null

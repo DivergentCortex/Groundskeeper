@@ -16,8 +16,24 @@
 
 BeforeAll {
     $script:ModuleRoot = Split-Path -Parent $PSScriptRoot
-    Remove-Module DivergentCortex.Groundskeeper -Force -ErrorAction SilentlyContinue
+    Get-Module DivergentCortex.Groundskeeper | Remove-Module -Force -ErrorAction Stop
     Import-Module (Join-Path $script:ModuleRoot 'DivergentCortex.Groundskeeper.psd1') -Force -ErrorAction Stop
+}
+
+Describe 'Catalog ancestor validation' {
+    It 'omits a chosen path when its parent cannot be inspected' {
+        InModuleScope DivergentCortex.Groundskeeper {
+            $parent = Join-Path $TestDrive 'catalog-parent'
+            $leaf = Join-Path $parent 'cache'
+            $null = New-Item -Path $leaf -ItemType Directory -Force -ErrorAction Stop
+            $entry = @{ Id = 'sample'; Name = 'sample'; Group = 'Chosen'; Platform = 'Any'; Mode = 'Contents'; Path = @($leaf) }
+            $catalog = [pscustomobject]@{ Item = @($entry); ToolRule = @(); ChildRule = @() }
+            @(Get-KeeperCatalogPlace -Catalog $catalog).Count | Should -Be 1
+            Mock Get-Item { $null } -ParameterFilter { $LiteralPath -eq $parent }
+            @(Get-KeeperCatalogPlace -Catalog $catalog).Count | Should -Be 0
+            Should -Invoke Get-Item -ParameterFilter { $LiteralPath -eq $parent }
+        }
+    }
 }
 
 Describe 'Read-KeeperCatalog' {

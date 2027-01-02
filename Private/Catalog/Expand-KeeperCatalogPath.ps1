@@ -58,6 +58,7 @@ function Expand-KeeperCatalogPath {
     }
 
     try {
+        Write-Log "Resolving catalog path '$expanded'" -Severity Verbose
         $full = [System.IO.Path]::GetFullPath($expanded)
         Write-Log "CatalogPath '$Text' is '$full'" -Severity Verbose
     }

@@ -1,5 +1,15 @@
 # Changelog
 
+## [2027.01.02.155] - Reject catalog paths with unverifiable ancestors
+Reject catalog paths with unverifiable ancestors
+Check each parent and linked target before considering a chosen path. Report failed lookups separately from absent optional folders. Verify catalog expansion and tool path resolution. Exercise missing metadata in a disposable catalog.
+
+Files changed:
+- Tests/Read-KeeperCatalog.Tests.ps1: lines 19, 23-38
+- Private/Catalog/Expand-KeeperCatalogPath.ps1: line 61
+- Private/Catalog/Resolve-KeeperToolFolder.ps1: lines 141-146, 148-151, 153-156
+- Private/Catalog/Get-KeeperCatalogPlace.ps1: lines 67-76, 78-80, 82-84, 86-118, 123-125, 138-144, 146-148, 150-153, 156-165, 169-175, 203-211, 242-243, 251-254, 257
+
 ## [2027.01.02.154] - Deliver Witness session diagnostics on the first run
 Deliver Witness session diagnostics on the first run
 Create the log directory before session probes and retain validated UID outcomes, native failure details and optional desktop fallbacks. Match packaged rotation and banner paths literally.
