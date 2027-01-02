@@ -1,6 +1,7 @@
 
 function Invoke-Groundskeeper {
-    <#
+
+<#
     .SYNOPSIS
         Shows what can be cleaned and, with -Apply, cleans it or deletes the paths you name.
     .NOTES
@@ -108,7 +109,7 @@ function Invoke-Groundskeeper {
         Get-Groundskeeper
     .LINK
         Show-Groundskeeper
-    #>
+#>
     [CmdletBinding(SupportsShouldProcess=$true, ConfirmImpact='High', DefaultParameterSetName='Catalog')]
     [OutputType([pscustomobject])]
     param(
