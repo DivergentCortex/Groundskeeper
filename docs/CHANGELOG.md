@@ -1,5 +1,14 @@
 # Changelog
 
+## [2027.01.01.143] - Match the pool, recovery and ZIP documentation to the code
+Match the pool, recovery and ZIP documentation to the code
+
+ARCHITECTURE describes Invoke-KeeperTransferBatch by the checks it makes (its own worker error queue and per-entry worker status, not pool chunk statuses), reports RecoveryPath only when a pre-commit restore cannot be verified, names the holding path in Reason on CleanupIncomplete, lists the live page idle timer inputs (page load, plan, clean or close), includes marker rules beyond CACHEDIR.TAG, and says only lines a command marks for the host print on screen. RUNBOOK adds -Force to the selected-place cleanup example, describes the HHmmss_fff/ ZIP entry prefix and states that links become symlink -> target text markers. ModuleVersion moves to this entry.
+
+Files changed:
+- docs/ARCHITECTURE.md: lines 42, 81, 83, 108, 164
+- docs/RUNBOOK.md: lines 50, 82
+
 ## [2027.01.01.142] - Documentation matches the storage, destination and drive code (#4436)
 Documentation matches the storage, destination and drive code (#4436)
 

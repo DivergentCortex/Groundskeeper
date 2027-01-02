@@ -39,7 +39,7 @@ Groundskeeper exports five commands. Each public function reads its parameters, 
 | Source | Function | Can it be cleaned? |
 | --- | --- | --- |
 | Catalog entries | `Get-KeeperCatalogPlace` | Yes, when `Safe to clean`, `Ready` and not in use; a named ID or path can be cleaned in either group |
-| Known folder names and `CACHEDIR.TAG` files met during the scan | `Get-KeeperHitPlace` | No. A Safe hit is listed as `Found`; an Investigate rule is listed as `Investigate` |
+| Known folder names and marker files such as `CACHEDIR.TAG` met during the scan | `Get-KeeperHitPlace` | No. A Safe hit is listed as `Found`; an Investigate rule is listed as `Investigate` |
 | Large, old, backup-like or crowded folders and files | `Get-KeeperFoundPlace` | Only when you name it, listed as `Investigate` |
 
 When a folder matches both groups, `Investigate` wins. A safe match is refused when it lies inside an Investigate place or contains one. Each byte is counted in one place only: a folder that holds listed places shows what is left over.
@@ -78,9 +78,9 @@ If the scan is incomplete, it fails with `ProcessScanIncomplete` and nothing is 
 `Invoke-Groundskeeper -Path` with `-BackupTo`, `-VerifyBackup`, `-Archive`, `-GoogleDrive` or `-Trash` sends each source through `Invoke-KeeperPathAction`.
 
 - `Set-KeeperPathPlan` resolves the source and destination, refuses linked ancestors and drive roots, and checks overlap and an existing parent. `-Archive` picks the nearest `.archive` folder or Git root and refuses a source that holds `.archive` or `.git` entries. `-GoogleDrive` requires an rclone remote of type drive. `New-KeeperBackupPlan` measures every input first, refuses duplicate destinations and overlapping paths, and compares the combined bytes with the destination's free space.
-- `Get-KeeperTransferTree` reads the source through `Read-KeeperTransferWorker` on the shared pool in waves, recording links with their targets and never following them. `Invoke-KeeperTransferBatch` accepts a batch only when the pool errors are empty, every chunk is Complete and one result came back per entry.
+- `Get-KeeperTransferTree` reads the source through `Read-KeeperTransferWorker` on the shared pool in waves, recording links with their targets and never following them. `Invoke-KeeperTransferBatch` accepts a batch only when the pool errors are empty, its own `Read-KeeperTransferWorker_Errors` queue is empty, every input has a Complete worker status, and one successful result came back per entry.
 - `New-KeeperLocalBackup` writes a new copy at `<destination>.partial-<id>`, compares the entries and SHA-256 file digests, and publishes it by rename. `-VerifyBackup` runs the same comparison against an existing destination without writing. `New-KeeperProjectArchive` writes a private ZIP under a `HHmmss_fff/<relative>` prefix, reads every entry back against its digest and publishes it. `Send-KeeperVerifiedUpload` runs rclone with progress and compares each remote file's size and MD5; `Complete-KeeperDriveBatch` rechecks the whole batch before removing the first original. `Move-KeeperToTrash` runs `gio trash` on Linux or moves to the Recycle Bin on Windows and never falls back to permanent deletion.
-- Unless `-KeepSource` is given, `Complete-KeeperVerifiedRemoval` rechecks both trees and the open-file evidence, renames the original to `<source>.verified-<id>`, checks it again, installs a symbolic link for a local backup and deletes the held original. Until that rename is committed, a failure restores the original and reports `RecoveryPath`; a later cleanup failure leaves the held copy at the `.verified-<id>` path and reports `CleanupIncomplete`. Project ZIP and Google Drive removal leave no link. When the operation removes the source, a busy source is refused even with `-Force`; a keep-source copy is allowed while the source is in use. Local backups and project ZIPs require PowerShell 7.3 or later.
+- Unless `-KeepSource` is given, `Complete-KeeperVerifiedRemoval` rechecks both trees and the open-file evidence, renames the original to `<source>.verified-<id>`, checks it again, installs a symbolic link for a local backup and deletes the held original. Until that rename is committed, a failure restores the original; if the restore cannot be verified, the holding path is reported in `RecoveryPath`. A later cleanup failure leaves the held copy at the `.verified-<id>` path, names it in `Reason` and reports `CleanupIncomplete`. Project ZIP and Google Drive removal leave no link. When the operation removes the source, a busy source is refused even with `-Force`; a keep-source copy is allowed while the source is in use. Local backups and project ZIPs require PowerShell 7.3 or later.
 - Each action emits one `PathAction` record with `Operation`, `Source`, `Destination`, `Status` (`Preview`, `Declined`, `Cancelled`, `Verified`, `Linked`, `Archived`, `Uploaded`, `Trashed`, `Failed` or `CleanupIncomplete`), `Verified`, `Reason`, `LogPath`, `SizeBytes`, `FileCount`, `RequiredBytes`, `AvailableBytes`, `Links`, `PartialPath`, `RecoveryPath`, `SourceRemoved` and `Duration`; a Google Drive transfer also emits one `DriveUploadFile` record per file.
 
 During a Pester run, `Test-KeeperTestBoundary` makes every deleting function refuse any path outside `TestDrive`.
@@ -105,7 +105,7 @@ During a Pester run, `Test-KeeperTestBoundary` makes every deleting function ref
 
 `plan` and `clean` check every place again, and `clean` goes through `Remove-KeeperStorageItem`, so all the cleanup checks above apply. The page is sent with a content security policy that blocks everything except its own inline code and calls back to the same address.
 
-The session ends when the page closes it, on Ctrl+C, after 45 seconds without a ping, after 120 seconds if the page never loads, or after `-IdleMinutes` without a request.
+The session ends when the page closes it, on Ctrl+C, after 45 seconds without a ping, after 120 seconds if the page never loads, or after `-IdleMinutes` without a page load, plan, clean or close request.
 
 ## Drive checks
 
@@ -161,4 +161,4 @@ Folder scans, process scans and transfer verification run on one pool. It can ru
 
 ## Logging
 
-Witness writes to `logs/` in the module folder, or to the file named by `KEEPER_LOG_PATH`. Routine lines stay in the file unless `ConsoleLog` is `On` in `Config/Settings.psd1`. Warnings and the step and completion lines the commands mark for the host print on screen either way, as do drive warnings and reconnect instructions. Use `-Verbose` for detail.
+Witness writes to `logs/` in the module folder, or to the file named by `KEEPER_LOG_PATH`. Routine lines stay in the file unless `ConsoleLog` is `On` in `Config/Settings.psd1`. Lines a command marks for the host, such as step and completion lines and warnings, print on screen either way, as do drive warnings and reconnect instructions. Use `-Verbose` for detail.

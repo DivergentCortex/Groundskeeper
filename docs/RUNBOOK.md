@@ -47,7 +47,7 @@ Get-Groundskeeper -Html -OutFile ~/keeper.html
 ### Clean without questions
 
 ```powershell
-Invoke-Groundskeeper -Apply -ItemId 'NpmCache', 'PipCache'
+Invoke-Groundskeeper -Apply -ItemId 'NpmCache', 'PipCache' -Force
 Invoke-Groundskeeper -Apply -Force
 ```
 
@@ -79,7 +79,7 @@ Invoke-Groundskeeper -Path ./reports -Trash
 
 **Google Drive.** Configure a Google Drive remote with `rclone config` first. The example sends reports to `work:Backups/reports`. Groundskeeper runs rclone in the foreground with `--progress --stats=1s --checksum --immutable`. It refuses links and conflicting changes, checks remote directories, sizes and MD5 hashes, then **removes the original on `-Apply` unless you specify `-KeepSource`**. Preview changes nothing. The entire batch must verify before removal starts. Groundskeeper checks each source again for changes and use. Empty trees are retained. Removal is sequential. If cleanup fails, earlier removals are not rolled back. Check SourceRemoved and RecoveryPath on each PathAction. A failed transfer may leave files on Drive. Check each DriveUploadFile record and the final PathAction status.
 
-**Project ZIP.** The command refuses a source containing `.archive` or `.git` entries. Groundskeeper looks upwards for an existing `.archive` directory or a Git root where it can create one. Each run adds a timestamped ZIP with project-relative paths. It reads every entry back and compares SHA-256 hashes. Relative links within the tree become text markers. Add `-RemoveSource` only when you want the verified ZIP to replace the original content. No link is left for this operation.
+**Project ZIP.** The command refuses a source containing `.archive` or `.git` entries. Groundskeeper looks upwards for an existing `.archive` directory or a Git root where it can create one. Each run adds a timestamped ZIP whose entries sit under a `HHmmss_fff/` prefix with paths relative to the source. It reads every entry back and compares SHA-256 hashes. Links within the tree become `symlink -> target` text markers and are not followed. Add `-RemoveSource` only when you want the verified ZIP to replace the original content. No link is left for this operation.
 
 **Trash.** Groundskeeper uses Linux `gio trash` or the Windows Recycle Bin. If unavailable, the operation fails without falling back to permanent deletion. Restore through the desktop Trash or Recycle Bin.
 
