@@ -11,13 +11,16 @@
 [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseDeclaredVarsMoreThanAssignments', '')]
 param()
 
+# pester resolves the module for InModuleScope during discovery
+BeforeDiscovery {
+    $manifest = Join-Path (Split-Path -Parent $PSScriptRoot) 'DivergentCortex.Witness.psd1'
+    Import-Module $manifest -Global -Force -ErrorAction Stop
+}
+
 BeforeAll {
     $script:ModuleRoot = Split-Path -Parent $PSScriptRoot
-    $script:ManifestPath = Join-Path $script:ModuleRoot 'DivergentCortex.Witness.psd1'
     $script:WorkDir = Join-Path ([System.IO.Path]::GetTempPath()) "witness-failurepath-$PID"
     New-Item -Path $script:WorkDir -ItemType Directory -Force | Out-Null
-    Get-Module DivergentCortex.Witness | Remove-Module -Force -ErrorAction Stop
-    Import-Module $script:ManifestPath -Force -ErrorAction Stop
 }
 
 Describe 'Witness action boundaries' {
@@ -46,7 +49,7 @@ Describe 'Witness action boundaries' {
         It 'rejects session output from an unsuccessful native probe' {
             Mock Write-WitnessFailureLine {}
             Mock Get-Command { [pscustomobject]@{ Source = { $global:LASTEXITCODE = 1; 'wayland' } } } -ParameterFilter { $Name -eq 'loginctl' }
-            $prior = $global:LASTEXITCODE
+            $prior = $ExecutionContext.SessionState.PSVariable.GetValue('global:LASTEXITCODE')
             try {
                 $result = Invoke-WitnessSessionProbe -Application loginctl -Arguments @('list-sessions')
                 $result | Should -BeNullOrEmpty

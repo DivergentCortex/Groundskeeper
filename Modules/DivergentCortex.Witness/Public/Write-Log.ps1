@@ -168,7 +168,7 @@ function Write-Log {
         $callerDebugPref   = $PSCmdlet.GetVariableValue('DebugPreference')
         $callerVerbosePref = $PSCmdlet.GetVariableValue('VerbosePreference')
         $nativeDebugActive   = ($null -ne $callerDebugPref)   -and ($callerDebugPref   -ne 'SilentlyContinue')
-        $nativeVerboseActive = ($null -ne $callerVerbosePref) -and ($callerVerbosePref -ne 'SilentlyContinue')
+        $nativeVerboseActive = $PSBoundParameters['Verbose'] -or ($null -ne $callerVerbosePref -and $callerVerbosePref -ne 'SilentlyContinue')
 
         $verboseToConsole = $script:WitnessVerboseConsole
         if (Test-Path Variable:Global:VerboseConsole) { $verboseToConsole = $Global:VerboseConsole }

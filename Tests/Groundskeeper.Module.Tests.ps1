@@ -14,10 +14,47 @@
 
 BeforeAll {
     $script:ModuleRoot = Split-Path -Parent $PSScriptRoot
-    $script:Module = Import-Module (Join-Path $script:ModuleRoot 'DivergentCortex.Groundskeeper.psd1') -Force -PassThru -ErrorAction Stop
+    $script:importLog = Join-Path $TestDrive 'first-import.log'
+    $previousLog = $env:KEEPER_LOG_PATH
+    try {
+        # earlier suites may have cached the nested pool in this host
+        Get-Module DivergentCortex.Groundskeeper | Remove-Module -Force -ErrorAction Stop
+        Get-Module DivergentCortex.Invoke-Runspaces -All | Remove-Module -Force -ErrorAction Stop
+        $env:KEEPER_LOG_PATH = $script:importLog
+        $script:Module = Import-Module (Join-Path $script:ModuleRoot 'DivergentCortex.Groundskeeper.psd1') -Force -PassThru -ErrorAction Stop
+    }
+    finally {
+        $env:KEEPER_LOG_PATH = $previousLog
+    }
 }
 
 Describe 'Groundskeeper module initialization' {
+    It 'records each pool source in the first import log without a separate initialization' {
+        $lines = Get-Content -LiteralPath $script:importLog -Raw -ErrorAction Stop
+        $lines | Should -Match 'SCRIPT START: Groundskeeper'
+        $lines | Should -Match 'VERSION:      '
+        $loading = [regex]::Matches($lines, 'Loading pool source [^\r\n]+?\.ps1')
+        $loaded = [regex]::Matches($lines, 'Loaded pool source [^\r\n]+?\.ps1')
+        $loading.Count | Should -Be 12
+        $loaded.Count | Should -Be 12
+        for ($index = 0; $index -lt $loading.Count; $index++) {
+            $loading[$index].Index | Should -BeLessThan $loaded[$index].Index
+            $loading[$index].Value.Substring('Loading '.Length) | Should -BeExactly $loaded[$index].Value.Substring('Loaded '.Length)
+        }
+    }
+
+    It 'uses the configured banner fields and separator' {
+        InModuleScope DivergentCortex.Witness {
+            Mock Get-BannerConfig {
+                @{ Enabled = $true; Separator = 'fixture boundary'; HeaderLines = @(); FooterLines = @()
+                   Fields = @(@{ Name = 'ScriptName'; Label = 'FIXTURE' }) }
+            }
+            $log = Join-Path $TestDrive 'custom.log'
+            Initialize-Log -LogFilePath $log -ScriptName 'sample' 6>$null
+            $lines = Get-Content -LiteralPath $log -Raw -ErrorAction Stop
+            $lines | Should -Match '(?s)fixture boundary.*FIXTURE: +sample.*fixture boundary'
+        }
+    }
     It 'loads Write-Log from the available Witness manifest without exporting it' {
         $witnessRoot = Join-Path $script:ModuleRoot '_modules/ps/DivergentCortex.Witness'
         if (!(Test-Path -LiteralPath (Join-Path $witnessRoot 'DivergentCortex.Witness.psd1') -PathType Leaf)) { $witnessRoot = Join-Path $script:ModuleRoot 'Modules/DivergentCortex.Witness' }
@@ -154,15 +191,38 @@ Describe 'Storage package command outcomes' {
 }
 
 Describe 'Standalone dependency boundaries' {
-    It 'rejects an incomplete pool package and names the failing source' {
+    BeforeAll {
         $loader = Join-Path $script:ModuleRoot 'Modules/DivergentCortex.Invoke-Runspaces/DivergentCortex.Invoke-Runspaces.psm1'
+        Copy-Item -LiteralPath $loader -Destination (Join-Path $TestDrive 'IncompletePool.psm1') -ErrorAction Stop
+    }
+
+    It 'rejects an incomplete pool package and names the failing source' {
         $fixture = Join-Path $TestDrive 'IncompletePool.psm1'
-        Copy-Item -LiteralPath $loader -Destination $fixture -ErrorAction Stop
         $log = Join-Path $TestDrive 'loader.log'
         Initialize-Log -LogFilePath $log -ScriptName 'loader' 6>$null
         { Import-Module $fixture -ErrorAction Stop } | Should -Throw '*Add-RunspacePoolError*'
         (Get-Content -LiteralPath $log -Raw) | Should -Match 'Loading .*Add-RunspacePoolError.ps1.*failed'
         Get-Module IncompletePool | Should -BeNullOrEmpty
+    }
+
+    It 'imports the pool without Witness and preserves the original missing source error' {
+        $manifest = Join-Path $script:ModuleRoot 'Modules/DivergentCortex.Invoke-Runspaces/DivergentCortex.Invoke-Runspaces.psd1'
+        $fixture = Join-Path $TestDrive 'IncompletePool.psm1'
+        $witnessPath = (Get-Module DivergentCortex.Witness).Path
+        Get-Module DivergentCortex.Groundskeeper | Remove-Module -Force -ErrorAction Stop
+        Get-Module DivergentCortex.Invoke-Runspaces -All | Remove-Module -Force -ErrorAction Stop
+        Get-Module DivergentCortex.Witness -All | Remove-Module -Force -ErrorAction Stop
+        try {
+            $ExecutionContext.InvokeCommand.GetCommand('Write-Log', [System.Management.Automation.CommandTypes]::Function) | Should -BeNullOrEmpty
+            { Import-Module $fixture -ErrorAction Stop } | Should -Throw '*Add-RunspacePoolError*'
+            Get-Module IncompletePool | Should -BeNullOrEmpty
+            $pool = Import-Module $manifest -PassThru -Force -ErrorAction Stop
+            $pool.ExportedFunctions.Keys | Should -Contain 'Invoke-RunspacePool'
+            $pool.ExportedVariables['SyncHash'].Value.RunspaceLoader_Steps.Count | Should -Be 24
+        }
+        finally {
+            Import-Module $witnessPath -Global -DisableNameChecking -ErrorAction Stop
+        }
     }
 
     It 'records the example product failure in an isolated log' {

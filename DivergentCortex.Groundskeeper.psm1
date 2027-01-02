@@ -26,13 +26,7 @@ if (!(Test-Path -LiteralPath $witness -PathType Leaf)) {
     $witness = Join-Path $script:KeeperRoot 'Modules/DivergentCortex.Witness/DivergentCortex.Witness.psd1'
 }
 Import-Module $witness -DisableNameChecking -Global -ErrorAction Stop
-Import-Module (Join-Path $script:KeeperRoot 'Modules/DivergentCortex.Invoke-Runspaces/DivergentCortex.Invoke-Runspaces.psd1') -DisableNameChecking -ErrorAction Stop
 . (Join-Path $script:KeeperRoot 'Private/Errors/Get-WindowsErrorCode.ps1')
-
-# the module's one live diagnostic state; the pool and the scan publish into it
-$SyncHash = [hashtable]::Synchronized(@{
-        LogQueue = [System.Collections.Concurrent.ConcurrentQueue[object]]::new()
-    })
 
 if ($PSVersionTable.PSVersion.Major -lt 6) {
     Set-Variable -Name 'IsWindows' -Value $true -Scope Script
@@ -57,6 +51,23 @@ catch {
     return
 }
 Initialize-Log -LogFilePath $script:KeeperLogPath -ScriptName 'Groundskeeper' -Version $manifest.ModuleVersion 6>$null
+
+# pool loading writes to the initialized project log
+$poolManifest = Join-Path $script:KeeperRoot 'Modules/DivergentCortex.Invoke-Runspaces/DivergentCortex.Invoke-Runspaces.psd1'
+. {
+    trap {
+        Write-Log "Cannot load '$poolManifest': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Error
+        break
+    }
+    Write-Log "Loading pool module '$poolManifest'" -Severity Verbose
+    Import-Module $poolManifest -DisableNameChecking -ErrorAction Stop
+    Write-Log "Loaded pool module '$poolManifest'" -Severity Verbose
+}
+
+# import exposes the pool variable before the project installs its own state
+$SyncHash = [hashtable]::Synchronized(@{
+        LogQueue = [System.Collections.Concurrent.ConcurrentQueue[object]]::new()
+    })
 
 $Private = @(Get-ChildItem -LiteralPath (Join-Path $script:KeeperRoot 'Private') -Filter '*.ps1' -File -Recurse |
     Sort-Object -Property FullName |

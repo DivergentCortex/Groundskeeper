@@ -27,6 +27,8 @@ $script:MaximumChunkCount = 256
 $script:InternalWorkerFunctions = @('Invoke-RunspacePoolChunk', 'Add-RunspacePoolStep', 'Add-RunspacePoolError')
 
 # load only the packaged commands, never stray scripts
+# standalone imports retain loader steps even without a Witness session
+$hasLogger = $null -ne $ExecutionContext.InvokeCommand.GetCommand('Write-Log', [System.Management.Automation.CommandTypes]::Function)
 foreach ($source in @(
     'Private/Add-RunspacePoolError.ps1'
     'Private/Add-RunspacePoolStep.ps1'
@@ -46,13 +48,19 @@ foreach ($source in @(
     # break propagates the original loader error to Import-Module
     trap {
         $SyncHash.RunspaceLoader_Steps.Enqueue([pscustomobject]@{ Source = $source; State = 'Failed'; Error = $_ })
-        if ($ExecutionContext.InvokeCommand.GetCommand('Write-Log', [System.Management.Automation.CommandTypes]::Function)) {
+        if ($hasLogger) {
             Write-Log -Message "Loading '$path' failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)" -Severity Error
         }
         break
     }
+    if ($hasLogger) {
+        Write-Log -Message "Loading pool source '$path'" -Severity Verbose -Verbose -WriteBackToHost:$false
+    }
     . $path
     $SyncHash.RunspaceLoader_Steps.Enqueue([pscustomobject]@{ Source = $source; State = 'Loaded' })
+    if ($hasLogger) {
+        Write-Log -Message "Loaded pool source '$path'" -Severity Verbose -Verbose -WriteBackToHost:$false
+    }
 }
 
 $ExecutionContext.SessionState.Module.OnRemove = {

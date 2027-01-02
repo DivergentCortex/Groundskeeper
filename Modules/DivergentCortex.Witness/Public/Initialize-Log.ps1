@@ -141,21 +141,32 @@ function Initialize-Log {
         $LogDate = $now.ToString('MM-dd-yyyy')
         $LogTime = $now.ToString('HH:mm:ss.fff')
 
+        $banner = Get-BannerConfig
+        if (-not $banner.Enabled) { return }
+        $values = @{
+            ScriptName  = $ScriptName
+            Time        = $now.ToString('yyyy-MM-dd HH:mm:ss')
+            Identity    = $ctx.IdentityName
+            Context     = "$(if ($ctx.IsSystem) { 'SYSTEM' } else { 'USER' }), Admin=$($ctx.IsAdmin)"
+            Platform    = $ctx.Platform
+            EnvUser     = "$($ctx.UserDomainName)\$($ctx.UserName)"
+            Interactive = $ctx.InteractiveUser
+            Session     = $ctx.SessionType
+            Host        = $ctx.HostName
+            PID         = $ctx.ProcessId
+            LogFile     = $LogFilePath
+            Version     = $Version
+        }
         $bannerLines = @(
-            "===============================================================================",
-            "SCRIPT START: $ScriptName",
-            "TIME:         $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')",
-            "IDENTITY:     $($ctx.IdentityName)",
-            "CONTEXT:      $(if ($ctx.IsSystem) { 'SYSTEM' } else { 'USER' }), Admin=$($ctx.IsAdmin)",
-            "PLATFORM:     $($ctx.Platform)",
-            "ENV USER:     $($ctx.UserDomainName)\$($ctx.UserName)",
-            "INTERACTIVE:  $($ctx.InteractiveUser)",
-            "SESSION:      $($ctx.SessionType)",
-            "HOST:         $($ctx.HostName)",
-            "PID:          $($ctx.ProcessId)",
-            "LOG:          $LogFilePath",
-            "VERSION:      $Version",
-            "==============================================================================="
+            $banner.Separator
+            $banner.HeaderLines
+            foreach ($field in $banner.Fields) {
+                if ($values.ContainsKey($field.Name)) {
+                    '{0,-14}{1}' -f ($field.Label + ':'), $values[$field.Name]
+                }
+            }
+            $banner.FooterLines
+            $banner.Separator
         )
 
         Write-WitnessBannerFile -LogPath $LogFilePath -Lines $bannerLines -LogTime $LogTime -LogDate $LogDate -ContextUser $contextUser | Out-Null

@@ -1,5 +1,24 @@
 # Changelog
 
+## [2027.01.02.161] - Preserve pool loading when Witness is absent
+Preserve pool loading when Witness is absent
+A consumer without Write-Log retains source states on success and receives the missing script error on failure.
+
+Files changed:
+- Modules/DivergentCortex.Invoke-Runspaces/DivergentCortex.Invoke-Runspaces.psm1: lines 30-31, 51-53, 56-58, 61-63
+
+## [2027.01.02.160] - Initialize Witness before loading the shared pool
+Initialize Witness before loading the shared pool
+Record each source and verified load in the first session log, preserve failed imports and apply the configured banner fields. Test cold imports separately from cached modules.
+
+Files changed:
+- Tests/Groundskeeper.Module.Tests.ps1: lines 17-28, 32-57, 194-198, 200-201, 208-227
+- Modules/DivergentCortex.Witness/Public/Initialize-Log.ps1: lines 144-159, 161-169
+- Modules/DivergentCortex.Witness/tests/Witness.FailurePath.Tests.ps1: lines 14-19, 22, 24, 52
+- Modules/DivergentCortex.Invoke-Runspaces/DivergentCortex.Invoke-Runspaces.psm1: lines 49, 52, 55
+- DivergentCortex.Groundskeeper.psm1: lines 29, 31, 54-70
+- Modules/DivergentCortex.Witness/Public/Write-Log.ps1: line 171
+
 ## [2027.01.02.159] - Resolve linked catalog parents in physical order
 Resolve linked catalog parents in physical order
 Walk catalog paths from the root before interpreting relative link targets. Reject denied ancestry, distinguish missing optional programs from failed lookups, and keep the default folder available. Cover access failures and nested links with disposable fixtures.
