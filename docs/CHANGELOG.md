@@ -1,5 +1,15 @@
 # Changelog
 
+## [2027.01.01.142] - Documentation matches the storage, destination and drive code (#4436)
+Documentation matches the storage, destination and drive code (#4436)
+
+ARCHITECTURE describes the import order, the five pool workers and their SyncHash keys, the destination actions (local backup, backup verification, project ZIP, Google Drive and Trash), the finding sources, Get-KeeperHtmlPage and the lines that print on screen. INDEX adds the manifest, loader, format file, bundled Modules and repository files and moves the PathActions test into the Tests list. README matches the INDEX and architecture summaries. The Gemini and Grok inventory and report-only clutter documentation from 2026-12-20 was removed with those features on 2026-12-23 and remains only in this history. ModuleVersion moves to this entry.
+
+Files changed:
+- docs/ARCHITECTURE.md: lines 17-19, 41-42, 51, 72, 75-84, 90, 92, 158, 160, 164
+- docs/INDEX.md: lines 5, 13-22, 29, 37, 62
+- README.md: lines 115-116
+
 ## [2027.01.01.141] - Verify Google Drive uploads before removing originals (#4795)
 Verify Google Drive uploads before removing originals (#4795)
 

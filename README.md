@@ -112,8 +112,8 @@ Two more tests write to the drive, so you have to name the path yourself. `-Writ
 ## Documentation
 
 - [Runbook](docs/RUNBOOK.md): reading the results, drive tests, and what to do when a drive is full but no folder looks big
-- [Architecture](docs/ARCHITECTURE.md): how the scan, cleanup, live page and drive tests work
-- [Index](docs/INDEX.md): every file and what it does
+- [Architecture](docs/ARCHITECTURE.md): how the scan, cleanup, destinations, live page and drive tests work
+- [Index](docs/INDEX.md): where each part lives and what it does
 - [Changelog](docs/CHANGELOG.md)
 - [Reporting a security problem](SECURITY.md)
 
