@@ -33,6 +33,7 @@ function Get-KeeperHtmlTreemap {
 
     $enc = { param($text) [System.Net.WebUtility]::HtmlEncode([string]$text) }
     $classOf = @{ 'safe to clean' = ' safe'; 'investigate' = ' call' }
+    Write-Log "Selecting treemap tiles from $($Node.Count) nodes" -Severity Verbose
     $smallestLabel = 1.5
 
     $value = [System.Collections.Generic.List[double]]::new()

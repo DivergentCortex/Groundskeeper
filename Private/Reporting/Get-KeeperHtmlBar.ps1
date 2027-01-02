@@ -39,6 +39,7 @@ function Get-KeeperHtmlBar {
         [string]$Class = 'bar'
     )
 
+    Write-Log "Rendering '$Class' bar for $Part of $Whole" -Severity Verbose
     $percent = if ($Whole -gt 0) { [math]::Min(100.0, [math]::Max(0.0, 100.0 * $Part / $Whole)) } else { 0.0 }
     # css needs a point even where the system writes a comma
     "<span class=""$Class""><i style=""width:$($percent.ToString('F1', [cultureinfo]::InvariantCulture))%""></i></span>"

@@ -115,6 +115,10 @@ function Get-KeeperHtmlPage {
         try {
             Write-Log "Reading report asset '$file'" -Severity Verbose
             $assets[$name] = Get-Content -LiteralPath $file -Raw -ErrorAction Stop
+            if ([string]::IsNullOrWhiteSpace($assets[$name])) {
+                Write-Log "HtmlPage required asset '$file' is empty" -Severity Error
+                return (& $outcome $false '' $model $total $generated 'AssetUnreadable' $null (Get-WindowsErrorCode -HResult 0x8007000D))
+            }
             Write-Log "Read report asset '$file'" -Severity Verbose
         }
         catch {

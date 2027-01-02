@@ -1,5 +1,34 @@
 # Changelog
 
+## [2027.01.02.158] - Unload the reporting test module only when present
+Unload the reporting test module only when present
+Propagate a real unload error while allowing a fresh test session.
+
+Files changed:
+- Tests/Get-KeeperHtmlReport.Tests.ps1: line 19
+
+## [2027.01.02.157] - Trace report formatting and surface console failures
+Trace report formatting and surface console failures
+Record routine formatter, HTML and map work at Verbose and warn when console encoding or color detection falls back. Require a successful du process and valid measurement before using its output.
+
+Files changed:
+- Private/Reporting/Get-KeeperMap.ps1: lines 126, 151
+- Private/Reporting/Format-KeeperSize.ps1: line 55
+- Private/Reporting/Get-KeeperHtmlBar.ps1: line 42
+- Private/Reporting/Get-KeeperHtmlScanDetail.ps1: line 40
+- Private/Reporting/Get-KeeperHtmlSummary.ps1: line 43
+- Private/Reporting/Get-KeeperHtmlTreemap.ps1: line 36
+- Tests/Get-KeeperHtmlReport.Tests.ps1: lines 45-51
+- Private/Reporting/Get-KeeperMapIndex.ps1: line 42
+
+## [2027.01.02.156] - Reject empty CSS and JavaScript before building the report
+Reject empty CSS and JavaScript before building the report
+Return AssetUnreadable for blank required assets and leave the report unwritten. A whitespace-only stylesheet now exercises this failure path.
+
+Files changed:
+- Tests/Get-KeeperHtmlReport.Tests.ps1: lines 129-138
+- Private/Reporting/Get-KeeperHtmlPage.ps1: lines 118-121
+
 ## [2027.01.02.155] - Reject catalog paths with unverifiable ancestors
 Reject catalog paths with unverifiable ancestors
 Check each parent and linked target before considering a chosen path. Report failed lookups separately from absent optional folders. Verify catalog expansion and tool path resolution. Exercise missing metadata in a disposable catalog.

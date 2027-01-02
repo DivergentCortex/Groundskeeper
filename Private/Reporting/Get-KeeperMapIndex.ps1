@@ -39,6 +39,7 @@ function Get-KeeperMapIndex {
     $byPath = [System.Collections.Generic.Dictionary[string, int]]::new($Comparer)
     $child = [System.Collections.Generic.Dictionary[int, System.Collections.Generic.List[int]]]::new()
     $count = @($Scan.FolderPath).Count
+    Write-Log "Indexing $count scanned folder paths" -Severity Verbose
     for ($i = 0; $i -lt $count; $i++) {
         $byPath[$Scan.FolderPath[$i]] = $i
         $parent = $Scan.FolderParent[$i]

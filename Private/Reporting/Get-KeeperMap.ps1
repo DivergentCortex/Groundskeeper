@@ -123,7 +123,7 @@ function Get-KeeperMap {
         }
     }
     catch {
-        Write-Log "ConsoleEncoding could not be set to UTF-8, the tree may show odd characters: $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Verbose
+        Write-Log "ConsoleEncoding could not be set to UTF-8, the tree may show odd characters: $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
     }
     if ($Ascii) {
         $branch = '+-'; $last = '\-'; $pipe = '| '; $space = '  '
@@ -148,7 +148,7 @@ function Get-KeeperMap {
         }
         catch {
             $useColor = $false
-            Write-Log "ColorCheck could not read the console state, colour is off: $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Verbose
+            Write-Log "ColorCheck could not read the console state, colour is off: $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
         }
     }
     $esc = [string][char]27

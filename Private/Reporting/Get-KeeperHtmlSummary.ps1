@@ -40,6 +40,7 @@ function Get-KeeperHtmlSummary {
     )
 
     $enc = { param($text) [System.Net.WebUtility]::HtmlEncode([string]$text) }
+    Write-Log "Rendering storage summary for $($Total.Count) groups" -Severity Verbose
     $scan = $Model.Scan
     $safe = @($Total | Where-Object { $_.Group -eq 'Safe to clean' })[0]
     $investigate = @($Total | Where-Object { $_.Group -eq 'Investigate' })[0]

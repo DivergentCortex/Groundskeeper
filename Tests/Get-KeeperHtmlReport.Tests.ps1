@@ -16,7 +16,7 @@
 
 BeforeAll {
     $script:ModuleRoot = Split-Path -Parent $PSScriptRoot
-    Remove-Module DivergentCortex.Groundskeeper -Force -ErrorAction SilentlyContinue
+    Get-Module DivergentCortex.Groundskeeper | Remove-Module -Force -ErrorAction Stop
     Import-Module (Join-Path $script:ModuleRoot 'DivergentCortex.Groundskeeper.psd1') -Force -ErrorAction Stop
 
     $script:Base = Join-Path $TestDrive 'html-fixture'
@@ -42,8 +42,13 @@ BeforeAll {
     Mock Get-KeeperActiveProcessPath -ModuleName DivergentCortex.Groundskeeper { [pscustomobject]@{ Success = $true; Paths = @(); ProcessCount = 1; Unreadable = 0; Reduced = $false } }
     $script:ExpectedRoot = $null
     if ($IsLinux) {
-        $duText = @(& du -x -B1 -s $script:Base 2>$null)
-        $script:ExpectedRoot = [long](([string]($duText | Select-Object -Last 1)) -split '\s+')[0]
+        $duText = @(& du -x -B1 -s $script:Base 2>&1)
+        $duStatus = $LASTEXITCODE
+        $duStatus | Should -Be 0 -Because "du must measure the fixture: $duText"
+        $duText.Count | Should -Be 1
+        $duText[0] | Should -BeOfType [string]
+        $duText[0] | Should -Match '^\d+\s'
+        $script:ExpectedRoot = [long](($duText[0] -split '\s+')[0])
     }
     $script:OutFile = Join-Path $TestDrive 'out/report.html'
     $script:Record = @(Get-Groundskeeper -Html -Path $script:Base -MaxDepth 0 -CatalogPath $script:Catalog -OutFile $script:OutFile)
@@ -126,6 +131,16 @@ Describe 'Report size formatting' {
 }
 
 Describe 'Get-KeeperHtmlReport refusals' {
+    It 'rejects an empty required page asset' {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Base = $script:Base; Catalog = $script:Catalog } {
+            param($Base, $Catalog)
+            Mock Get-Content { '   ' } -ParameterFilter { $LiteralPath -like '*report.css' }
+            $target = Join-Path $TestDrive 'empty-style.html'
+            $result = Get-KeeperHtmlReport -Path $Base -CatalogPath $Catalog -OutFile $target
+            $result.Reason | Should -Be 'AssetUnreadable'
+            Test-Path -LiteralPath $target | Should -BeFalse
+        }
+    }
     It 'returns WriteFailed when the report parent is a file' {
         InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Base = $script:Base; Catalog = $script:Catalog } {
             param($Base, $Catalog)

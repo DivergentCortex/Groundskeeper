@@ -52,6 +52,7 @@ function Format-KeeperSize {
     )
 
     begin {
+        Write-Log 'Formatting storage sizes using binary units' -Severity Verbose
         $units = 'B', 'KB', 'MB', 'GB', 'TB', 'PB', 'EB', 'ZB', 'YB'
     }
     process {

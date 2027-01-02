@@ -37,6 +37,7 @@ function Get-KeeperHtmlScanDetail {
     )
 
     $enc = { param($text) [System.Net.WebUtility]::HtmlEncode([string]$text) }
+    Write-Log "Rendering scan detail for $($Drive.Count) drives" -Severity Verbose
     $namedLimit = 20
 
     '<section><h2>Drives</h2><table><thead><tr><th>Drive</th><th>Format</th><th class="num">Size</th><th class="num">Used</th><th class="num">Free</th><th>Used</th></tr></thead><tbody>'
