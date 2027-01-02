@@ -4,17 +4,21 @@
 
 ### What gets listed
 
-`Get-Groundskeeper` starts from the storage catalog, `Config/StorageCatalog.psd1`, which names the known places. It then scans the drives and adds what the catalog does not name:
+`Get-Groundskeeper` starts from the storage catalog, `Config/StorageCatalog.psd1`, which names the known places. It then scans every local fixed drive in one pass and adds what the catalog does not name:
 
 | Listed as | When |
 | --- | --- |
-| Large folder | Over 5 percent of the used space, and at least 2 GiB |
-| Large file | Over 5 GiB |
-| Many small files | At least 100,000 files averaging under 64 KiB |
-| Large old files | Not touched for 180 days, one row per file type, such as `Old .gguf files` |
-| Fastest growers | From the second scan on, the places that grew most since the last one |
+| Large folder | At least 5 percent of the used space and at least 2 GiB |
+| Huge file | One file of at least 5 GiB, up to the 15 largest |
+| Old data | A folder of at least 5 GiB with nothing in it changed for 180 days |
+| Backup or snapshot | A folder of at least 512 MiB, unchanged for 30 days, whose name matches one of backup, bak, preflight, snapshot, archive, dump or old as a word |
+| Copy | A folder of at least 1 GiB whose name holds the word copy or ends in a number in parentheses, such as `(1)` |
+| Log folder | A folder of at least 128 MiB named `log`, `logs` or `logging` |
+| Many small files | At least 100,000 files of its own averaging under 64 KiB |
+| Old large files | Files of at least 256 MiB not touched for 180 days, one row per file type, such as `Old .gguf files` |
+| Fastest growers | From the second scan on, places that gained at least 1 MiB since the last one, fastest per day first, up to 10 |
 
-The limits are the `Review` settings in the catalog file. The "Accounted for" line says how much of the used space the list explains. If a lot is missing, see [Drive full, no folder looks big](#drive-full-no-folder-looks-big).
+The limits are the `Review` settings in the catalog file. Each byte is counted in one place only: a found folder shows the part of itself that is not already inside a listed place. The "Accounted for" line says how much of the used space the scan accounted for. If a lot is missing, see [Drive full, no folder looks big](#drive-full-no-folder-looks-big).
 
 ### Look inside one place
 
@@ -23,7 +27,7 @@ Get-Groundskeeper -Investigate ~/Downloads
 Get-Groundskeeper -Investigate Downloads
 ```
 
-Takes a path or a name from the list and shows the largest folders and files in it.
+Takes a path or a name from the list and shows an overview, the largest folders, the files directly inside it, its largest files and its biggest file kinds.
 
 ### Map a folder
 
@@ -51,7 +55,7 @@ Invoke-Groundskeeper -Apply -ItemId 'NpmCache', 'PipCache' -Force
 Invoke-Groundskeeper -Apply -Force
 ```
 
-`-ItemId` limits cleanup to the places you name. `-Force` skips ordinary Safe prompts and does nothing without `-Apply`. Investigate IDs require a separate YES, even with `-Confirm:$false`.
+`-ItemId` limits cleanup to the places you name. `-Force` skips ordinary Safe prompts and does nothing without `-Apply`. Named paths and Investigate IDs require a separate YES, even with `-Confirm:$false`.
 
 ### Delete something from Investigate
 
@@ -61,6 +65,8 @@ Invoke-Groundskeeper -Path ~/vm/old-server.vmdk, ~/Videos/raw -Apply
 ```
 
 The first line shows the sizes and whether a program has them open. The second asks about each one and deletes it for good. Type YES for each path. `-Force` permits a named path that is in use and still requires YES. Close the program first when you can.
+
+Groundskeeper refuses a whole drive, the home folder or a folder that holds it, a link at the named location, and a mount point, even with `-Force`. A path through a linked parent folder is checked at its real location, a link inside a removed folder is removed without being followed, and on Linux a folder with another filesystem mounted inside it is refused. Skipped, refused and failed places are named with the reason; each confirmation decision and removal goes to the log, and the closing line names the log file.
 
 ### Back up, archive or move a path to Trash
 
@@ -124,7 +130,7 @@ Test-GroundskeeperDrive -Path ~/Downloads/archive.bin -Passes 3
 Test-GroundskeeperDrive -All -SurfaceScan -WhatIf
 ```
 
-Health reports are per device. On Windows, Storage may expose temperature, wear and operating hours. A Win32 inventory fallback leaves health unknown. On Linux, check `Source`, `Reason` and `SmartExitCode`. A missing `smartctl`, denied access or a USB adapter that hides SMART data can leave health unknown. Missing counters are not zero. Review `Warning` for current media errors or historical warnings. `Unhealthy` indicates a reported fault. No long SMART self-test is started.
+Health reports are per device. On Windows, Storage may expose temperature, wear and operating hours. A Win32 inventory fallback leaves health unknown. On Linux, check `Source`, `Reason` and `SmartExitCode`. A missing `smartctl`, denied access or a USB adapter that hides SMART data can leave health unknown. Missing counters are not zero. Review `HealthStatus`, `Reason` and the SMART counters (`MediaErrors`, `PendingSectors`, `ReallocatedSectors`, `OfflineUncorrectable`, `CriticalWarning`). A reported media error or a past SMART warning gives `Warning`; `Unhealthy` indicates a current reported fault. No long SMART self-test is started.
 
 For a single surface scan, supply a whole disk such as `/dev/sdb` or `\\.\PhysicalDrive2`. A Windows drive letter names a volume. Check the disk number with `Get-Disk` before using a raw path. The picker can resolve Storage IDs for you. The batch preview above opens no disks for a scan. Removing `-WhatIf` requests confirmation for the selection. Linux then reads all the disks at the same time, and Windows reads one after another. The Windows surface scan has not been proven and is expected to fail when it opens the disk.
 

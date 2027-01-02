@@ -84,8 +84,8 @@ For either local backup option, omitting `-KeepSource` replaces the original wit
 ## Before it deletes anything
 
 - `Invoke-Groundskeeper` is a preview until you add `-Apply`.
-- Groundskeeper rechecks each place and refuses links, drives, mount points and home directories. Only `-Force` on a named target permits removal while busy. Permanent removal of a literal path or Investigate ID requires YES even with `-Force` or `-Confirm:$false`.
-- A cleanup place keeps its folder and loses the contents. Plain `-Path` with `-Apply` permanently removes the named item. `-Trash` requests recoverable removal. `-Archive` keeps the original unless you add `-RemoveSource`. Every removal is logged.
+- Groundskeeper rechecks each place and refuses links, drives, mount points and home directories; on Linux it also refuses a folder with another filesystem mounted inside it. Only `-Force` on a named target permits removal while busy. Permanent removal of a literal path or Investigate ID requires YES even with `-Force` or `-Confirm:$false`.
+- A cleanup place keeps its folder and loses the contents. Plain `-Path` with `-Apply` permanently removes the named item. `-Trash` requests recoverable removal. `-Archive` keeps the original unless you add `-RemoveSource`. Links inside a removed folder are removed without being followed. Every confirmation and removal is logged.
 - It refuses a whole drive, your home folder and any folder that holds it.
 - AI models, git repositories, browser profiles and system stores are never listed as Safe to clean.
 

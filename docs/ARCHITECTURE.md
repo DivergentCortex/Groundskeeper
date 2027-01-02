@@ -30,7 +30,9 @@ Groundskeeper exports five commands. Each public function reads its parameters, 
 - `Safe to clean` places are caches the owning program rebuilds.
 - `Investigate` places are left alone unless the user names one with `Invoke-Groundskeeper -Path` or `-ItemId`.
 
-`Read-KeeperCatalog` reads and checks the file. A missing or invalid file is reported with a reason. `Expand-KeeperCatalogPath` expands `~` and environment variables. For tools such as pip and npm, `Resolve-KeeperToolFolder` asks the tool where its cache is, with a limited wait.
+`Read-KeeperCatalog` reads and checks the file. A missing or unreadable catalog is reported with a reason; a malformed entry is rejected with a Warning naming its Id while the valid entries load. `Expand-KeeperCatalogPath` expands `~` and environment variables. For tools such as pip and npm, `Resolve-KeeperToolFolder` asks the tool where its cache is, with a limited wait.
+
+The catalog's `Review` block holds the thresholds for the scan signals. [The runbook](RUNBOOK.md#what-gets-listed) lists the signals and their defaults.
 
 ### Finding places
 
@@ -40,9 +42,9 @@ Groundskeeper exports five commands. Each public function reads its parameters, 
 | --- | --- | --- |
 | Catalog entries | `Get-KeeperCatalogPlace` | Yes, when `Safe to clean`, `Ready` and not in use; a named ID or path can be cleaned in either group |
 | Known folder names and marker files such as `CACHEDIR.TAG` met during the scan | `Get-KeeperHitPlace` | No. A Safe hit is listed as `Found`; an Investigate rule is listed as `Investigate` |
-| Large, old, backup-like or crowded folders and files | `Get-KeeperFoundPlace` | Only when you name it, listed as `Investigate` |
+| Large, old, backup-like, log, copy or crowded folders and files | `Get-KeeperFoundPlace` | Only when you name it, listed as `Investigate` |
 
-When a folder matches both groups, `Investigate` wins. A safe match is refused when it lies inside an Investigate place or contains one. Each byte is counted in one place only: a folder that holds listed places shows what is left over.
+When a folder matches both groups, `Investigate` wins. A safe match is refused when it is a drive root, the home folder or a folder that holds the home folder, when it lies inside an Investigate place, or when it contains one. Each byte is counted in one place only: a folder that holds listed places shows what is left over.
 
 `Get-KeeperScanCoverage` compares the scan with the used space the drives report. Below 99 percent it names what can hold the rest, such as folders it could not open or deleted files still held open. `Get-KeeperInvestigation` scans one place and returns its largest folders, files and file types.
 
@@ -52,32 +54,33 @@ Each default scan is saved to `scans.json`: the time, the used and scanned bytes
 
 ### Scanning
 
-`Get-KeeperDirectoryScan` walks folders on the shared pool. It does not follow links and stays on one filesystem unless told otherwise. Anything it cannot read is counted and reported.
+The drives come from `Get-KeeperDriveSpace`: ready fixed drives only, leaving out memory and virtual filesystems such as tmpfs, proc, sysfs, overlay and squashfs, drives under 1 GiB, network drives and a mount that repeats another mount's format and size with free space within 256 MiB (a bind mount); a drive it cannot read is named in `Unreadable`. `Get-KeeperDirectoryScan` walks folders on the shared pool. It does not follow links and stays on one filesystem unless told otherwise. Anything it cannot read is counted and reported.
 
 Sizes are the space used on disk. `Initialize-KeeperDiskNative` compiles a small helper that asks the filesystem for allocated blocks, with `statx` on Linux and `GetCompressedFileSizeW` on Windows. Sparse files count only their allocated blocks, and a hard link counts once. If the helper cannot load, the scan uses file lengths and sets `DiskSizeSource` to `FileLength`.
 
 ### In-use check
 
-A place is in use when a running program holds it. On Linux `Get-KeeperActiveProcessPath` reads every `/proc/<pid>` folder: working directory, executable, open files, mapped files, command line and environment. Windows and macOS use a smaller `Get-Process` check and report it as reduced.
+A place is in use when a running program holds it. On Linux `Get-KeeperActiveProcessPath` reads every `/proc/<pid>` folder: working directory, executable, open files, mapped files, command line and environment. Windows and macOS use a smaller `Get-Process` check (plus the command line on Windows) and report it as reduced. Reads the user may not make are counted in `Unreadable`.
 
-If the scan is incomplete, it fails with `ProcessScanIncomplete` and nothing is offered for cleaning.
+When the process list cannot be read (`ProcessListUnreadable`) or the pooled scan is incomplete (`ProcessScanIncomplete`), every removable place is `Not checked` and nothing is offered for cleaning. Destination actions also refuse an irreversible removal when the scan was reduced, or when unreadable reads are relevant to the source; on Linux, unrelated unreadable reads are logged and passed over.
 
 ### Cleanup
 
-`Invoke-KeeperStorageCleanup` previews by default. With `-Apply` it asks about each place. `-Force` skips ordinary Safe prompts. The report labels locations requiring review as `Investigate`.
+`Invoke-KeeperStorageCleanup` previews by default. With `-Apply` it asks about each place. `-Force` skips ordinary Safe prompts. The report labels locations requiring review as `Investigate`. Each row comes back with its Status; with `-Apply` a handled place reports `Removed`, `Declined`, `In use`, `Failed`, `Already empty` or `Not removed`, followed by one `CleanupTotal` row and the drives measured after the work.
 
 - With no selection it empties only ready Safe to clean places. A named catalog ID empties its folders. A literal path removes the named file or folder itself.
-- Named paths and explicitly selected Investigate IDs require a separate YES, even with `-Force` or `-Confirm:$false`. A path can refer to an Investigate location without a catalog ID.
-- It checks again that the location exists and is not a link. Only a named target with `-Force` may be busy.
-- On Linux it refuses a place with another filesystem mounted inside it, or when the mount table cannot be read.
-- It keeps catalog folders, removes literal paths in full and logs every removal.
-- If the place cannot be measured afterwards, it reports `FreedSizeUnknown` instead of guessing.
+- Named paths and explicitly selected Investigate IDs require a separate YES, even with `-Force` or `-Confirm:$false`. A path can refer to an Investigate location without a catalog ID. A path through a linked parent folder is checked and removed at its real location; a link at the named location itself is refused.
+- Before removing a place it checks again that the location exists and is not a link, is not a drive root, the home folder or a folder that holds it, and is not a mount point. Only a named target with `-Force` may be busy.
+- On Linux it also refuses a place with another filesystem mounted inside it, or when the mount table cannot be read.
+- A link inside a removed folder is removed as a link without being followed.
+- It keeps catalog folders, removes literal paths in full, logs each confirmation decision and every removal, and names skipped, refused and failed places with the reason. The closing line says how much was freed and where the log is.
+- If the place cannot be measured afterwards, it reports `FreedSizeUnknown` instead of guessing, or `PartiallyRemoved` when entries were left behind.
 
 ### Destination actions
 
 `Invoke-Groundskeeper -Path` with `-BackupTo`, `-VerifyBackup`, `-Archive`, `-GoogleDrive` or `-Trash` sends each source through `Invoke-KeeperPathAction`.
 
-- `Set-KeeperPathPlan` resolves the source and destination, refuses linked ancestors and drive roots, and checks overlap and an existing parent. `-Archive` picks the nearest `.archive` folder or Git root and refuses a source that holds `.archive` or `.git` entries. `-GoogleDrive` requires an rclone remote of type drive. `New-KeeperBackupPlan` measures every input first, refuses duplicate destinations and overlapping paths, and compares the combined bytes with the destination's free space.
+- `Set-KeeperPathPlan` resolves the source and destination, refuses a link anywhere in either path or above it, a drive root, and a source that is or holds the home folder or a mounted filesystem, and checks overlap and an existing parent. `-Archive` picks the nearest `.archive` folder or Git root and refuses a source that holds `.archive` or `.git` entries. `-GoogleDrive` requires an rclone remote of type drive. `New-KeeperBackupPlan` measures every input first, refuses duplicate destinations and overlapping paths, and compares the combined bytes with the destination's free space.
 - `Get-KeeperTransferTree` reads the source through `Read-KeeperTransferWorker` on the shared pool in waves, recording links with their targets and never following them. `Invoke-KeeperTransferBatch` accepts a batch only when the pool errors are empty, its own `Read-KeeperTransferWorker_Errors` queue is empty, every input has a Complete worker status, and one successful result came back per entry.
 - `New-KeeperLocalBackup` writes a new copy at `<destination>.partial-<id>`, compares the entries and SHA-256 file digests, and publishes it by rename. `-VerifyBackup` runs the same comparison against an existing destination without writing. `New-KeeperProjectArchive` writes a private ZIP under a `HHmmss_fff/<relative>` prefix, reads every entry back against its digest and publishes it. `Send-KeeperVerifiedUpload` runs rclone with progress and compares each remote file's size and MD5; `Complete-KeeperDriveBatch` rechecks the whole batch before removing the first original. `Move-KeeperToTrash` runs `gio trash` on Linux or moves to the Recycle Bin on Windows and never falls back to permanent deletion.
 - Unless `-KeepSource` is given, `Complete-KeeperVerifiedRemoval` rechecks both trees and the open-file evidence, renames the original to `<source>.verified-<id>`, checks it again, installs a symbolic link for a local backup and deletes the held original. Until that rename is committed, a failure restores the original; if the restore cannot be verified, the holding path is reported in `RecoveryPath`. A later cleanup failure leaves the held copy at the `.verified-<id>` path, names it in `Reason` and reports `CleanupIncomplete`. Project ZIP and Google Drive removal leave no link. When the operation removes the source, a busy source is refused even with `-Force`; a keep-source copy is allowed while the source is in use. Local backups and project ZIPs require PowerShell 7.3 or later.
@@ -97,7 +100,7 @@ During a Pester run, `Test-KeeperTestBoundary` makes every deleting function ref
 
 `Resolve-KeeperLiveRequest` checks each request:
 
-- The host and origin must be the session's own.
+- The Host header must be the session's own address and port. An Origin header must match the session origin, and is required on a POST; a Sec-Fetch-Site header, when present, must say same-origin or none.
 - The key must match, or the answer is 404.
 - Only the page itself and `ping`, `plan`, `clean` and `close` exist.
 - A POST must be JSON and at most 64 KB.
@@ -139,7 +142,7 @@ The Windows reader opens the disk with a .NET Framework `FileStream`, which Micr
 
 ### USB capacity
 
-1. `Get-KeeperCapacityTarget` checks that the target is one USB filesystem covering almost the whole disk, with at least 90 percent of it testable.
+1. `Get-KeeperCapacityTarget` checks that the target is one writable USB filesystem on a USB disk, with a partition covering at least 95 percent of the disk and the filesystem at least 90 percent of it. `Test-KeeperDriveCapacity` then requires at least 90 percent of the disk to fit in test data.
 2. `Get-KeeperVolumeContent` checks that the disk is empty, before approval and again before the first write. Only an empty `lost+found` is allowed.
 3. `Write-KeeperCapacityData` fills the free space with random files of up to 1 GiB and keeps a digest of each 4 MiB block in memory.
 4. `Wait-KeeperCapacityReconnect` waits for the disk to disappear and for the same disk to return. This stops the system answering from memory.
@@ -149,7 +152,7 @@ Before each deletion the cleanup checks the disk, the file length, that it is no
 
 ### Results
 
-Every check returns the same fields. `Reason` is a stable code for scripts, and `Message` is the sentence shown on screen, added by `Complete-KeeperDriveRecord`. `DivergentCortex.Groundskeeper.Format.ps1xml` defines the short tables.
+Every media test returns the same fields; a health report returns one record per drive. `Reason` is a stable code for scripts, and `Message` is the sentence shown on screen: a check that sets its own keeps it, and `Complete-KeeperDriveRecord` fills the rest from the reason code or status. `DivergentCortex.Groundskeeper.Format.ps1xml` defines the short tables.
 
 The [drive testing runbook](RUNBOOK.md#drive-testing) explains the choices and failures.
 

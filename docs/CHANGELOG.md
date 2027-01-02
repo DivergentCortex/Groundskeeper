@@ -1,5 +1,15 @@
 # Changelog
 
+## [2027.01.01.145] - Match the storage finder, cleanup and drive-test documentation to the code
+Match the storage finder, cleanup and drive-test documentation to the code
+
+RUNBOOK completes the found-place signal table with the thresholds from the catalog Review settings (large folder, huge file, old data, backup or snapshot, copy, log folder, many small files, old large files, fastest growers) and states that the Accounted for line measures the scan; describes what -Investigate returns; records the cleanup refusals for drives, the home folder, links, mount points and mounted filesystems inside, path resolution through linked parent folders, link removal without following and the logged decisions and outcomes; replaces the missing Warning health field with HealthStatus, Reason and the SMART counters. ARCHITECTURE records drive selection exclusions, process scan failure and unreadable evidence, mount-point refusal, link handling and result statuses for storage cleanup, destination source safeguards, Host/Origin/Sec-Fetch-Site checks on the live page, the USB capacity size rules and how Message and Reason are filled. README states the mounted-filesystem refusal, link removal rule and logged confirmations. ModuleVersion moves to this entry.
+
+Files changed:
+- docs/RUNBOOK.md: lines 7, 11-19, 21, 30, 58, 69-70, 133
+- docs/ARCHITECTURE.md: lines 33-35, 45, 47, 57, 63, 65, 69, 72-77, 83, 103, 145, 155
+- README.md: lines 87-88
+
 ## [2027.01.01.144] - Describe bounded native commands and progress reporting in the architecture
 Describe bounded native commands and progress reporting in the architecture
 ARCHITECTURE adds a Progress section (main-thread Write-Progress bars, the shared pool ETA and its failure handling, the whole-scan bar from ExpectedBytes, transfer verification and drive test bars) and a Native commands section (Invoke-KeeperNativeCommand closes standard input, holds one deadline of 60 seconds by default with the per-caller limits, returns Success, ExitCode, StandardOutput, StandardError, TimedOut, ElapsedMilliseconds and Reason, ends the program tree on timeout where the runtime allows it, and logs one Warning with elapsed time and the Get-KeeperRedactedTail output tail on a start failure, timeout or non-zero exit). INDEX names progress and bounded native commands in its Architecture summary. ModuleVersion moves to this entry.
