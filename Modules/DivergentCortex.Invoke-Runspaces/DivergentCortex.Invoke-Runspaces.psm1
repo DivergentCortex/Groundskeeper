@@ -11,14 +11,14 @@
 # =                It began with the assumption,                    =
 # -                        that everything must take its turn.      -
 # =-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=-=
-# PowerShell runspace pool family: one shared pool, 
-# one exported SyncHash. 
-# It needs Write-Log (DivergentCortex.Witness) in the session
+# loader steps retain source and state before a log path is available
+[CmdletBinding()]
+param()
 
 $moduleBase = $PSScriptRoot
-
 $SyncHash = [hashtable]::Synchronized(@{
         LogQueue = [System.Collections.Concurrent.ConcurrentQueue[object]]::new()
+        RunspaceLoader_Steps = [System.Collections.Concurrent.ConcurrentQueue[object]]::new()
     })
 $script:Pool = $null
 $script:PoolFunctions = @{}
@@ -41,7 +41,18 @@ foreach ($source in @(
     'Public/Invoke-RunspacePool.ps1'
     'Public/Register-RunspaceFunction.ps1'
 )) {
-    . (Join-Path $moduleBase $source -Resolve -ErrorAction Stop)
+    $path = Join-Path $moduleBase $source
+    $SyncHash.RunspaceLoader_Steps.Enqueue([pscustomobject]@{ Source = $source; State = 'Loading' })
+    # break propagates the original loader error to Import-Module
+    trap {
+        $SyncHash.RunspaceLoader_Steps.Enqueue([pscustomobject]@{ Source = $source; State = 'Failed'; Error = $_ })
+        if ($ExecutionContext.InvokeCommand.GetCommand('Write-Log', [System.Management.Automation.CommandTypes]::Function)) {
+            Write-Log -Message "Loading '$path' failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)" -Severity Error
+        }
+        break
+    }
+    . $path
+    $SyncHash.RunspaceLoader_Steps.Enqueue([pscustomobject]@{ Source = $source; State = 'Loaded' })
 }
 
 $ExecutionContext.SessionState.Module.OnRemove = {

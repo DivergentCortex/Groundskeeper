@@ -41,14 +41,14 @@ function Get-BannerConfig {
     }
 
     try {
-        return Import-PowerShellDataFile -Path $resolvedPath -ErrorAction Stop
+        return Import-PowerShellDataFile -LiteralPath $resolvedPath -ErrorAction Stop
     }
     catch {
         Write-WitnessFailureLine -LogPath $script:WitnessLogFilePath -Message "Get-BannerConfig: could not load banner config from '$resolvedPath': $($_.Exception.GetType().Name) at line $($MyInvocation.ScriptLineNumber): $($_.Exception.Message). Falling back to the shipped default."
     }
 
     try {
-        return Import-PowerShellDataFile -Path $defaultPath -ErrorAction Stop
+        return Import-PowerShellDataFile -LiteralPath $defaultPath -ErrorAction Stop
     }
     catch {
         Write-WitnessFailureLine -LogPath $script:WitnessLogFilePath -Message "Get-BannerConfig: could not load the shipped default config '$defaultPath': $($_.Exception.GetType().Name) at line $($MyInvocation.ScriptLineNumber): $($_.Exception.Message). The banner will be suppressed."

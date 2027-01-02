@@ -1,5 +1,26 @@
 # Changelog
 
+## [2027.01.02.154] - Deliver Witness session diagnostics on the first run
+Deliver Witness session diagnostics on the first run
+Create the log directory before session probes and retain validated UID outcomes, native failure details and optional desktop fallbacks. Match packaged rotation and banner paths literally.
+
+Files changed:
+- Modules/DivergentCortex.Witness/DivergentCortex.Witness.psm1: line 36
+- Modules/DivergentCortex.Witness/Public/Write-Log.ps1: line 286
+- Modules/DivergentCortex.Witness/Private/Get-BannerConfig.ps1: lines 44, 51
+- Modules/DivergentCortex.Witness/Public/Initialize-Log.ps1: lines 122, 134-137
+- Modules/DivergentCortex.Witness/Private/Get-PlatformContext.ps1: lines 14, 16, 20, 23-25, 33-38, 50, 52-56, 58-61, 68, 71-82, 88, 139-140, 142-182, 184, 199, 201, 203-205, 208, 210-224, 237-254, 256-257
+- Modules/DivergentCortex.Witness/tests/Witness.FailurePath.Tests.ps1: lines 25-45
+
+## [2027.01.02.153] - Check the standalone pool loader and Witness reorder example
+Check the standalone pool loader and Witness reorder example
+A missing module source now aborts import and names the failing path in the log. Disposable fixtures exercise that failure and the example's real missing-file diagnostic.
+
+Files changed:
+- Tests/Groundskeeper.Module.Tests.ps1: lines 155-177
+- Modules/DivergentCortex.Invoke-Runspaces/DivergentCortex.Invoke-Runspaces.psm1: lines 14-16, 19, 21, 44-55
+- Modules/DivergentCortex.Witness/examples/Example-Usage.ps1: lines 12, 15-17, 19, 23-26, 28, 30, 38-41, 75-81, 85-86, 89, 91-93, 96, 104-107
+
 ## [2027.01.02.152] - Describe the HTML components and parent index
 Describe the HTML components and parent index
 Document how the bar, scan details, summary, treemap and parent lookup contribute to the report.

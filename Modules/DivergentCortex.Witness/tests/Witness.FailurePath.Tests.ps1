@@ -22,6 +22,27 @@ BeforeAll {
 
 Describe 'Witness action boundaries' {
     InModuleScope DivergentCortex.Witness {
+        It 'logs validated UID outcomes only for successful decimal output' {
+            $script:WitnessLogFilePath = Join-Path $TestDrive 'uid.log'
+            Mock Write-Log {}
+            Mock Write-WitnessFailureLine {}
+            Test-WitnessRootUid -ExitCode 1 -Lines @('0') | Should -BeFalse
+            Test-WitnessRootUid -ExitCode 0 -Lines @('oops') | Should -BeFalse
+            Should -Invoke Write-Log -Times 0 -Exactly -ParameterFilter { $Message -like '*validated UID*' }
+            Test-WitnessRootUid -ExitCode 0 -Lines @('0') | Should -BeTrue
+            Test-WitnessRootUid -ExitCode 0 -Lines @('1000') | Should -BeFalse
+            Should -Invoke Write-Log -Times 2 -Exactly -ParameterFilter { $Message -like '*validated UID*' -and $Severity -eq 'Verbose' }
+        }
+
+        It 'delivers a first-run context failure to the new folder' {
+            Mock Get-PlatformContext {
+                Write-WitnessFailureLine -LogPath $script:WitnessLogFilePath -Message 'fixture probe failed'
+                [pscustomobject]@{ IdentityName='test'; IsSystem=$false; IsAdmin=$false; Platform='Linux'; UserDomainName='unit'; UserName='test'; InteractiveUser='test'; SessionType='test'; HostName='test'; ProcessId=$PID }
+            }
+            $target = Join-Path $TestDrive 'first/session.log'
+            Initialize-Log -LogFilePath $target -ScriptName 'probe' 6>$null
+            (Get-Content -LiteralPath $target -Raw) | Should -Match 'fixture probe failed'
+        }
         It 'rejects session output from an unsuccessful native probe' {
             Mock Write-WitnessFailureLine {}
             Mock Get-Command { [pscustomobject]@{ Source = { $global:LASTEXITCODE = 1; 'wayland' } } } -ParameterFilter { $Name -eq 'loginctl' }

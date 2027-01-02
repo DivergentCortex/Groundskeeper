@@ -9,28 +9,24 @@
       - The session-start banner written by Initialize-Log
       - Color-coded console output for every severity (Info, Warning, Error, Success,
         Verbose, Debug)
-      - A deliberate throw inside a try/catch, with the resulting ERROR entry showing
-        the component (function name) and file:line where the failure occurred
+      - A missing product file that records the function name and failing line
       - Finalize-Log closing the session
 
-    The log file lands in examples/logs/ relative to this script.
-
+    By default the example writes under examples/logs.
+.PARAMETER LogDir
+    Dedicated folder for the example log.
 .NOTES
-    This is a public demo script. All names, paths, and operations are fictional.
-    No real system interaction occurs.
-
-    Module: DivergentCortex.Witness
-    Version: 1.0.0
+    The warehouse is fictional. The example does not contact a remote service.
 #>
 
 [CmdletBinding()]
-param()
+param(
+    [ValidateNotNullOrEmpty()]
+    [string]$LogDir = (Join-Path $PSScriptRoot 'logs')
+)
 
-# module loads before any log call
-$ModuleManifest = Join-Path $PSScriptRoot '..' 'DivergentCortex.Witness.psd1'
-Import-Module $ModuleManifest -Force -ErrorAction Stop
+Import-Module (Join-Path (Split-Path -Parent $PSScriptRoot) 'DivergentCortex.Witness.psd1') -Force -ErrorAction Stop
 
-$LogDir     = Join-Path $PSScriptRoot 'logs'
 $LogFile    = Join-Path $LogDir "Example-Usage_$(Get-Date -Format 'yyyyMMdd_HHmmss').log"
 
 Initialize-Log -LogFilePath $LogFile -ScriptName 'Example-Usage' -Version '1.0.0'
@@ -39,6 +35,10 @@ function Get-WidgetInventory {
     <#
     .SYNOPSIS
         Simulates reading a widget inventory from a fictional data source.
+    .DESCRIPTION
+        Returns three example products and reports their stock levels.
+    .PARAMETER WarehouseId
+        Display name of the fictional warehouse.
     #>
     [CmdletBinding()]
     param(
@@ -72,27 +72,28 @@ function Get-WidgetInventory {
 function Invoke-WidgetReorder {
     <#
     .SYNOPSIS
-        Simulates placing a reorder for out-of-stock widgets via a fictional API.
-        Deliberately throws to demonstrate error capture with function name and line number.
+        Demonstrates a failed reorder lookup.
+    .DESCRIPTION
+        Reads a nonexistent product file to demonstrate a terminating provider error.
+    .PARAMETER SKU
+        Product identifier included in the diagnostic.
+    .PARAMETER Quantity
+        Requested number of units.
     #>
     [CmdletBinding()]
     param(
-        [string]$SKU,
-        [int]$Quantity
+        [ValidateNotNullOrEmpty()][string]$SKU,
+        [ValidateRange(1, 10000)][int]$Quantity
     )
 
-    Write-Log -Message "Placing reorder: SKU=$SKU  Qty=$Quantity." -Severity Info
-
+    $product = Join-Path $LogDir "$([guid]::NewGuid()).json"
     try {
-        # the error line shows this function and line
-        if ($SKU -eq 'WGT-200') {
-            throw "Reorder API rejected SKU '$SKU': item discontinued."
-        }
-
-        Write-Log -Message "Reorder accepted for SKU=$SKU." -Severity Success
+        Write-Log -Message "Reading product '$product' for $Quantity units of $SKU" -Severity Info
+        $null = Get-Content -LiteralPath $product -Raw -ErrorAction Stop
+        Write-Log -Message "Read product record for $SKU" -Severity Success
     }
     catch {
-        Write-Log -Message "Reorder failed for SKU=$SKU. Detail: $($_.Exception.Message)" -Severity Error
+        Write-Log -Message "Reorder failed for SKU=$SKU at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)" -Severity Error
     }
 }
 
@@ -100,6 +101,10 @@ function Test-WarehouseConnectivity {
     <#
     .SYNOPSIS
         Simulates a connectivity probe against a fictional warehouse endpoint.
+    .DESCRIPTION
+        Logs a sample latency without making a network connection.
+    .PARAMETER Endpoint
+        Display name of the fictional service.
     #>
     [CmdletBinding()]
     param(

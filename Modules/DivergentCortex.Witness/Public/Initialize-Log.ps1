@@ -119,9 +119,7 @@ function Initialize-Log {
         }
     }
 
-    $ctx = Get-PlatformContext
-
-    # CMSite PSDrive breaks filesystem ops - same guard as Write-Log uses
+    # filesystem operations cannot run from a cmsite drive
     $originalLocation = Get-Location
     $isSCCMDrive = $false
     if ($script:WitnessIsWindows) {
@@ -133,6 +131,10 @@ function Initialize-Log {
 
     try {
         New-WitnessLogDirectory -LogPath $LogFilePath -ContextUser $contextUser | Out-Null
+        # defer retention until the first regular record
+        $script:WitnessCleanupRan = $true
+        $ctx = Get-PlatformContext
+        $script:WitnessCleanupRan = $false
 
         # bypass Write-Log so banner always appears regardless of gate settings
         $now = Get-Date

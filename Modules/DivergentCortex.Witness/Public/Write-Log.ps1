@@ -283,7 +283,7 @@ function Write-Log {
             if ($Severity -eq 'Verbose') { $shouldWriteLogfile = $verboseToLogfile }
             elseif ($Severity -eq 'Debug') { $shouldWriteLogfile = $debugToLogfile }
 
-            if ($shouldWriteLogfile -and (Test-Path $resolvedLogfile)) {
+            if ($shouldWriteLogfile -and (Test-Path -LiteralPath $resolvedLogfile -PathType Leaf)) {
                 Invoke-WitnessRotation -LogPath $resolvedLogfile -MaxSizeMB $maxSizeMB -LogTime $LogTime -LogDate $LogDate -ContextUser $contextUser | Out-Null
             }
 

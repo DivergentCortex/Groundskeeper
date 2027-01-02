@@ -152,3 +152,26 @@ Describe 'Storage package command outcomes' {
         Should -Invoke Write-Log -ModuleName DivergentCortex.Groundskeeper -Times 0 -Exactly -ParameterFilter { $Severity -eq 'Success' }
     }
 }
+
+Describe 'Standalone dependency boundaries' {
+    It 'rejects an incomplete pool package and names the failing source' {
+        $loader = Join-Path $script:ModuleRoot 'Modules/DivergentCortex.Invoke-Runspaces/DivergentCortex.Invoke-Runspaces.psm1'
+        $fixture = Join-Path $TestDrive 'IncompletePool.psm1'
+        Copy-Item -LiteralPath $loader -Destination $fixture -ErrorAction Stop
+        $log = Join-Path $TestDrive 'loader.log'
+        Initialize-Log -LogFilePath $log -ScriptName 'loader' 6>$null
+        { Import-Module $fixture -ErrorAction Stop } | Should -Throw '*Add-RunspacePoolError*'
+        (Get-Content -LiteralPath $log -Raw) | Should -Match 'Loading .*Add-RunspacePoolError.ps1.*failed'
+        Get-Module IncompletePool | Should -BeNullOrEmpty
+    }
+
+    It 'records the example product failure in an isolated log' {
+        $example = Join-Path $script:ModuleRoot 'Modules/DivergentCortex.Witness/examples/Example-Usage.ps1'
+        $folder = Join-Path $TestDrive 'demo'
+        & $example -LogDir $folder 6>$null
+        $file = Get-ChildItem -LiteralPath $folder -Filter '*.log' -File -ErrorAction Stop
+        $contents = Get-Content -LiteralPath $file.FullName -Raw
+        $contents | Should -Match 'Reorder failed for SKU=WGT-200 at line'
+        $contents | Should -Match 'Session complete'
+    }
+}

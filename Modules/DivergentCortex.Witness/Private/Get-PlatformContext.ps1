@@ -11,13 +11,17 @@ function Test-WitnessRootUid {
     .OUTPUTS
         Boolean. A failed or ambiguous lookup is unprivileged.
     #>
+    [CmdletBinding()]
     [OutputType([bool])]
-    param($ExitCode, [object[]]$Lines)
+    param([AllowNull()][object]$ExitCode, [object[]]$Lines)
 
     if ($null -eq $ExitCode -or $ExitCode -ne 0 -or $null -eq $Lines -or $Lines.Count -ne 1 -or
         $Lines[0] -isnot [string] -or $Lines[0] -notmatch '\A(?:0|[1-9][0-9]*)\z') {
-        Write-WitnessFailureLine -Message "Get-PlatformContext: id -u did not return one valid UID (exit $ExitCode). Assuming unprivileged."
+        Write-WitnessFailureLine -LogPath $script:WitnessLogFilePath -Message "Get-PlatformContext: id -u did not return one valid UID (exit $ExitCode). Assuming unprivileged."
         return $false
+    }
+    if ($script:WitnessLogFilePath) {
+        Write-Log -Message 'Received a validated UID from id -u' -Severity Verbose
     }
     return $Lines[0] -ceq '0'
 }
@@ -26,6 +30,12 @@ function Invoke-WitnessSessionProbe {
     <#
     .SYNOPSIS
         Return only successful session data, never native diagnostics.
+    .DESCRIPTION
+        Resolves an optional session utility and checks its exit status and error stream.
+    .PARAMETER Application
+        Session utility to run.
+    .PARAMETER Arguments
+        Native argument list for the selected utility.
     #>
     [CmdletBinding()]
     [OutputType([string])]
@@ -37,7 +47,17 @@ function Invoke-WitnessSessionProbe {
     )
 
     try {
+        Write-Log -Message "Resolving session application $Application" -Severity Verbose
         $command = Get-Command -Name $Application -CommandType Application -ErrorAction Stop | Select-Object -First 1
+        if (-not $command.Source) {
+            Write-WitnessFailureLine -LogPath $script:WitnessLogFilePath -Message "Session application $Application has no executable path"
+            return
+        }
+        Write-Log -Message "Resolved session application $Application" -Severity Verbose
+    }
+    catch [System.Management.Automation.CommandNotFoundException] {
+        Write-Log -Message "Optional $Application unavailable at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)" -Severity Verbose
+        return
     }
     catch {
         Write-WitnessFailureLine -LogPath $script:WitnessLogFilePath -Message "Get-PlatformContext: resolving $Application failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)"
@@ -45,15 +65,24 @@ function Invoke-WitnessSessionProbe {
     }
 
     try {
+        Write-Log -Message "Running session probe $Application $Arguments" -Severity Verbose
         $lines = @(& $command.Source @Arguments 2>&1)
         $status = $LASTEXITCODE
+        $diagnostics = $lines.Where({ $_ -isnot [string] })
+        if ($null -eq $status -or $status -ne 0 -or $diagnostics.Count) {
+            $detail = $diagnostics -join ' '
+            if ($detail -match 'not been booted with systemd|Failed to connect to bus: No such file') {
+                Write-Log -Message "Session manager unavailable for $Application (exit $status): $detail" -Severity Verbose
+            }
+            else {
+                Write-WitnessFailureLine -LogPath $script:WitnessLogFilePath -Message "Get-PlatformContext: $Application $Arguments failed (exit $status): $detail"
+            }
+            return
+        }
+        Write-Log -Message "Verified session probe $Application $Arguments ($($lines.Count) lines)" -Severity Verbose
     }
     catch {
         Write-WitnessFailureLine -LogPath $script:WitnessLogFilePath -Message "Get-PlatformContext: $Application $Arguments failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)"
-        return
-    }
-    if ($null -eq $status -or $status -ne 0 -or $lines.Where({ $_ -isnot [string] }).Count) {
-        Write-WitnessFailureLine -LogPath $script:WitnessLogFilePath -Message "Get-PlatformContext: $Application $Arguments returned diagnostics or failed (exit $status)"
         return
     }
     return $lines
@@ -107,23 +136,50 @@ function Get-PlatformContext {
         $platformStr = 'macOS'
     }
 
+    $identityName = "$([System.Environment]::UserDomainName)\$([System.Environment]::UserName)"
+    $logonType = 'N/A'
     if ($script:WitnessIsWindows) {
-        $identity = [System.Security.Principal.WindowsIdentity]::GetCurrent()
-        $identityName = $identity.Name
-        $logonType = if ($identity.AuthenticationType) { $identity.AuthenticationType } else { 'N/A' }
-    }
-    else {
         $identity = $null
-        $identityName = "$([System.Environment]::UserDomainName)\$([System.Environment]::UserName)"
-        $logonType = 'N/A'
-    }
-
-    # id -u must never run on windows
-    if ($script:WitnessIsWindows) {
-        $principal = New-Object System.Security.Principal.WindowsPrincipal($identity)
-        $isAdmin = $principal.IsInRole(
-            [System.Security.Principal.WindowsBuiltInRole]::Administrator
-        )
+        $isAdmin = $false
+        try {
+            Write-Log -Message 'Reading Windows process identity' -Severity Verbose
+            $identity = [System.Security.Principal.WindowsIdentity]::GetCurrent()
+            $identityName = $identity.Name
+            if ($identity.AuthenticationType) { $logonType = $identity.AuthenticationType }
+            Write-Log -Message 'Read Windows process identity' -Severity Verbose
+        }
+        catch {
+            Write-WitnessFailureLine -LogPath $script:WitnessLogFilePath -Message "Windows identity lookup failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)"
+        }
+        if ($identity) {
+            $principal = $null
+            try {
+                Write-Log -Message 'Creating Windows principal for role lookup' -Severity Verbose
+                $principal = [System.Security.Principal.WindowsPrincipal]::new($identity)
+                Write-Log -Message 'Created Windows principal' -Severity Verbose
+            }
+            catch {
+                Write-WitnessFailureLine -LogPath $script:WitnessLogFilePath -Message "Windows principal creation failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)"
+            }
+            if ($principal) {
+                try {
+                    Write-Log -Message 'Checking Windows administrator membership' -Severity Verbose
+                    $isAdmin = $principal.IsInRole([System.Security.Principal.WindowsBuiltInRole]::Administrator)
+                    Write-Log -Message "Checked Windows administrator membership: $isAdmin" -Severity Verbose
+                }
+                catch {
+                    Write-WitnessFailureLine -LogPath $script:WitnessLogFilePath -Message "Administrator check failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)"
+                }
+            }
+            try {
+                Write-Log -Message 'Releasing Windows identity' -Severity Verbose
+                $identity.Dispose()
+                Write-Log -Message 'Released Windows identity' -Severity Verbose
+            }
+            catch {
+                Write-WitnessFailureLine -LogPath $script:WitnessLogFilePath -Message "Windows identity disposal failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)"
+            }
+        }
     }
     else {
         # needs .NET 7+, missing on older builds
@@ -140,15 +196,31 @@ function Get-PlatformContext {
             $privilegedProcessChecked = $false
         }
         if (-not $privilegedProcessChecked) {
+            $idCommand = $null
             try {
+                Write-Log -Message 'Resolving the id application' -Severity Verbose
                 $idCommand = Get-Command -Name id -CommandType Application -ErrorAction Stop | Select-Object -First 1
-                $idOutput = @(& $idCommand.Source -u 2>&1)
-                $exitCode = $LASTEXITCODE
-                $isAdmin = Test-WitnessRootUid -ExitCode $exitCode -Lines $idOutput
+                if ($idCommand.Source) {
+                    Write-Log -Message "Resolved id at '$($idCommand.Source)'" -Severity Verbose
+                }
             }
             catch {
-                Write-WitnessFailureLine -Message "Get-PlatformContext: id -u failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)"
-                $isAdmin = $false
+                Write-WitnessFailureLine -LogPath $script:WitnessLogFilePath -Message "Get-PlatformContext: id lookup failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)"
+            }
+            if ($idCommand) {
+                try {
+                    Write-Log -Message 'Reading effective UID with id -u' -Severity Verbose
+                    $idOutput = @(& $idCommand.Source -u 2>&1)
+                    $exitCode = $LASTEXITCODE
+                }
+                catch {
+                    Write-WitnessFailureLine -LogPath $script:WitnessLogFilePath -Message "Get-PlatformContext: id -u failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)"
+                    $exitCode = $null
+                    $idOutput = @()
+                }
+                if ($null -ne $exitCode) {
+                    $isAdmin = Test-WitnessRootUid -ExitCode $exitCode -Lines $idOutput
+                }
             }
         }
     }
@@ -162,12 +234,27 @@ function Get-PlatformContext {
 
     $interactiveUser = $null
     if ($script:WitnessIsWindows) {
-        try {
-            $explorer = Get-Process explorer -IncludeUserName -ErrorAction Stop
-            $interactiveUser = ($explorer | Select-Object -First 1).UserName
+        if ($isAdmin) {
+            try {
+                Write-Log -Message 'Looking up the desktop user through explorer' -Severity Verbose
+                $explorer = Get-Process -Name explorer -IncludeUserName -ErrorAction Stop
+                $interactiveUser = ($explorer | Select-Object -First 1).UserName
+                if ($interactiveUser) {
+                    Write-Log -Message 'Resolved the desktop user through explorer' -Severity Verbose
+                }
+                else {
+                    Write-Log -Message 'Explorer has no desktop user' -Severity Verbose
+                }
+            }
+            catch [Microsoft.PowerShell.Commands.ProcessCommandException] {
+                Write-Log -Message "No explorer session at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)" -Severity Verbose
+            }
+            catch {
+                Write-WitnessFailureLine -LogPath $script:WitnessLogFilePath -Message "Get-PlatformContext: explorer user lookup failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)"
+            }
         }
-        catch {
-            Write-WitnessFailureLine -LogPath $script:WitnessLogFilePath -Message "Get-PlatformContext: explorer user lookup failed at line $($_.InvocationInfo.ScriptLineNumber) ($($_.Exception.GetType().Name)): $($_.Exception.Message)"
+        else {
+            Write-Log -Message 'Using process identity because explorer user lookup requires elevation' -Severity Verbose
         }
         if (-not $interactiveUser) {
             $interactiveUser = [System.Environment]::UserName

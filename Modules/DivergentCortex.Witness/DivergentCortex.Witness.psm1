@@ -33,6 +33,7 @@ $script:WitnessDebugLogfile = $false
 # private helpers load first in dependency order
 $privatePath = Join-Path $PSScriptRoot 'Private'
 . (Join-Path $privatePath 'Get-PlatformContext.ps1')
+. (Join-Path $privatePath 'Get-BannerConfig.ps1')
 . (Join-Path $privatePath 'Clear-LogFile.ps1')
 . (Join-Path $privatePath 'Resolve-WitnessLogPath.ps1')
 . (Join-Path $privatePath 'ConvertTo-WitnessRedactedText.ps1')
