@@ -70,58 +70,99 @@ function Get-KeeperCatalogPlace {
         Write-Log "Resolved home folder '$homeFull'" -Severity Verbose
     }
     catch {
-        Write-Log "Home folder resolution failed: $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
+        Write-Log "Catalog abandoned because home folder resolution failed: $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
         return
     }
-    # follow home itself but never dereference a chosen leaf
+    # resolve each parent before interpreting relative targets beneath it
     $realPath = {
-        param([string]$full, [switch]$IncludeLeaf)
-        $above = if ($IncludeLeaf) { $full } else { [System.IO.Path]::GetDirectoryName($full) }
-        $visited = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::Ordinal)
-        while ($above) {
-            if (-not $visited.Add($above)) {
-                Write-Log "Catalog link cycle at '$above'" -Severity Warning
-                return
-            }
+        param([string]$full, [switch]$IncludeLeaf, [switch]$AllowMissing)
+        $separators = [char[]]@($separator, [System.IO.Path]::AltDirectorySeparatorChar)
+        $redirects = 0
+        do {
+            $restart = $false
             try {
-                Write-Log "Inspecting catalog ancestor '$above'" -Severity Verbose
-                $link = Get-Item -LiteralPath $above -Force -ErrorAction Stop
-                if (-not $link) {
-                    Write-Log "No metadata returned for catalog ancestor '$above'" -Severity Warning
+                Write-Log "Reading catalog root for '$full'" -Severity Verbose
+                $resolved = [System.IO.Path]::GetPathRoot($full)
+                if (-not $resolved) {
+                    Write-Log "Catalog path '$full' has no root" -Severity Warning
                     return
                 }
-                Write-Log "Inspected catalog ancestor '$above'" -Severity Verbose
+                Write-Log "Read catalog root '$resolved' for '$full'" -Severity Verbose
             }
             catch {
-                Write-Log "Cannot inspect '$above': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
+                Write-Log "Cannot read root of '$full': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
                 return
             }
-            if ($link.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
-                if (-not $link.Target) {
-                    Write-Log "Catalog link '$above' has no readable target" -Severity Warning
-                    return
+            $parts = $full.Substring($resolved.Length).Split($separators, [StringSplitOptions]::RemoveEmptyEntries)
+            $parents = [System.Collections.Generic.Stack[string]]::new()
+            for ($i = 0; $i -lt $parts.Count; $i++) {
+                $part = $parts[$i]
+                if ($part -eq '.') { continue }
+                if ($part -eq '..') {
+                    if ($parents.Count) { $resolved = $parents.Pop() }
+                    continue
                 }
+                $above = $resolved.TrimEnd($separators) + $separator + $part
+                if (-not $IncludeLeaf -and $i -eq $parts.Count - 1) { return $above }
                 try {
-                    Write-Log "Resolving catalog link '$above'" -Severity Verbose
-                    $target = [System.IO.Path]::Combine([System.IO.Path]::GetDirectoryName($above), [string]@($link.Target)[0])
-                    $resolved = [System.IO.Path]::GetFullPath($target)
-                    Write-Log "Resolved catalog link '$above' to '$resolved'" -Severity Verbose
+                    Write-Log "Inspecting catalog ancestor '$above'" -Severity Verbose
+                    $link = Get-Item -LiteralPath $above -Force -ErrorAction Stop
+                    if (-not $link) {
+                        Write-Log "No metadata returned for catalog ancestor '$above'" -Severity Warning
+                        return
+                    }
+                    Write-Log "Inspected catalog ancestor '$above'" -Severity Verbose
+                }
+                catch [System.Management.Automation.ItemNotFoundException] {
+                    Write-Log "Catalog ancestor '$above' absent: $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Verbose
+                    if ($AllowMissing) { return $full }
+                    return
                 }
                 catch {
-                    Write-Log "Cannot resolve '$above': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
+                    Write-Log "Cannot inspect '$above': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
                     return
                 }
-                $suffix = $full.Substring($above.Length).TrimStart($separator)
-                $full = if ($suffix) { [System.IO.Path]::Combine($resolved, $suffix) } else { $resolved }
-                $above = $resolved
-                continue
+                if (($link.Attributes -band [System.IO.FileAttributes]::ReparsePoint) -and $link.LinkType) {
+                    if (-not $link.Target) {
+                        Write-Log "Catalog link '$above' has no readable target" -Severity Warning
+                        return
+                    }
+                    $redirects++
+                    if ($redirects -gt 40) {
+                        Write-Log "Catalog link cycle or excessive depth at '$above'" -Severity Warning
+                        return
+                    }
+                    try {
+                        Write-Log "Combining catalog link '$above' with parent '$resolved'" -Severity Verbose
+                        $target = [System.IO.Path]::Combine($resolved, [string]@($link.Target)[0])
+                        if (-not $target) {
+                            Write-Log "Empty combined target for '$above'" -Severity Warning
+                            return
+                        }
+                        Write-Log "Combined catalog link '$above' into '$target'" -Severity Verbose
+                    }
+                    catch {
+                        Write-Log "Cannot combine '$above' with '$resolved': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
+                        return
+                    }
+                    $full = $target
+                    if ($i + 1 -lt $parts.Count) {
+                        $full = $target.TrimEnd($separators) + $separator + ($parts[($i + 1)..($parts.Count - 1)] -join $separator)
+                    }
+                    $restart = $true
+                    break
+                }
+                $parents.Push($resolved)
+                $resolved = $above
             }
-            $above = [System.IO.Path]::GetDirectoryName($above)
-        }
-        $full
+        } while ($restart)
+        return $resolved
     }
-    $resolvedHome = & $realPath $homeFull -IncludeLeaf
-    if (-not $resolvedHome) { return }
+    $resolvedHome = & $realPath $homeFull -IncludeLeaf -AllowMissing
+    if (-not $resolvedHome) {
+        Write-Log "Catalog abandoned because home '$homeFull' could not be verified" -Severity Warning
+        return
+    }
     $homeSpelling = @($homeFull, $resolvedHome) | ForEach-Object { $_.TrimEnd([char[]]@('/', '\')) }
     $claimed = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer]::OrdinalIgnoreCase)
     $place = [System.Collections.Generic.List[object]]::new()
@@ -201,19 +242,15 @@ function Get-KeeperCatalogPlace {
         $folder = [System.Collections.Generic.List[string]]::new()
         foreach ($written in @($item['Path'])) {
             # a chosen path may contain literal variable or tilde characters
-            if ($item['Group'] -eq 'Chosen') {
-                $resolved = & $realPath ([string]$written)
-                if (-not $resolved) { continue }
-                $expanded = [pscustomobject]@{ Success = $true; Path = $resolved }
+            $candidate = [string]$written
+            if ($item['Group'] -ne 'Chosen') {
+                $expanded = Expand-KeeperCatalogPath -Text $candidate
+                if (-not $expanded.Success) { continue }
+                $candidate = $expanded.Path
             }
-            else {
-                $expanded = Expand-KeeperCatalogPath -Text ([string]$written)
-            }
-            if (-not $expanded.Success) {
-                continue 
-            }
-            if ((& $usable $expanded.Path ([string]$item['Group']) $id) -and $claimed.Add($expanded.Path)) {
-                $folder.Add($expanded.Path) 
+            $resolved = & $realPath $candidate
+            if ($resolved -and (& $usable $resolved ([string]$item['Group']) $id) -and $claimed.Add($resolved)) {
+                $folder.Add($resolved)
             }
         }
         if ($folder.Count -gt 0) {
@@ -230,8 +267,9 @@ function Get-KeeperCatalogPlace {
         if (-not $found.Success) {
             continue 
         }
-        if ((& $usable $found.Folder ([string]$rule['Group']) $id) -and $claimed.Add($found.Folder)) {
-            & $add $id $rule $found.Folder ([string]$rule['Name']) 
+        $resolved = & $realPath $found.Folder
+        if ($resolved -and (& $usable $resolved ([string]$rule['Group']) $id) -and $claimed.Add($resolved)) {
+            & $add $id $rule $resolved ([string]$rule['Name'])
         }
     }
 
@@ -242,24 +280,25 @@ function Get-KeeperCatalogPlace {
                 if (-not $expanded.Success) {
                     continue
                 }
-                $child = @()
+                $childRoot = & $realPath $expanded.Path -IncludeLeaf
+                if (-not $childRoot) { continue }
                 try {
-                    Write-Log "Attempting ChildFolderList on '$($expanded.Path)'" -Severity Verbose
-                    $child = @([System.IO.Directory]::EnumerateDirectories($expanded.Path))
-                    Write-Log "ChildFolderList found $($child.Count) folder(s) in '$($expanded.Path)'" -Severity Verbose
+                    Write-Log "Listing child folders in '$childRoot'" -Severity Verbose
+                    $child = @([System.IO.Directory]::EnumerateDirectories($childRoot))
+                    Write-Log "Found $($child.Count) child folders in '$childRoot'" -Severity Verbose
                 }
                 catch [System.IO.DirectoryNotFoundException] {
-                    Write-Log "Optional child root '$($expanded.Path)' absent: $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Verbose
+                    Write-Log "Optional child root '$childRoot' absent: $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Verbose
                     continue
                 }
                 catch {
-                    Write-Log "ChildFolderList failed on '$($expanded.Path)': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
+                    Write-Log "ChildFolderList failed on '$childRoot': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
                     continue
                 }
                 foreach ($folder in $child) {
                     $name = [System.IO.Path]::GetFileName($folder)
                     if ((& $usable $folder ([string]$rule['Group']) ([string]$rule['Id'])) -and $claimed.Add($folder)) {
-                        & $add "$($rule['Id']):$name" $rule $folder "$($rule['Name']) ($name)" 
+                        & $add "$($rule['Id']):$name" $rule $folder "$($rule['Name']) ($name)"
                     }
                 }
             }

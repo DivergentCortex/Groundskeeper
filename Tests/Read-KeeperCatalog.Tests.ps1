@@ -21,6 +21,61 @@ BeforeAll {
 }
 
 Describe 'Catalog ancestor validation' {
+    It 'warns on an unexpected tool lookup failure and retains the default' {
+        InModuleScope DivergentCortex.Groundskeeper {
+            Mock Write-Log {}
+            Mock Get-Command {
+                $failure = [System.UnauthorizedAccessException]::new('fixture denied program')
+                $PSCmdlet.ThrowTerminatingError([System.Management.Automation.ErrorRecord]::new(
+                    $failure, 'ProgramDenied', [System.Management.Automation.ErrorCategory]::PermissionDenied, $Name))
+            } -ParameterFilter { $Name -eq 'catalog-fixture-tool' }
+            $rule = @{ Id = 'local'; Command = 'catalog-fixture-tool'; Default = $TestDrive }
+            $result = Resolve-KeeperToolFolder -Rule $rule
+            $result.Source | Should -Be 'Default'
+            $result.Folder | Should -Be $TestDrive
+            Should -Invoke Write-Log -Exactly -Times 1 -ParameterFilter {
+                $Severity -eq 'Warning' -and $Message -like '*ToolLookup failed*UnauthorizedAccessException*fixture denied program*'
+            }
+        }
+    }
+
+    It 'rejects a denied parent and reports the access failure' {
+        InModuleScope DivergentCortex.Groundskeeper {
+            $denied = Join-Path $TestDrive 'denied'
+            $leaf = Join-Path $denied 'cache'
+            $null = New-Item -Path $leaf -ItemType Directory -Force -ErrorAction Stop
+            $entry = @{ Id = 'sample'; Name = 'sample'; Group = 'Chosen'; Platform = 'Any'; Mode = 'Contents'; Path = @($leaf) }
+            $catalog = [pscustomobject]@{ Item = @($entry); ToolRule = @(); ChildRule = @() }
+            Mock Write-Log {}
+            Mock Get-Item {
+                $failure = [System.UnauthorizedAccessException]::new('fixture denied ancestor')
+                $PSCmdlet.ThrowTerminatingError([System.Management.Automation.ErrorRecord]::new(
+                    $failure, 'AncestorDenied', [System.Management.Automation.ErrorCategory]::PermissionDenied, $denied))
+            } -ParameterFilter { $LiteralPath -eq $denied }
+            @(Get-KeeperCatalogPlace -Catalog $catalog).Count | Should -Be 0
+            Should -Invoke Write-Log -Exactly -Times 1 -ParameterFilter {
+                $Severity -eq 'Warning' -and $Message -like '*Cannot inspect*UnauthorizedAccessException*fixture denied ancestor*'
+            }
+        }
+    }
+
+    It 'resolves a relative link against the physical parent, not the alias' -Skip:($IsWindows) {
+        InModuleScope DivergentCortex.Groundskeeper {
+            $physical = Join-Path $TestDrive 'physical/dir'
+            $right = Join-Path $TestDrive 'physical/x/leaf'
+            $wrong = Join-Path $TestDrive 'x/leaf'
+            $null = New-Item -Path $physical, $right, $wrong -ItemType Directory -Force -ErrorAction Stop
+            $aliasPath = Join-Path $TestDrive 'alias'
+            $null = New-Item -ItemType SymbolicLink -Path $aliasPath -Target $physical -ErrorAction Stop
+            $null = New-Item -ItemType SymbolicLink -Path (Join-Path $physical 'relative') -Target '../x' -ErrorAction Stop
+            $leaf = Join-Path $aliasPath 'relative/leaf'
+            $entry = @{ Id = 'linked'; Name = 'linked'; Group = 'Chosen'; Platform = 'Any'; Mode = 'Contents'; Path = @($leaf) }
+            $catalog = [pscustomobject]@{ Item = @($entry); ToolRule = @(); ChildRule = @() }
+            $places = @(Get-KeeperCatalogPlace -Catalog $catalog)
+            $places.Count | Should -Be 1
+            $places[0].Folder[0] | Should -BeExactly $right
+        }
+    }
     It 'omits a chosen path when its parent cannot be inspected' {
         InModuleScope DivergentCortex.Groundskeeper {
             $parent = Join-Path $TestDrive 'catalog-parent'

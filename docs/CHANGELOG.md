@@ -1,5 +1,14 @@
 # Changelog
 
+## [2027.01.02.159] - Resolve linked catalog parents in physical order
+Resolve linked catalog parents in physical order
+Walk catalog paths from the root before interpreting relative link targets. Reject denied ancestry, distinguish missing optional programs from failed lookups, and keep the default folder available. Cover access failures and nested links with disposable fixtures.
+
+Files changed:
+- Tests/Read-KeeperCatalog.Tests.ps1: lines 24-78
+- Private/Catalog/Resolve-KeeperToolFolder.ps1: lines 76-82, 84-86, 88
+- Private/Catalog/Get-KeeperCatalogPlace.ps1: lines 73, 76, 78-82, 84-87, 90, 93, 96-103, 105-106, 108-114, 116-120, 122, 125-156, 158-159, 161-165, 245-249, 251-253, 270-272, 283-284, 286-288, 291, 295, 301
+
 ## [2027.01.02.158] - Unload the reporting test module only when present
 Unload the reporting test module only when present
 Propagate a real unload error while allowing a fresh test session.

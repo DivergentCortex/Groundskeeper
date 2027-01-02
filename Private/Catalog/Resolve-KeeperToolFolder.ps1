@@ -73,10 +73,19 @@ function Resolve-KeeperToolFolder {
         try {
             Write-Log "Attempting ToolLookup for '$command' of '$id'" -Severity Verbose
             $program = Get-Command -Name $command -CommandType Application -ErrorAction Stop | Select-Object -First 1
-            Write-Log "ToolLookup found '$command' for '$id' at '$($program.Source)'" -Severity Verbose
+            if ($program -and $program.Source) {
+                Write-Log "ToolLookup found '$command' for '$id' at '$($program.Source)'" -Severity Verbose
+            }
+            else {
+                Write-Log "ToolLookup returned no executable for '$command' of '$id'" -Severity Warning
+                $program = $null
+            }
+        }
+        catch [System.Management.Automation.CommandNotFoundException] {
+            Write-Log "Optional program '$command' for '$id' is absent: $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Verbose
         }
         catch {
-            Write-Log "ToolLookup found no program '$command' for '$id': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Verbose
+            Write-Log "ToolLookup failed for '$command' of '$id': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
         }
         if ($program) {
             $argumentList = @($Rule['Arguments'] | Where-Object { $null -ne $_ } | ForEach-Object { [string]$_ })
