@@ -108,19 +108,22 @@ function Get-KeeperHtmlPage {
     $total = @(Get-KeeperStorageTotal -Finding @($model.Finding))
     $space = Get-KeeperDriveSpace
 
-    $pageStyle = ''
-    $pageScript = ''
-    try {
-        Write-Log 'Attempting HtmlPage asset read' -Severity Verbose
-        $assetRoot = Join-Path $script:KeeperRoot 'Assets'
-        $pageStyle = Get-Content -LiteralPath (Join-Path $assetRoot 'report.css') -Raw -ErrorAction Stop
-        $pageScript = Get-Content -LiteralPath (Join-Path $assetRoot 'report.js') -Raw -ErrorAction Stop
-        Write-Log "HtmlPage read the page assets under '$assetRoot'" -Severity Verbose
+    $assetRoot = Join-Path $script:KeeperRoot 'Assets'
+    $assets = @{}
+    foreach ($name in 'report.css', 'report.js') {
+        $file = Join-Path $assetRoot $name
+        try {
+            Write-Log "Reading report asset '$file'" -Severity Verbose
+            $assets[$name] = Get-Content -LiteralPath $file -Raw -ErrorAction Stop
+            Write-Log "Read report asset '$file'" -Severity Verbose
+        }
+        catch {
+            Write-Log "HtmlPage could not read '$file': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Error
+            return (& $outcome $false '' $model $total $generated 'AssetUnreadable' $_ (Get-WindowsErrorCode -Exception $_))
+        }
     }
-    catch {
-        Write-Log "HtmlPage could not read the page assets under '$($script:KeeperRoot)': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Error
-        return (& $outcome $false '' $model $total $generated 'AssetUnreadable' $_ (Get-WindowsErrorCode -Exception $_))
-    }
+    $pageStyle = $assets['report.css']
+    $pageScript = $assets['report.js']
 
     $built = ConvertTo-KeeperHtmlReport -Model $model -Total $total -Drive @($space.Drive) -Style $pageStyle -Script $pageScript -GeneratedAt $generated -Live:$Live
     if (-not $built.Success) {

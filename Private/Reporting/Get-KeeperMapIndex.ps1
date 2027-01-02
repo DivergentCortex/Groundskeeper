@@ -2,6 +2,8 @@ function Get-KeeperMapIndex {
     <#
     .SYNOPSIS
         Groups the folders, large files, links and mount points of a scan by the folder that holds them.
+    .DESCRIPTION
+        Indexes scan records by parent path so tree rendering can look up each folder's children.
     .NOTES
         #  /====================================================================\
         #  |                                                                    |

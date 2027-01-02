@@ -1,5 +1,32 @@
 # Changelog
 
+## [2027.01.02.152] - Describe the HTML components and parent index
+Describe the HTML components and parent index
+Document how the bar, scan details, summary, treemap and parent lookup contribute to the report.
+
+Files changed:
+- Private/Reporting/Get-KeeperHtmlBar.ps1: lines 4, 7
+- Private/Reporting/Get-KeeperHtmlScanDetail.ps1: lines 4, 7
+- Private/Reporting/Get-KeeperHtmlSummary.ps1: lines 4, 7
+- Private/Reporting/Get-KeeperHtmlTreemap.ps1: lines 4, 7
+- Private/Reporting/Get-KeeperMapIndex.ps1: lines 4, 7
+
+## [2027.01.02.151] - Verify HTML report writes and preserve each piped size
+Verify HTML report writes and preserve each piped size
+Separate asset reads, report directory creation, file writing and byte verification. Report link lookup failures with their paths. Format each pipeline element independently. Cover failed parent creation and multi-value size formatting with disposable fixtures.
+
+Files changed:
+- Tests/Get-KeeperHtmlReport.Tests.ps1: lines 116-127, 129-140
+- Private/Reporting/Format-KeeperSize.ps1: lines 51, 53-55, 57-59, 61-72
+- Private/Reporting/Get-KeeperHtmlPage.ps1: lines 111-123, 125-126
+- Private/Reporting/Get-KeeperMap.ps1: lines 291-293, 296
+- Private/Reporting/Get-KeeperHtmlReport.ps1: lines 151, 153-155, 158-168, 171-184, 205
+- Private/Reporting/Get-KeeperHtmlBar.ps1: lines 4-6
+- Private/Reporting/Get-KeeperHtmlScanDetail.ps1: lines 4-6
+- Private/Reporting/Get-KeeperHtmlSummary.ps1: lines 4-6
+- Private/Reporting/Get-KeeperHtmlTreemap.ps1: lines 4-6
+- Private/Reporting/Get-KeeperMapIndex.ps1: lines 4-6
+
 ## [2027.01.02.150] - Validate session results and load the packaged runspace commands explicitly
 Validate session results and load the packaged runspace commands explicitly
 The bundled Witness rejects failed session output, records retention listing failures and refuses a file in place of a log directory. The runspace loader names the packaged scripts and checks for the Witness function without swallowing command errors. The failure suite exercises these Witness boundaries.

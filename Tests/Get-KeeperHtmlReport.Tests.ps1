@@ -113,7 +113,31 @@ Describe 'Get-Groundskeeper -Html' {
     }
 }
 
+Describe 'Report size formatting' {
+    It 'emits one size for every pipeline value' {
+        InModuleScope DivergentCortex.Groundskeeper {
+            $sizes = @(0, 1024, 2048 | Format-KeeperSize)
+            $sizes.Count | Should -Be 3
+            $sizes[0] | Should -Be '0B'
+            $sizes[1] | Should -Be (Format-KeeperSize -DataValue 1024)
+            $sizes[2] | Should -Be (Format-KeeperSize -DataValue 2048)
+        }
+    }
+}
+
 Describe 'Get-KeeperHtmlReport refusals' {
+    It 'returns WriteFailed when the report parent is a file' {
+        InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Base = $script:Base; Catalog = $script:Catalog } {
+            param($Base, $Catalog)
+            $parent = Join-Path $TestDrive 'blocked-parent'
+            [IO.File]::WriteAllText($parent, 'fixture')
+            $target = Join-Path $parent 'blocked.html'
+            $result = Get-KeeperHtmlReport -Path $Base -CatalogPath $Catalog -OutFile $target
+            $result.Success | Should -BeFalse
+            $result.Reason | Should -Be 'WriteFailed'
+            [IO.File]::ReadAllText($parent) | Should -Be 'fixture'
+        }
+    }
     It 'refuses a file name that is not .html or .htm and writes nothing' {
         InModuleScope DivergentCortex.Groundskeeper -Parameters @{ Base = $script:Base; Catalog = $script:Catalog } {
             param($Base, $Catalog)

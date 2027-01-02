@@ -2,6 +2,8 @@ function Get-KeeperHtmlBar {
     <#
     .SYNOPSIS
         Builds the bar that shows how much of a whole one part takes.
+    .DESCRIPTION
+        Renders the fraction as an invariant CSS width so the bar works in every locale.
     .NOTES
         #  /====================================================================\
         #  |                                                                    |

@@ -148,19 +148,40 @@ function Get-KeeperHtmlReport {
     }
     $model = $page.Model
 
-    $size = [long]0
+    $folder = [System.IO.Path]::GetDirectoryName($full)
     try {
-        Write-Log "Attempting HtmlReport write to '$full'" -Severity Verbose
-        $folder = [System.IO.Path]::GetDirectoryName($full)
-        if (-not [System.IO.Directory]::Exists($folder)) {
-            $null = [System.IO.Directory]::CreateDirectory($folder) 
-        }
-        [System.IO.File]::WriteAllText($full, $page.Html, [System.Text.UTF8Encoding]::new($false))
-        $size = ([System.IO.FileInfo]::new($full)).Length
+        Write-Log "Preparing report directory '$folder'" -Severity Info
+        $directory = [System.IO.Directory]::CreateDirectory($folder)
+        Write-Log "Report directory ready at '$($directory.FullName)'" -Severity Success
+    }
+    catch {
+        Write-Log "HtmlReport could not prepare '$folder': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Error
+        return (& $outcome $false $null 'WriteFailed' $_ (Get-WindowsErrorCode -Exception $_))
+    }
+
+    $encoding = [System.Text.UTF8Encoding]::new($false)
+    try {
+        Write-Log "Writing HTML report '$full'" -Severity Info
+        [System.IO.File]::WriteAllText($full, $page.Html, $encoding)
+        Write-Log "Closed HTML report '$full' for verification" -Severity Verbose
     }
     catch {
         Write-Log "HtmlReport write failed on '$full': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Error
         return (& $outcome $false $null 'WriteFailed' $_ (Get-WindowsErrorCode -Exception $_))
+    }
+
+    try {
+        Write-Log "Reading HTML report size for '$full'" -Severity Verbose
+        $size = ([System.IO.FileInfo]::new($full)).Length
+        Write-Log "Read $size bytes of report length for '$full'" -Severity Verbose
+    }
+    catch {
+        Write-Log "HtmlReport could not verify '$full': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Error
+        return (& $outcome $false $null 'WriteFailed' $_ (Get-WindowsErrorCode -Exception $_))
+    }
+    if ($size -ne $encoding.GetByteCount($page.Html)) {
+        Write-Log "HtmlReport size mismatch for '$full': found $size bytes" -Severity Error
+        return (& $outcome $false $null 'WriteFailed' $null (Get-WindowsErrorCode -HResult 0x8007000D))
     }
 
     $ready = [long]0
@@ -181,6 +202,6 @@ function Get-KeeperHtmlReport {
         GeneratedAt   = $page.GeneratedAt
     }
     $report.PSObject.TypeNames.Insert(0, 'Groundskeeper.HtmlReport')
-    Write-Log "HtmlReport wrote '$full' ($size bytes) for '$($model.RootPath)': $($report.Folders) folder(s), $($report.CleanupPlaces) cleanup place(s)" -Severity Info
+    Write-Log "HtmlReport wrote '$full' ($size bytes) for '$($model.RootPath)': $($report.Folders) folder(s), $($report.CleanupPlaces) cleanup place(s)" -Severity Success
     return (& $outcome $true $report '' $null 0)
 }

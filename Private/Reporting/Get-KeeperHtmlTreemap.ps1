@@ -2,6 +2,8 @@ function Get-KeeperHtmlTreemap {
     <#
     .SYNOPSIS
         Builds the report section that draws the biggest places as tiles.
+    .DESCRIPTION
+        Links each treemap tile to the matching tree entry and identifies its cleanup category.
     .NOTES
         #  /====================================================================\
         #  |                                                                    |

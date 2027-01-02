@@ -2,6 +2,8 @@ function Get-KeeperHtmlScanDetail {
     <#
     .SYNOPSIS
         Builds the report sections with the drives and what the scan skipped.
+    .DESCRIPTION
+        Lists drive space and scan exclusions separately so skipped paths remain visible.
     .NOTES
         #  /====================================================================\
         #  |                                                                    |

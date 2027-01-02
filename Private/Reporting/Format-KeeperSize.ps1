@@ -48,24 +48,27 @@ function Format-KeeperSize {
     param (
         [Parameter(ValueFromPipeline = $true, Mandatory = $false)]
         [AllowNull()]
-        $DataValue
+        [object]$DataValue
     )
-    
-    $Units = "B", "KB", "MB", "GB", "TB", "PB", "EB", "ZB", "YB"
-    $index = 0
-    
-    if ($null -eq $DataValue) {
-        return "Offline"
+
+    begin {
+        $units = 'B', 'KB', 'MB', 'GB', 'TB', 'PB', 'EB', 'ZB', 'YB'
     }
-    elseif ($DataValue -eq 0) {
-        return "0B"
-    }
-    else {
-        $value = [double]$DataValue
-        while ($value -ge 1KB -and $index -lt ($Units.Length - 1)) {
-            $value = $value / 1KB
-            $index++
+    process {
+        if ($null -eq $DataValue) {
+            'Offline'
         }
-        return "{0:N1}{1}" -f $value, $Units[$index]
+        elseif ($DataValue -eq 0) {
+            '0B'
+        }
+        else {
+            $index = 0
+            $value = [double]$DataValue
+            while ($value -ge 1KB -and $index -lt ($units.Length - 1)) {
+                $value = $value / 1KB
+                $index++
+            }
+            '{0:N1}{1}' -f $value, $units[$index]
+        }
     }
 }

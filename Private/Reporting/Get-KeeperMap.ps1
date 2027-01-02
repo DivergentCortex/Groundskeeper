@@ -288,10 +288,12 @@ function Get-KeeperMap {
         if ($node.Kind -eq 'Link') {
             $target = ''
             try {
-                $target = [string]@((Get-Item -LiteralPath $node.Path -Force -ErrorAction Stop).Target)[0] 
+                Write-Log "Reading link target '$($node.Path)'" -Severity Verbose
+                $target = [string]@((Get-Item -LiteralPath $node.Path -Force -ErrorAction Stop).Target)[0]
+                Write-Log "Read link target '$($node.Path)'" -Severity Verbose
             }
             catch {
-                Write-Log "LinkTarget could not read '$($node.Path)': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Verbose
+                Write-Log "LinkTarget could not read '$($node.Path)': $($_.Exception.GetType().Name) at line $($_.InvocationInfo.ScriptLineNumber): $($_.Exception.Message)" -Severity Warning
             }
             if ($target) {
                 $line.Add("$($prefixAt[$node.Depth + 1]) $targetChar $target") 

@@ -2,6 +2,8 @@ function Get-KeeperHtmlSummary {
     <#
     .SYNOPSIS
         Builds the report section with the scanned folder and the main totals.
+    .DESCRIPTION
+        Renders the root path and scan totals as an HTML summary with encoded labels.
     .NOTES
         #  /====================================================================\
         #  |                                                                    |
